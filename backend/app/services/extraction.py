@@ -18,6 +18,7 @@ from ..database import (
 from ..document_delta import DocumentDelta, changed_text
 from ..entity_aliases import normalize_entity_alias
 from ..extraction import (
+    AUTOMATIC_EXTRACTION_EXCLUDED_SOURCE_IDS,
     EXTRACTION_PIPELINE_VERSION,
     REQUEST_SOURCE_PREFIX,
     ExtractionBudgetUnavailable,
@@ -93,6 +94,8 @@ class ExtractionServices:
             source = session.get(SourceRecord, snapshot_row.source_id)
             if not source or not source.active or source.id.startswith(REQUEST_SOURCE_PREFIX):
                 # Request pages are extracted once by entry-request automation.
+                continue
+            if automatic_only and source.id in AUTOMATIC_EXTRACTION_EXCLUDED_SOURCE_IDS:
                 continue
             eligible.append((source, snapshot_row))
 
@@ -262,6 +265,8 @@ class ExtractionServices:
                 continue
             source = session.get(SourceRecord, snapshot_row.source_id)
             if not source or not source.active:
+                continue
+            if source.id in AUTOMATIC_EXTRACTION_EXCLUDED_SOURCE_IDS:
                 continue
             # 关系补齐只读取已经持久化的不可变快照，不发起采集请求。因此，位于
             # 官方白名单内的人工或熔断信源也可以参与一次性批次，而无需恢复联网采集。

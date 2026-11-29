@@ -3757,6 +3757,23 @@ def test_extraction_plan_only_returns_latest_unprocessed_snapshot(
     assert not any(row["sourceId"] == "source-extraction-plan" for row in refreshed)
 
 
+
+def test_swebench_feed_is_left_out_of_automatic_extraction(client: TestClient):
+    headers = {"X-Admin-Token": "test-admin-token"}
+    snapshot = client.post(
+        "/api/v2/admin/sources/s-swebench/snapshots",
+        headers=headers,
+        json={"content": '{"gpt-5": {"pytest-dev__pytest-10356": {"resolved": true}}}'},
+    )
+    assert snapshot.status_code == 200, snapshot.text
+    services = client.app.state.services
+    with services.database.session() as session:
+        automatic = services.build_extraction_plan(session, 100, automatic_only=True)
+        manual = services.build_extraction_plan(session, 100)
+    assert "s-swebench" not in {source.id for source, _ in automatic}
+    # Staff can still extract it by hand from the extraction plan.
+    assert "s-swebench" in {source.id for source, _ in manual}
+
 def test_extraction_drops_unresolved_entity_then_queues_once_resolvable(
     client: TestClient,
     monkeypatch: pytest.MonkeyPatch,

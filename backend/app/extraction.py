@@ -31,6 +31,10 @@ from .schemas import (
 
 # Sources registered by entry-request automation for a single official page.
 REQUEST_SOURCE_PREFIX = "s-request-"
+# Collected, but never extracted automatically: the SWE-bench feed is a raw
+# per-task result file, so every extraction produced single-task rows that staff
+# rejected. Its snapshots stay available for manual extraction.
+AUTOMATIC_EXTRACTION_EXCLUDED_SOURCE_IDS = frozenset({"s-swebench"})
 
 
 class ExtractionUnavailableError(RuntimeError):
@@ -213,6 +217,27 @@ def is_generic_license_fact(subject: str, predicate: str, object_or_value: str =
         or notice_actor
         or legal_namespace
     )
+
+
+# Task ids in raw benchmark result files, e.g. "pytest-dev__pytest-10356".
+_BENCHMARK_TASK_ID = re.compile(r"\b[\w.-]+__[\w.-]+-\d+\b")
+_DOCUMENTATION_META = re.compile(
+    r"^(?:the )?(?:[\w.-]+ )?(?:documentation|docs|readme|guide|tutorial)s? "
+    r"(?:covers?|shows?|explains?|describes?|introduces?|demonstrates?|includes?)\b"
+)
+
+
+def is_low_value_fact(text_en: str, object_or_value: str = "") -> str | None:
+    """Why an extracted fact is not worth review, or None.
+
+    Staff rejected these repeatedly: per-task rows from raw benchmark result
+    files, and sentences that only say what a document covers.
+    """
+    if _BENCHMARK_TASK_ID.search(f"{text_en} {object_or_value}"):
+        return "benchmark-task-record"
+    if _DOCUMENTATION_META.match(" ".join(text_en.casefold().split())):
+        return "documentation-description"
+    return None
 
 
 COMPATIBLE_EXTRACTION_PIPELINE_VERSIONS = {
@@ -1128,7 +1153,9 @@ class StructuredExtractionService:
                         f"{remaining_slot_policy} Each fact must stand on its "
                         "own, express only one assertion, and differ semantically from the other "
                         "facts. Exclude marketing language, broad summaries, and paraphrase "
-                        "duplicates. Preserve source wording for subject and objectOrValue whenever "
+                        "duplicates. Skip results for a single benchmark task (cost, API calls or "
+                        "pass/fail of one task id) and sentences that only say what a document "
+                        "or guide covers; report aggregate benchmark scores instead. Preserve source wording for subject and objectOrValue whenever "
                         "possible so the evidence can be located verbatim. Every returned fact must "
                         "use a subject and objectOrValue that both appear verbatim in one source "
                         "segment; omit facts that cannot satisfy this evidence-anchor requirement."
@@ -1248,6 +1275,19 @@ class StructuredExtractionService:
                 "candidate_limit_exceeded: 模型输出超过请求上限，未静默丢弃候选。"
             )
         for fact in extracted.facts:
+            low_value = is_low_value_fact(fact.text_en, fact.object_or_value)
+            if low_value:
+                if metadata is not None:
+                    metadata["rejectedIrrelevantFacts"] += 1
+                    metadata["rejectedFacts"].append(
+                        {
+                            "subject": fact.subject,
+                            "predicate": fact.predicate,
+                            "objectOrValue": fact.object_or_value,
+                            "reason": low_value,
+                        }
+                    )
+                continue
             if is_generic_license_fact(fact.subject, fact.predicate, fact.object_or_value):
                 if metadata is not None:
                     metadata["rejectedIrrelevantFacts"] += 1
