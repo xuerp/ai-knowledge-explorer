@@ -22,7 +22,8 @@ class EntryRequestCreate(CamelModel):
     name: str = Field(min_length=2, max_length=120)
     entity_type: Literal["model", "product", "organization", "tool", "paper", "benchmark", "other"]
     source_url: HttpUrl = Field(max_length=2048)
-    reason: str = Field(min_length=10, max_length=2000)
+    # Optional: automation reads the official page itself; a note only helps review.
+    reason: str = Field(default="", max_length=2000)
 
     @field_validator("name", "reason", mode="before")
     @classmethod

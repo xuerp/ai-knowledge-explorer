@@ -84,6 +84,7 @@ class EntryRequestServices:
                 source,
                 snapshot,
                 self.app_settings.auto_extraction_max_candidates_per_snapshot,
+                requested=True,
             )
         except ExtractionBudgetUnavailable as error:
             session.rollback()

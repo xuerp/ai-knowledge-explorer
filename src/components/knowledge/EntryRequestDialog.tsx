@@ -50,13 +50,8 @@ export function EntryRequestDialog() {
       );
       return;
     }
-    if (fields.name.length < 2 || fields.reason.length < 10) {
-      setError(
-        t(
-          "名称至少 2 个字符，收录理由至少 10 个字符。",
-          "Use at least 2 characters for the name and 10 for the reason.",
-        ),
-      );
+    if (fields.name.length < 2) {
+      setError(t("名称至少 2 个字符。", "Use at least 2 characters for the name."));
       return;
     }
     if (!userApi.configured) {
@@ -125,12 +120,12 @@ export function EntryRequestDialog() {
           <DialogDescription>
             {receipt
               ? t(
-                  "请求已保存，等待人工审核；审核后才会进入知识库。",
-                  "Saved for staff review before it can enter the knowledge base.",
+                  "系统会在 30 分钟内读取官方页面并整理出待审事实，审核通过后进入知识库。",
+                  "Within 30 minutes the official page is read and its facts queued; approved facts enter the knowledge base.",
                 )
               : t(
-                  "请提供对象名称、官方来源和收录理由。无需注册。",
-                  "Provide a name, official source and reason. No account required.",
+                  "填名称和官方网址即可，系统会自动读取页面。无需注册。",
+                  "A name and the official URL are enough; the page is read automatically. No account required.",
                 )}
           </DialogDescription>
         </DialogHeader>
@@ -177,12 +172,20 @@ export function EntryRequestDialog() {
               >
                 {(
                   [
-                    ["model", "模型", "Model"],
-                    ["product", "应用产品（IDE / 工作台）", "Application (IDE / workbench)"],
-                    ["organization", "组织", "Organization"],
-                    ["tool", "工具 / SDK / 框架", "Tool / SDK / framework"],
+                    ["model", "模型（如 GPT、Claude、Qwen）", "Model (e.g. GPT, Claude, Qwen)"],
+                    [
+                      "product",
+                      "产品或 Agent 平台（如 Cursor、Dify）",
+                      "Product or agent platform (e.g. Cursor, Dify)",
+                    ],
+                    [
+                      "tool",
+                      "开发工具、SDK 或框架（如 LangChain）",
+                      "Developer tool, SDK or framework (e.g. LangChain)",
+                    ],
+                    ["organization", "公司或机构", "Company or lab"],
                     ["paper", "论文", "Paper"],
-                    ["benchmark", "评测", "Evaluation"],
+                    ["benchmark", "评测基准", "Benchmark"],
                     ["other", "其他", "Other"],
                   ] as const
                 ).map(([value, zh, en]) => (
@@ -191,12 +194,6 @@ export function EntryRequestDialog() {
                   </option>
                 ))}
               </select>
-              <small>
-                {t(
-                  "按提交对象本身选择：完整应用选产品；SDK、框架或独立工具选工具。Agent 描述任务执行方式，也可以是产品；审核时会核对具体入口与用途。",
-                  "Classify the submitted object: choose Product for a full application, or Tool for an SDK, framework or standalone utility. Agent describes task execution and may also be a product; review checks the specific surface and purpose.",
-                )}
-              </small>
               <label htmlFor="entry-source">{t("官方来源网址", "Official source URL")}</label>
               <Input
                 id="entry-source"
@@ -211,22 +208,20 @@ export function EntryRequestDialog() {
               />
               <small id="entry-source-help">
                 {t(
-                  "填写官方产品页、文档或论文地址。",
-                  "Use an official product, documentation or paper URL.",
+                  "优先填写官方文档、定价页或发布公告，比首页包含更多可核对的信息。",
+                  "Prefer official docs, pricing or release notes; they hold more checkable facts than a home page.",
                 )}
               </small>
-              <label htmlFor="entry-reason">{t("收录理由", "Reason")}</label>
+              <label htmlFor="entry-reason">{t("备注（可选）", "Note (optional)")}</label>
               <Textarea
                 id="entry-reason"
                 rows={3}
                 value={reason}
                 onChange={(event) => setReason(event.target.value)}
-                required
-                minLength={10}
                 maxLength={2000}
                 placeholder={t(
-                  "它是什么，为什么值得追踪？至少 10 个字符。",
-                  "What is it and why track it? At least 10 characters.",
+                  "想重点核对的信息，比如价格、上下文长度或发布日期。",
+                  "Anything to check first, such as price, context length or release date.",
                 )}
               />
             </fieldset>

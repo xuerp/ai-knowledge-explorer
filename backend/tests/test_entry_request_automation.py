@@ -196,3 +196,68 @@ def select_audit(action: str, target_type: str):
     return select(AuditLogRecord).where(
         AuditLogRecord.action == action, AuditLogRecord.target_type == target_type
     )
+
+
+def test_request_page_on_a_manual_source_is_extracted_as_requested(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """A page already registered as a manual source is extracted with requested=True."""
+    url = "https://example.com/models/opus"
+
+    def fake_fetch(self, target, **_):
+        return FetchedDocument(
+            content=PAGE,
+            content_type="text/markdown",
+            etag=None,
+            last_modified=None,
+            final_url=target,
+        )
+
+    calls: list[tuple[str, bool]] = []
+
+    def fake_extract(self, source, snapshot, max_candidates, *args, requested=False, **kwargs):
+        calls.append((source.id, requested))
+        return [_candidate(url)]
+
+    monkeypatch.setattr(SafeHttpFetcher, "fetch", fake_fetch)
+    monkeypatch.setattr(StructuredExtractionService, "extract", fake_extract)
+    automation = {"X-Automation-Token": "test-automation-token-with-at-least-32-characters"}
+    with TestClient(create_app(_settings(tmp_path))) as client:
+        with client.app.state.database.session() as session:
+            session.add(
+                SourceRecord(
+                    id="manual-opus",
+                    url=url,
+                    title="Opus",
+                    publisher="Example",
+                    active=True,
+                    fetch_enabled=False,
+                    fetch_interval_minutes=1440,
+                    created_at=datetime.now(UTC),
+                )
+            )
+            session.add(_request("req-manual", url, "", "Opus"))
+            session.commit()
+        cycle = client.post("/api/v2/automation/run-cycle", headers=automation)
+        assert cycle.status_code == 200, cycle.text
+        assert calls == [("manual-opus", True)]
+        requests = cycle.json()["result"]["extraction"]["entryRequests"]
+        assert requests["candidatesCreated"] == 1
+
+
+def test_skipped_request_is_rechecked_after_a_day(tmp_path: Path):
+    from app.entry_request_automation import automation_candidates
+
+    with (
+        TestClient(create_app(_settings(tmp_path))) as client,
+        client.app.state.database.session() as session,
+    ):
+        row = _request("req-skip", "https://dify.ai", "")
+        row.auto_state = "skipped"
+        row.auto_attempted_at = datetime.now(UTC) - timedelta(hours=1)
+        session.add(row)
+        session.commit()
+        now = datetime.now(UTC)
+        assert automation_candidates(session, now, 5) == []
+        later = now + timedelta(hours=24)
+        assert [item.id for item in automation_candidates(session, later, 5)] == ["req-skip"]
