@@ -130,8 +130,7 @@ def test_fact_search_topic_total_and_cursor_are_applied_before_paging(client):
     "replacement",
     [
         {"name": "  "},
-        {"reason": "短"},
-        {"reason": " " * 20},
+        {"reason": "x" * 2001},
         {"name": "x" * 121},
         {"sourceUrl": "http://example.com"},
         {"sourceUrl": "https://user:password@example.com"},
@@ -145,6 +144,12 @@ def test_invalid_submission_is_rejected(client, replacement):
         client.post("/api/v2/entry-requests", json={**payload(), **replacement}).status_code == 422
     )
     assert client.get("/api/v2/admin/entry-requests", headers=HEADERS).json() == []
+
+
+def test_reason_is_optional(client):
+    """The official page is read automatically, so a note is not required."""
+    response = client.post("/api/v2/entry-requests", json={**payload(), "reason": "  "})
+    assert response.status_code == 201, response.text
 
 
 def test_staff_review_requires_authentication_and_conflict_safe_transitions(client):

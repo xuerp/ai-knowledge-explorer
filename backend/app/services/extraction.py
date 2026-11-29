@@ -183,7 +183,12 @@ class ExtractionServices:
         return changed_text(previous.content_text, snapshot_row.content_text)
 
     def _extraction_snapshots(self, session: Session):
-        statement = select(DocumentSnapshotRecord).order_by(
+        """The latest snapshot of each in-scope source, newest first.
+
+        Only ids are read for older snapshots: loading every stored page body
+        each cycle exceeded the 512 MB instance memory once history grew.
+        """
+        statement = select(DocumentSnapshotRecord.id, DocumentSnapshotRecord.source_id).order_by(
             DocumentSnapshotRecord.observed_at.desc(), DocumentSnapshotRecord.id.desc()
         )
         if self.app_settings.extraction_generation:
@@ -201,7 +206,16 @@ class ExtractionServices:
                 statement = statement.where(
                     DocumentSnapshotRecord.source_id.in_(self.app_settings.extraction_source_ids)
                 )
-        return session.scalars(statement).all()
+        latest: dict[str, str] = {}
+        for snapshot_id, source_id in session.execute(statement):
+            latest.setdefault(source_id, snapshot_id)
+        if not latest:
+            return []
+        return session.scalars(
+            select(DocumentSnapshotRecord)
+            .where(DocumentSnapshotRecord.id.in_(list(latest.values())))
+            .order_by(DocumentSnapshotRecord.observed_at.desc(), DocumentSnapshotRecord.id.desc())
+        ).all()
 
     def build_relation_backfill_plan(
         self,
@@ -363,6 +377,8 @@ class ExtractionServices:
         source: SourceRecord,
         snapshot_row: DocumentSnapshotRecord,
         max_candidates: int,
+        *,
+        requested: bool = False,
     ) -> tuple[list[ReviewQueueItem], int]:
         public_snapshot = self.get_catalog_snapshot(session)
         quality = self.quality_gate.report(public_snapshot)
@@ -396,6 +412,7 @@ class ExtractionServices:
             },
             claims_remaining=quality.claims_remaining,
             relation_deficit=quality.core_relation_deficit,
+            requested=requested,
         )
         self.extraction.record_document_scope(delta, len(snapshot_row.content_text))
 
@@ -431,6 +448,16 @@ class ExtractionServices:
             select(ReviewJobRecord).where(ReviewJobRecord.status.in_(OPEN_REVIEW_STATUSES))
         ).all()
         open_rows_by_id = {row.id: row for row in open_review_rows}
+        # A fact staff already rejected is not queued again when a later page
+        # version restates it; the same pages are extracted every cycle.
+        rejected_fingerprints = {
+            semantic_fingerprint(Claim.model_validate_json(claim_json), entity_id)
+            for claim_json, entity_id in session.execute(
+                select(ReviewJobRecord.claim_json, ReviewJobRecord.entity_id).where(
+                    ReviewJobRecord.status == "rejected"
+                )
+            )
+        }
         open_fingerprints = {
             semantic_fingerprint(
                 Claim.model_validate_json(existing_row.claim_json),
@@ -518,7 +545,7 @@ class ExtractionServices:
                 candidate.claim,
                 candidate.entity_id,
             )
-            if fingerprint in published_fingerprints:
+            if fingerprint in published_fingerprints or fingerprint in rejected_fingerprints:
                 duplicates_skipped += 1
                 continue
             if existing_row := open_fingerprints.get(fingerprint):
@@ -865,10 +892,12 @@ class ExtractionServices:
                     break
         if errors:
             summary["errors"] = errors
-        # Entry requests use the slots scheduled snapshots left in this cycle, so the
-        # daily and per-cycle limits cover both. Skipped when the budget stopped.
+        # Entry requests get at least one slot per cycle of their own: with a
+        # per-cycle limit of 1 scheduled pages took every slot and requests waited
+        # for days. The daily limit still covers both. Skipped when the budget stopped.
         request_slots = min(
-            int(summary["dailySlotsRemaining"]), regular_limit - int(summary["planned"])
+            int(summary["dailySlotsRemaining"]),
+            max(1, regular_limit - int(summary["planned"])),
         )
         if summary.get("pausedReason") is None:
             requests = self.run_entry_request_automation(session, max(0, request_slots))

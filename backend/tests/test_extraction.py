@@ -859,3 +859,35 @@ def test_named_budget_scope_is_unchanged():
     )
     assert service.source_in_budget_scope(named) is True
     assert service.source_in_budget_scope(other) is False
+
+
+def test_requested_page_passes_a_named_budget_scope():
+    service = StructuredExtractionService(
+        "https://extractor.example/v1/chat/completions",
+        "test-secret",
+        "structured-model",
+        budgeted_generator=object(),
+        budgeted_source_ids=("source-a",),
+    )
+    manual = SourceRecord(
+        id="manual-page",
+        url="https://example.com/manual",
+        title="Manual",
+        publisher="Example",
+        active=True,
+        fetch_enabled=False,
+        fetch_interval_minutes=240,
+        created_at=datetime.now(UTC),
+    )
+    snapshot = DocumentSnapshotRecord(
+        id="snap-manual",
+        source_id="manual-page",
+        content_hash="0" * 64,
+        content_text="Example text long enough.",
+        observed_at=datetime.now(UTC),
+    )
+    with pytest.raises(ExtractionUnavailableError, match="outside the approved"):
+        service.extract(manual, snapshot, 5)
+    # The scope check passes; the next guard (candidate limit) is what fails.
+    with pytest.raises(ExtractionUnavailableError, match="Candidate limit"):
+        service.extract(manual, snapshot, 0, requested=True)

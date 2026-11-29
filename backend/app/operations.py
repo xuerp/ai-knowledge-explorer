@@ -388,8 +388,9 @@ class OperationsService:
         session: Session,
         current: datetime,
     ) -> tuple[int, int]:
-        snapshots = session.scalars(
-            select(DocumentSnapshotRecord)
+        # Ids only: page bodies are not needed to count and would not fit in memory.
+        snapshots = session.execute(
+            select(DocumentSnapshotRecord.id, DocumentSnapshotRecord.source_id)
             .join(SourceRecord, SourceRecord.id == DocumentSnapshotRecord.source_id)
             .where(
                 SourceRecord.active.is_(True),
@@ -398,14 +399,14 @@ class OperationsService:
                 DocumentSnapshotRecord.observed_at.desc(),
                 DocumentSnapshotRecord.id.desc(),
             )
-        ).all()
+        )
         seen_sources: set[str] = set()
         latest_snapshot_ids: list[str] = []
-        for snapshot in snapshots:
-            if snapshot.source_id in seen_sources:
+        for snapshot_id, source_id in snapshots:
+            if source_id in seen_sources:
                 continue
-            seen_sources.add(snapshot.source_id)
-            latest_snapshot_ids.append(snapshot.id)
+            seen_sources.add(source_id)
+            latest_snapshot_ids.append(snapshot_id)
         if not latest_snapshot_ids:
             return 0, 0
 

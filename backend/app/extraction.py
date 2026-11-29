@@ -412,11 +412,11 @@ class StructuredExtractionService:
         return dict(metadata) if metadata is not None else None
 
     def source_in_budget_scope(self, source: SourceRecord) -> bool:
+        if source.id.startswith(REQUEST_SOURCE_PREFIX):
+            # Registered for one entry request's official page and never
+            # scheduled; it draws on the same budget and daily slots.
+            return bool(source.active)
         if ALL_AUTOMATIC_SOURCES in self.budgeted_source_ids:
-            if source.id.startswith(REQUEST_SOURCE_PREFIX):
-                # Registered for one entry request's official page and never
-                # scheduled; it draws on the same budget and daily slots.
-                return bool(source.active)
             return bool(source.active and source.fetch_enabled and source.auto_paused_at is None)
         return source.id in self.budgeted_source_ids
 
@@ -880,10 +880,16 @@ class StructuredExtractionService:
         priority_entity_deficits: dict[str, int] | None = None,
         claims_remaining: int = 0,
         relation_deficit: int = 0,
+        requested: bool = False,
     ) -> list[CandidateCreate]:
-        """Cover the document within one deadline, or fail without publishing a partial batch."""
+        """Cover the document within one deadline, or fail without publishing a partial batch.
+
+        ``requested`` marks a page fetched for an entry request. It is in scope even
+        when its registered source is manual, because the request already used a
+        daily slot and the fetcher checked the host against the allow-list.
+        """
         self._call_metadata.set(None)
-        if self.budgeted_generator and not self.source_in_budget_scope(source):
+        if self.budgeted_generator and not (requested or self.source_in_budget_scope(source)):
             raise ExtractionUnavailableError("Source is outside the approved extraction scope.")
         if not 1 <= max_candidates <= 30:
             raise ExtractionUnavailableError("Candidate limit must be between 1 and 30.")

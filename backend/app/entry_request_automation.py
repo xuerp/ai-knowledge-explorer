@@ -64,6 +64,9 @@ def automation_candidates(session: Session, now: datetime, limit: int) -> list[E
                     (EntryRequestRecord.auto_state == "failed")
                     & (EntryRequestRecord.auto_attempts < MAX_AUTO_ATTEMPTS)
                     & (EntryRequestRecord.auto_attempted_at <= retry_before),
+                    # Skips cost no slot; recheck daily so a newly allowed host is picked up.
+                    (EntryRequestRecord.auto_state == "skipped")
+                    & (EntryRequestRecord.auto_attempted_at <= retry_before),
                 ),
             )
             .order_by(EntryRequestRecord.created_at.asc(), EntryRequestRecord.id)
