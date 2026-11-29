@@ -906,6 +906,7 @@ class StructuredExtractionService:
         claims_remaining: int = 0,
         relation_deficit: int = 0,
         requested: bool = False,
+        requested_model: str | None = None,
     ) -> list[CandidateCreate]:
         """Cover the document within one deadline, or fail without publishing a partial batch.
 
@@ -995,6 +996,7 @@ class StructuredExtractionService:
                     claims_remaining,
                     relation_deficit,
                     timeout_seconds=remaining,
+                    requested_model=requested_model,
                 )
             except ExtractionUnavailableError:
                 failed_call = self.call_metadata()
@@ -1067,6 +1069,7 @@ class StructuredExtractionService:
         relation_deficit: int = 0,
         *,
         timeout_seconds: float | None = None,
+        requested_model: str | None = None,
     ) -> list[CandidateCreate]:
         self._call_metadata.set(None)
         if not self.enabled:
@@ -1083,6 +1086,11 @@ class StructuredExtractionService:
             + (f" | aliases: {', '.join(entity.aliases)}" if entity.aliases else "")
             for entity in (catalog_entities or [])
         )
+        if requested_model:
+            # A visitor asked for this model; it is not in the catalog yet, so list it
+            # as an allowed subject. Review decides whether it is added.
+            name = " ".join(requested_model.split())[:120]
+            catalog_context += f"\n- requested: {name} | {name} (requested model, not yet listed)"
         priority_deficits = {
             entity_id: max(1, int(deficit))
             for entity_id, deficit in (priority_entity_deficits or {}).items()
