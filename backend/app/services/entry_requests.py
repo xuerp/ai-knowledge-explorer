@@ -85,6 +85,7 @@ class EntryRequestServices:
                 snapshot,
                 self.app_settings.auto_extraction_max_candidates_per_snapshot,
                 requested=True,
+                requested_model=row.name if row.entity_type == "model" else None,
             )
         except ExtractionBudgetUnavailable as error:
             session.rollback()

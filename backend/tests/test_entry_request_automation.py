@@ -261,3 +261,88 @@ def test_skipped_request_is_rechecked_after_a_day(tmp_path: Path):
         assert automation_candidates(session, now, 5) == []
         later = now + timedelta(hours=24)
         assert [item.id for item in automation_candidates(session, later, 5)] == ["req-skip"]
+
+
+def test_requested_model_with_only_prices_becomes_a_pending_proposal(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """A pricing page for a model the catalog lacks proposes it; nothing is auto-approved."""
+    url = "https://example.com/pricing"
+    page = "| Model | Input | Output |\n| GPT-6.3 Sol | $15 | $120 |"
+    seen_catalog: list[str] = []
+
+    def fake_fetch(self, target, **_):
+        return FetchedDocument(
+            content=page,
+            content_type="text/markdown",
+            etag=None,
+            last_modified=None,
+            final_url=target,
+        )
+
+    def fake_extract(self, source, snapshot, max_candidates, *args, **kwargs):
+        seen_catalog.append(kwargs.get("requested_model") or "")
+        return [
+            CandidateCreate.model_validate(
+                {
+                    "id": "review-requested-price",
+                    "claim": {
+                        "id": "claim-requested-price",
+                        "text": {"zh": "GPT-6.3 Sol 输出价格 120 美元", "en": "Output $120"},
+                        "confidence": "unverified",
+                        "sourceIds": ["evidence-requested-price"],
+                        "updatedAt": "2026-11-30",
+                        "subject": "GPT-6.3 Sol",
+                        "predicate": "output-price",
+                        "objectOrValue": "$120",
+                    },
+                    "evidence": [
+                        {
+                            "id": "evidence-requested-price",
+                            "title": {"zh": "定价页", "en": "Pricing"},
+                            "url": url,
+                            "publisher": "OpenAI",
+                            "publishedAt": "2026-11-30",
+                            "collectedAt": "2026-11-30",
+                            "sourceExcerpt": page,
+                            "type": "official",
+                        }
+                    ],
+                }
+            )
+        ]
+
+    monkeypatch.setattr(SafeHttpFetcher, "fetch", fake_fetch)
+    monkeypatch.setattr(StructuredExtractionService, "extract", fake_extract)
+    automation = {"X-Automation-Token": "test-automation-token-with-at-least-32-characters"}
+    admin = {"X-Admin-Token": "test-admin-token"}
+    with TestClient(create_app(_settings(tmp_path))) as client:
+        with client.app.state.database.session() as session:
+            session.add(
+                SourceRecord(
+                    id="openai-pricing",
+                    url=url,
+                    title="Pricing",
+                    publisher="OpenAI",
+                    active=True,
+                    fetch_enabled=False,
+                    fetch_interval_minutes=1440,
+                    created_at=datetime.now(UTC),
+                )
+            )
+            session.add(_request("req-price", url, "", "GPT-6.3 Sol"))
+            session.commit()
+        cycle = client.post("/api/v2/automation/run-cycle", headers=automation)
+        assert cycle.status_code == 200, cycle.text
+        assert seen_catalog == ["GPT-6.3 Sol"]
+        extraction = cycle.json()["result"]["extraction"]
+        assert extraction["entryRequests"]["candidatesCreated"] == 1
+        assert extraction["newModelsAutoCreated"] == 0
+        queue = {
+            item["id"]: item
+            for item in client.get("/api/v2/admin/review-queue", headers=admin).json()
+        }
+        job = queue["review-requested-price"]
+        assert job["status"] == "pending"
+        assert job["entityId"] == "e-gpt-6-3-sol"
+        assert "新模型" in (job["reviewReason"] or "")

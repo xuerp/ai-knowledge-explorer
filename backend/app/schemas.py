@@ -365,6 +365,8 @@ ReviewReasonCategory = Literal[
     "schema_error",
     "low_confidence",
     "entity_unresolved",
+    # True but not worth publishing: doc outlines, single benchmark tasks, generic labels.
+    "low_value",
 ]
 
 

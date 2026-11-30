@@ -10,6 +10,7 @@ from app.extraction import (
     ExtractionUnavailableError,
     StructuredExtractionService,
     extraction_audit_is_current,
+    is_low_value_fact,
     locate_source_excerpt,
 )
 from app.schemas import Entity, LocalizedText
@@ -891,3 +892,45 @@ def test_requested_page_passes_a_named_budget_scope():
     # The scope check passes; the next guard (candidate limit) is what fails.
     with pytest.raises(ExtractionUnavailableError, match="Candidate limit"):
         service.extract(manual, snapshot, 0, requested=True)
+
+
+@pytest.mark.parametrize(
+    ("text_en", "value", "reason"),
+    [
+        (
+            "SWE-bench records a cost of 0.0219864 for GPT-5 mini on pytest-dev__pytest-10356.",
+            "0.0219864",
+            "benchmark-task-record",
+        ),
+        (
+            "SWE-bench reports that GPT-5 resolved pytest-dev__pytest-10356.",
+            "resolved",
+            "benchmark-task-record",
+        ),
+        (
+            "The Qwen documentation covers using Qwen with frameworks for agent applications.",
+            "Agent",
+            "documentation-description",
+        ),
+        (
+            "The Qwen documentation shows how to deploy Qwen with TGI.",
+            "TGI",
+            "documentation-description",
+        ),
+    ],
+)
+def test_low_value_facts_are_recognised(text_en, value, reason):
+    assert is_low_value_fact(text_en, value) == reason
+
+
+@pytest.mark.parametrize(
+    ("text_en", "value"),
+    [
+        ("GPT-5 costs $10 per million output tokens.", "$10"),
+        ("GPT-5 scores 74.9% on SWE-bench Verified.", "74.9%"),
+        ("Qwen1.5-MoE-A2.7B is Qwen's first mixture-of-experts model.", "Qwen1.5-MoE-A2.7B"),
+        ("Claude supports a 1M token context window.", "1M"),
+    ],
+)
+def test_ordinary_facts_are_kept(text_en, value):
+    assert is_low_value_fact(text_en, value) is None

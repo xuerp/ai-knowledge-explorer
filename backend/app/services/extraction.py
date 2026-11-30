@@ -18,6 +18,7 @@ from ..database import (
 from ..document_delta import DocumentDelta, changed_text
 from ..entity_aliases import normalize_entity_alias
 from ..extraction import (
+    AUTOMATIC_EXTRACTION_EXCLUDED_SOURCE_IDS,
     EXTRACTION_PIPELINE_VERSION,
     REQUEST_SOURCE_PREFIX,
     ExtractionBudgetUnavailable,
@@ -94,6 +95,8 @@ class ExtractionServices:
             if not source or not source.active or source.id.startswith(REQUEST_SOURCE_PREFIX):
                 # Request pages are extracted once by entry-request automation.
                 continue
+            if automatic_only and source.id in AUTOMATIC_EXTRACTION_EXCLUDED_SOURCE_IDS:
+                continue
             eligible.append((source, snapshot_row))
 
         public_snapshot = self.get_catalog_snapshot(session)
@@ -127,16 +130,27 @@ class ExtractionServices:
         return eligible[:limit]
 
     def new_model_proposals(
-        self, candidates: list[CandidateCreate], source: SourceRecord, snapshot
+        self,
+        candidates: list[CandidateCreate],
+        source: SourceRecord,
+        snapshot,
+        requested_model: str | None = None,
     ) -> dict[str, Entity]:
-        """Proposed entities for unknown models whose release this batch states."""
+        """Proposed entities for unknown models whose release this batch states.
+
+        ``requested_model`` is the name a model entry request asked for. Its page
+        may only list prices or limits, so any fact about that exact name may
+        propose it. Such a proposal is never auto-approved: only a release fact is.
+        """
         proposals: dict[str, Entity] = {}
         today = datetime.now(UTC).date().isoformat()
+        requested_key = normalize_entity_alias(requested_model or "")
         for candidate in candidates:
             claim = candidate.claim
             name = (claim.subject or "").strip()
             key = normalize_entity_alias(name)
-            if not name or key in proposals or not is_release_predicate(claim.predicate):
+            release = is_release_predicate(claim.predicate)
+            if not name or key in proposals or not (release or key == requested_key):
                 continue
             if self.quality_gate.assess(candidate, snapshot).resolved_entity_id:
                 continue
@@ -144,7 +158,11 @@ class ExtractionServices:
             if placement is None:
                 continue
             excerpt = candidate.evidence[0].source_excerpt if candidate.evidence else None
-            released = claim.valid_from if claim.valid_from and claim.valid_from <= today else None
+            released = (
+                claim.valid_from
+                if release and claim.valid_from and claim.valid_from <= today
+                else None
+            )
             proposals[key] = build_new_model(
                 placement,
                 snapshot.entities,
@@ -263,6 +281,8 @@ class ExtractionServices:
             source = session.get(SourceRecord, snapshot_row.source_id)
             if not source or not source.active:
                 continue
+            if source.id in AUTOMATIC_EXTRACTION_EXCLUDED_SOURCE_IDS:
+                continue
             # 关系补齐只读取已经持久化的不可变快照，不发起采集请求。因此，位于
             # 官方白名单内的人工或熔断信源也可以参与一次性批次，而无需恢复联网采集。
             # 信任边界使用管理员登记的原始官方 URL，不使用为采集兜底准备的镜像地址。
@@ -379,6 +399,7 @@ class ExtractionServices:
         max_candidates: int,
         *,
         requested: bool = False,
+        requested_model: str | None = None,
     ) -> tuple[list[ReviewQueueItem], int]:
         public_snapshot = self.get_catalog_snapshot(session)
         quality = self.quality_gate.report(public_snapshot)
@@ -413,6 +434,7 @@ class ExtractionServices:
             claims_remaining=quality.claims_remaining,
             relation_deficit=quality.core_relation_deficit,
             requested=requested,
+            requested_model=requested_model,
         )
         self.extraction.record_document_scope(delta, len(snapshot_row.content_text))
 
@@ -512,7 +534,9 @@ class ExtractionServices:
         duplicates_skipped = 0
         # A release of an unknown model proposes a new entity; its other facts in the
         # same batch then attach to that proposal instead of being dropped.
-        proposals = self.new_model_proposals(candidates, source, public_snapshot)
+        proposals = self.new_model_proposals(
+            candidates, source, public_snapshot, requested_model=requested_model
+        )
         for candidate in candidates:
             assessment = self.quality_gate.assess(candidate, public_snapshot)
             proposed = proposals.get(normalize_entity_alias(candidate.claim.subject or ""))
