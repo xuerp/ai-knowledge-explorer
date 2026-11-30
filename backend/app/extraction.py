@@ -13,7 +13,14 @@ from urllib.parse import urlsplit
 from uuid import uuid4
 
 import httpx
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    ValidationError,
+    field_validator,
+    model_validator,
+)
 
 from .database import DocumentSnapshotRecord, SourceRecord
 from .generation_runtime import BudgetedAnswerGenerator
@@ -1261,7 +1268,8 @@ class StructuredExtractionService:
             ) from error
         except (KeyError, IndexError, TypeError, ValueError) as error:
             raise ExtractionUnavailableError(
-                "The extraction provider returned an invalid structured response."
+                "The extraction provider returned an invalid structured response"
+                f" ({_invalid_response_reason(error)})."
             ) from error
         now = datetime.now(UTC).date().isoformat()
         observed = snapshot.observed_at.date().isoformat()
@@ -1391,6 +1399,34 @@ def _safe_usage(body: dict[str, Any]) -> dict[str, int | None] | None:
         "totalTokens": total,
         "reasoningTokens": reasoning,
     }
+
+
+def _invalid_response_reason(error: BaseException) -> str:
+    """A short, content-free reason so a failed run can be diagnosed from its log.
+
+    Never echoes model output or source text: only field paths, error kinds and
+    the fixed messages raised by this module.
+    """
+    current: BaseException | None = error
+    seen: set[int] = set()
+    while current is not None and id(current) not in seen:
+        seen.add(id(current))
+        if isinstance(current, ValidationError):
+            first = current.errors()[0] if current.errors() else {}
+            location = ".".join(str(part) for part in first.get("loc", ())) or "root"
+            return f"schema: {location} {first.get('type', 'invalid')}"[:160]
+        if isinstance(current, json.JSONDecodeError):
+            return f"JSON parse failed at character {current.pos}"
+        current = current.__cause__ or current.__context__
+    if isinstance(error, KeyError):
+        return f"missing field {str(error)[:60]}"
+    if isinstance(error, (IndexError, TypeError)):
+        return f"unexpected envelope: {type(error).__name__}"
+    message = str(error)
+    # Messages raised by this package are fixed English sentences without content.
+    if re.fullmatch(r"[A-Za-z0-9 ,.;:()_/-]{1,160}", message):
+        return message.rstrip(".")
+    return type(error).__name__
 
 
 def _parse_extraction_envelope(
