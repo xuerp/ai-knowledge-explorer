@@ -346,3 +346,40 @@ def test_requested_model_with_only_prices_becomes_a_pending_proposal(
         assert job["status"] == "pending"
         assert job["entityId"] == "e-gpt-6-3-sol"
         assert "新模型" in (job["reviewReason"] or "")
+
+
+def test_request_skipped_for_its_host_is_retried_once_the_host_is_allowed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    url = "https://example.com/dify"
+
+    def fake_fetch(self, target, **_):
+        return FetchedDocument(
+            content=PAGE,
+            content_type="text/markdown",
+            etag=None,
+            last_modified=None,
+            final_url=target,
+        )
+
+    monkeypatch.setattr(SafeHttpFetcher, "fetch", fake_fetch)
+    monkeypatch.setattr(
+        StructuredExtractionService, "extract", lambda *args, **kwargs: [_candidate(url)]
+    )
+    automation = {"X-Automation-Token": "test-automation-token-with-at-least-32-characters"}
+    with TestClient(create_app(_settings(tmp_path))) as client:
+        with client.app.state.database.session() as session:
+            # Skipped an hour ago, before example.com was on the allow-list.
+            row = _request("req-was-blocked", url, "")
+            row.auto_state = "skipped"
+            row.auto_detail = (
+                "官方页面所在域名 example.com 不在采集允许名单里，需要先把它加入名单。"
+            )
+            row.auto_attempted_at = datetime.now(UTC) - timedelta(hours=1)
+            session.add(row)
+            session.commit()
+        cycle = client.post("/api/v2/automation/run-cycle", headers=automation)
+        assert cycle.status_code == 200, cycle.text
+        requests = cycle.json()["result"]["extraction"]["entryRequests"]
+        assert requests["attempted"] == 1
+        assert requests["candidatesCreated"] == 1

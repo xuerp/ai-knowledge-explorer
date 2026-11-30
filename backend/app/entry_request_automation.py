@@ -86,6 +86,17 @@ def skip_reason(row: EntryRequestRecord, allowed: tuple[str, ...]) -> str | None
     return None
 
 
+def reopen_allowed_skips(session: Session, allowed: tuple[str, ...]) -> list[EntryRequestRecord]:
+    """Open requests skipped only because their host was not allowed, and now is."""
+    rows = session.scalars(
+        select(EntryRequestRecord).where(
+            EntryRequestRecord.status.in_(("pending", "in-review")),
+            EntryRequestRecord.auto_state == "skipped",
+        )
+    ).all()
+    return [row for row in rows if skip_reason(row, allowed) is None]
+
+
 def request_source(session: Session, row: EntryRequestRecord, now: datetime) -> SourceRecord:
     """Reuse the registered source for this page, or register a request-owned one.
 
