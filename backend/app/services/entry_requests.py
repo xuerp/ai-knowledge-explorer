@@ -8,6 +8,7 @@ from ..entry_request_automation import (
     automation_candidates,
     close_reviewed_requests,
     record_outcome,
+    reopen_allowed_skips,
     request_kind,
     request_source,
     skip_reason,
@@ -38,6 +39,11 @@ class EntryRequestServices:
             "closed": close_reviewed_requests(session, current),
         }
         allowed = self.fetcher.allowed_hosts
+        for row in reopen_allowed_skips(session, allowed):
+            # The host was added to the allow-list after the skip: retry now.
+            row.auto_state = None
+            row.auto_detail = None
+        session.commit()
         for row in automation_candidates(session, current, slots + 20):
             reason = skip_reason(row, allowed)
             if reason:
