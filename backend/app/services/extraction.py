@@ -18,7 +18,9 @@ from ..database import (
 from ..document_delta import DocumentDelta, changed_text
 from ..entity_aliases import normalize_entity_alias
 from ..extraction import (
+    AUTOMATIC_EXTRACTION_EXCLUDED_SOURCE_IDS,
     EXTRACTION_PIPELINE_VERSION,
+    REQUEST_SOURCE_PREFIX,
     ExtractionBudgetUnavailable,
     entity_reference_appears,
     extraction_audit_is_current,
@@ -90,7 +92,10 @@ class ExtractionServices:
             if snapshot_row.id in cooling_down_snapshot_ids:
                 continue
             source = session.get(SourceRecord, snapshot_row.source_id)
-            if not source or not source.active:
+            if not source or not source.active or source.id.startswith(REQUEST_SOURCE_PREFIX):
+                # Request pages are extracted once by entry-request automation.
+                continue
+            if automatic_only and source.id in AUTOMATIC_EXTRACTION_EXCLUDED_SOURCE_IDS:
                 continue
             eligible.append((source, snapshot_row))
 
@@ -125,16 +130,27 @@ class ExtractionServices:
         return eligible[:limit]
 
     def new_model_proposals(
-        self, candidates: list[CandidateCreate], source: SourceRecord, snapshot
+        self,
+        candidates: list[CandidateCreate],
+        source: SourceRecord,
+        snapshot,
+        requested_model: str | None = None,
     ) -> dict[str, Entity]:
-        """Proposed entities for unknown models whose release this batch states."""
+        """Proposed entities for unknown models whose release this batch states.
+
+        ``requested_model`` is the name a model entry request asked for. Its page
+        may only list prices or limits, so any fact about that exact name may
+        propose it. Such a proposal is never auto-approved: only a release fact is.
+        """
         proposals: dict[str, Entity] = {}
         today = datetime.now(UTC).date().isoformat()
+        requested_key = normalize_entity_alias(requested_model or "")
         for candidate in candidates:
             claim = candidate.claim
             name = (claim.subject or "").strip()
             key = normalize_entity_alias(name)
-            if not name or key in proposals or not is_release_predicate(claim.predicate):
+            release = is_release_predicate(claim.predicate)
+            if not name or key in proposals or not (release or key == requested_key):
                 continue
             if self.quality_gate.assess(candidate, snapshot).resolved_entity_id:
                 continue
@@ -142,7 +158,11 @@ class ExtractionServices:
             if placement is None:
                 continue
             excerpt = candidate.evidence[0].source_excerpt if candidate.evidence else None
-            released = claim.valid_from if claim.valid_from and claim.valid_from <= today else None
+            released = (
+                claim.valid_from
+                if release and claim.valid_from and claim.valid_from <= today
+                else None
+            )
             proposals[key] = build_new_model(
                 placement,
                 snapshot.entities,
@@ -181,7 +201,12 @@ class ExtractionServices:
         return changed_text(previous.content_text, snapshot_row.content_text)
 
     def _extraction_snapshots(self, session: Session):
-        statement = select(DocumentSnapshotRecord).order_by(
+        """The latest snapshot of each in-scope source, newest first.
+
+        Only ids are read for older snapshots: loading every stored page body
+        each cycle exceeded the 512 MB instance memory once history grew.
+        """
+        statement = select(DocumentSnapshotRecord.id, DocumentSnapshotRecord.source_id).order_by(
             DocumentSnapshotRecord.observed_at.desc(), DocumentSnapshotRecord.id.desc()
         )
         if self.app_settings.extraction_generation:
@@ -199,7 +224,16 @@ class ExtractionServices:
                 statement = statement.where(
                     DocumentSnapshotRecord.source_id.in_(self.app_settings.extraction_source_ids)
                 )
-        return session.scalars(statement).all()
+        latest: dict[str, str] = {}
+        for snapshot_id, source_id in session.execute(statement):
+            latest.setdefault(source_id, snapshot_id)
+        if not latest:
+            return []
+        return session.scalars(
+            select(DocumentSnapshotRecord)
+            .where(DocumentSnapshotRecord.id.in_(list(latest.values())))
+            .order_by(DocumentSnapshotRecord.observed_at.desc(), DocumentSnapshotRecord.id.desc())
+        ).all()
 
     def build_relation_backfill_plan(
         self,
@@ -246,6 +280,8 @@ class ExtractionServices:
                 continue
             source = session.get(SourceRecord, snapshot_row.source_id)
             if not source or not source.active:
+                continue
+            if source.id in AUTOMATIC_EXTRACTION_EXCLUDED_SOURCE_IDS:
                 continue
             # 关系补齐只读取已经持久化的不可变快照，不发起采集请求。因此，位于
             # 官方白名单内的人工或熔断信源也可以参与一次性批次，而无需恢复联网采集。
@@ -361,6 +397,9 @@ class ExtractionServices:
         source: SourceRecord,
         snapshot_row: DocumentSnapshotRecord,
         max_candidates: int,
+        *,
+        requested: bool = False,
+        requested_model: str | None = None,
     ) -> tuple[list[ReviewQueueItem], int]:
         public_snapshot = self.get_catalog_snapshot(session)
         quality = self.quality_gate.report(public_snapshot)
@@ -394,6 +433,8 @@ class ExtractionServices:
             },
             claims_remaining=quality.claims_remaining,
             relation_deficit=quality.core_relation_deficit,
+            requested=requested,
+            requested_model=requested_model,
         )
         self.extraction.record_document_scope(delta, len(snapshot_row.content_text))
 
@@ -429,6 +470,16 @@ class ExtractionServices:
             select(ReviewJobRecord).where(ReviewJobRecord.status.in_(OPEN_REVIEW_STATUSES))
         ).all()
         open_rows_by_id = {row.id: row for row in open_review_rows}
+        # A fact staff already rejected is not queued again when a later page
+        # version restates it; the same pages are extracted every cycle.
+        rejected_fingerprints = {
+            semantic_fingerprint(Claim.model_validate_json(claim_json), entity_id)
+            for claim_json, entity_id in session.execute(
+                select(ReviewJobRecord.claim_json, ReviewJobRecord.entity_id).where(
+                    ReviewJobRecord.status == "rejected"
+                )
+            )
+        }
         open_fingerprints = {
             semantic_fingerprint(
                 Claim.model_validate_json(existing_row.claim_json),
@@ -483,7 +534,9 @@ class ExtractionServices:
         duplicates_skipped = 0
         # A release of an unknown model proposes a new entity; its other facts in the
         # same batch then attach to that proposal instead of being dropped.
-        proposals = self.new_model_proposals(candidates, source, public_snapshot)
+        proposals = self.new_model_proposals(
+            candidates, source, public_snapshot, requested_model=requested_model
+        )
         for candidate in candidates:
             assessment = self.quality_gate.assess(candidate, public_snapshot)
             proposed = proposals.get(normalize_entity_alias(candidate.claim.subject or ""))
@@ -516,7 +569,7 @@ class ExtractionServices:
                 candidate.claim,
                 candidate.entity_id,
             )
-            if fingerprint in published_fingerprints:
+            if fingerprint in published_fingerprints or fingerprint in rejected_fingerprints:
                 duplicates_skipped += 1
                 continue
             if existing_row := open_fingerprints.get(fingerprint):
@@ -725,6 +778,7 @@ class ExtractionServices:
         if remaining <= 0 or capacity <= 0:
             summary["pausedReason"] = "daily-limit" if remaining <= 0 else "review-backlog"
             return summary
+        regular_limit = limit
         # Conservative bound: each attempted snapshot can create up to this
         # many review jobs. Workers serialize the complete cycle.
         per_snapshot = min(capacity, self.app_settings.auto_extraction_max_candidates_per_snapshot)
@@ -868,6 +922,26 @@ class ExtractionServices:
                     break
         if errors:
             summary["errors"] = errors
+        # Entry requests get at least one slot per cycle of their own: with a
+        # per-cycle limit of 1 scheduled pages took every slot and requests waited
+        # for days. The daily limit still covers both. Skipped when the budget stopped.
+        request_slots = min(
+            int(summary["dailySlotsRemaining"]),
+            max(1, regular_limit - int(summary["planned"])),
+        )
+        if summary.get("pausedReason") is None:
+            requests = self.run_entry_request_automation(session, max(0, request_slots))
+            if any(requests.values()):
+                # Only cycles that touched a request carry the section.
+                summary["entryRequests"] = requests
+            summary["dailySlotsRemaining"] = int(summary["dailySlotsRemaining"]) - int(
+                requests["attempted"]
+            )
+            summary["candidatesCreated"] = int(summary["candidatesCreated"]) + int(
+                requests["candidatesCreated"]
+            )
+            if requests.get("pausedReason"):
+                summary["pausedReason"] = requests["pausedReason"]
         if self.app_settings.relation_backfill_batch_id:
             summary["relationBackfillAttemptsRemaining"] = max(
                 0,

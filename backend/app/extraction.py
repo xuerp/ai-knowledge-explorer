@@ -13,7 +13,14 @@ from urllib.parse import urlsplit
 from uuid import uuid4
 
 import httpx
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    ValidationError,
+    field_validator,
+    model_validator,
+)
 
 from .database import DocumentSnapshotRecord, SourceRecord
 from .generation_runtime import BudgetedAnswerGenerator
@@ -28,6 +35,13 @@ from .schemas import (
     ExtractionProbeResult,
     LocalizedText,
 )
+
+# Sources registered by entry-request automation for a single official page.
+REQUEST_SOURCE_PREFIX = "s-request-"
+# Collected, but never extracted automatically: the SWE-bench feed is a raw
+# per-task result file, so every extraction produced single-task rows that staff
+# rejected. Its snapshots stay available for manual extraction.
+AUTOMATIC_EXTRACTION_EXCLUDED_SOURCE_IDS = frozenset({"s-swebench"})
 
 
 class ExtractionUnavailableError(RuntimeError):
@@ -210,6 +224,27 @@ def is_generic_license_fact(subject: str, predicate: str, object_or_value: str =
         or notice_actor
         or legal_namespace
     )
+
+
+# Task ids in raw benchmark result files, e.g. "pytest-dev__pytest-10356".
+_BENCHMARK_TASK_ID = re.compile(r"\b[\w.-]+__[\w.-]+-\d+\b")
+_DOCUMENTATION_META = re.compile(
+    r"^(?:the )?(?:[\w.-]+ )?(?:documentation|docs|readme|guide|tutorial)s? "
+    r"(?:covers?|shows?|explains?|describes?|introduces?|demonstrates?|includes?)\b"
+)
+
+
+def is_low_value_fact(text_en: str, object_or_value: str = "") -> str | None:
+    """Why an extracted fact is not worth review, or None.
+
+    Staff rejected these repeatedly: per-task rows from raw benchmark result
+    files, and sentences that only say what a document covers.
+    """
+    if _BENCHMARK_TASK_ID.search(f"{text_en} {object_or_value}"):
+        return "benchmark-task-record"
+    if _DOCUMENTATION_META.match(" ".join(text_en.casefold().split())):
+        return "documentation-description"
+    return None
 
 
 COMPATIBLE_EXTRACTION_PIPELINE_VERSIONS = {
@@ -409,6 +444,10 @@ class StructuredExtractionService:
         return dict(metadata) if metadata is not None else None
 
     def source_in_budget_scope(self, source: SourceRecord) -> bool:
+        if source.id.startswith(REQUEST_SOURCE_PREFIX):
+            # Registered for one entry request's official page and never
+            # scheduled; it draws on the same budget and daily slots.
+            return bool(source.active)
         if ALL_AUTOMATIC_SOURCES in self.budgeted_source_ids:
             return bool(source.active and source.fetch_enabled and source.auto_paused_at is None)
         return source.id in self.budgeted_source_ids
@@ -873,10 +912,17 @@ class StructuredExtractionService:
         priority_entity_deficits: dict[str, int] | None = None,
         claims_remaining: int = 0,
         relation_deficit: int = 0,
+        requested: bool = False,
+        requested_model: str | None = None,
     ) -> list[CandidateCreate]:
-        """Cover the document within one deadline, or fail without publishing a partial batch."""
+        """Cover the document within one deadline, or fail without publishing a partial batch.
+
+        ``requested`` marks a page fetched for an entry request. It is in scope even
+        when its registered source is manual, because the request already used a
+        daily slot and the fetcher checked the host against the allow-list.
+        """
         self._call_metadata.set(None)
-        if self.budgeted_generator and not self.source_in_budget_scope(source):
+        if self.budgeted_generator and not (requested or self.source_in_budget_scope(source)):
             raise ExtractionUnavailableError("Source is outside the approved extraction scope.")
         if not 1 <= max_candidates <= 30:
             raise ExtractionUnavailableError("Candidate limit must be between 1 and 30.")
@@ -957,6 +1003,7 @@ class StructuredExtractionService:
                     claims_remaining,
                     relation_deficit,
                     timeout_seconds=remaining,
+                    requested_model=requested_model,
                 )
             except ExtractionUnavailableError:
                 failed_call = self.call_metadata()
@@ -1029,6 +1076,7 @@ class StructuredExtractionService:
         relation_deficit: int = 0,
         *,
         timeout_seconds: float | None = None,
+        requested_model: str | None = None,
     ) -> list[CandidateCreate]:
         self._call_metadata.set(None)
         if not self.enabled:
@@ -1045,6 +1093,11 @@ class StructuredExtractionService:
             + (f" | aliases: {', '.join(entity.aliases)}" if entity.aliases else "")
             for entity in (catalog_entities or [])
         )
+        if requested_model:
+            # A visitor asked for this model; it is not in the catalog yet, so list it
+            # as an allowed subject. Review decides whether it is added.
+            name = " ".join(requested_model.split())[:120]
+            catalog_context += f"\n- requested: {name} | {name} (requested model, not yet listed)"
         priority_deficits = {
             entity_id: max(1, int(deficit))
             for entity_id, deficit in (priority_entity_deficits or {}).items()
@@ -1115,7 +1168,9 @@ class StructuredExtractionService:
                         f"{remaining_slot_policy} Each fact must stand on its "
                         "own, express only one assertion, and differ semantically from the other "
                         "facts. Exclude marketing language, broad summaries, and paraphrase "
-                        "duplicates. Preserve source wording for subject and objectOrValue whenever "
+                        "duplicates. Skip results for a single benchmark task (cost, API calls or "
+                        "pass/fail of one task id) and sentences that only say what a document "
+                        "or guide covers; report aggregate benchmark scores instead. Preserve source wording for subject and objectOrValue whenever "
                         "possible so the evidence can be located verbatim. Every returned fact must "
                         "use a subject and objectOrValue that both appear verbatim in one source "
                         "segment; omit facts that cannot satisfy this evidence-anchor requirement."
@@ -1213,7 +1268,8 @@ class StructuredExtractionService:
             ) from error
         except (KeyError, IndexError, TypeError, ValueError) as error:
             raise ExtractionUnavailableError(
-                "The extraction provider returned an invalid structured response."
+                "The extraction provider returned an invalid structured response"
+                f" ({_invalid_response_reason(error)})."
             ) from error
         now = datetime.now(UTC).date().isoformat()
         observed = snapshot.observed_at.date().isoformat()
@@ -1235,6 +1291,19 @@ class StructuredExtractionService:
                 "candidate_limit_exceeded: 模型输出超过请求上限，未静默丢弃候选。"
             )
         for fact in extracted.facts:
+            low_value = is_low_value_fact(fact.text_en, fact.object_or_value)
+            if low_value:
+                if metadata is not None:
+                    metadata["rejectedIrrelevantFacts"] += 1
+                    metadata["rejectedFacts"].append(
+                        {
+                            "subject": fact.subject,
+                            "predicate": fact.predicate,
+                            "objectOrValue": fact.object_or_value,
+                            "reason": low_value,
+                        }
+                    )
+                continue
             if is_generic_license_fact(fact.subject, fact.predicate, fact.object_or_value):
                 if metadata is not None:
                     metadata["rejectedIrrelevantFacts"] += 1
@@ -1330,6 +1399,34 @@ def _safe_usage(body: dict[str, Any]) -> dict[str, int | None] | None:
         "totalTokens": total,
         "reasoningTokens": reasoning,
     }
+
+
+def _invalid_response_reason(error: BaseException) -> str:
+    """A short, content-free reason so a failed run can be diagnosed from its log.
+
+    Never echoes model output or source text: only field paths, error kinds and
+    the fixed messages raised by this module.
+    """
+    current: BaseException | None = error
+    seen: set[int] = set()
+    while current is not None and id(current) not in seen:
+        seen.add(id(current))
+        if isinstance(current, ValidationError):
+            first = current.errors()[0] if current.errors() else {}
+            location = ".".join(str(part) for part in first.get("loc", ())) or "root"
+            return f"schema: {location} {first.get('type', 'invalid')}"[:160]
+        if isinstance(current, json.JSONDecodeError):
+            return f"JSON parse failed at character {current.pos}"
+        current = current.__cause__ or current.__context__
+    if isinstance(error, KeyError):
+        return f"missing field {str(error)[:60]}"
+    if isinstance(error, (IndexError, TypeError)):
+        return f"unexpected envelope: {type(error).__name__}"
+    message = str(error)
+    # Messages raised by this package are fixed English sentences without content.
+    if re.fullmatch(r"[A-Za-z0-9 ,.;:()_/-]{1,160}", message):
+        return message.rstrip(".")
+    return type(error).__name__
 
 
 def _parse_extraction_envelope(

@@ -50,16 +50,14 @@ export function ReviewQueuePanel({ context }: { context: ReviewViewModel }) {
   return (
     <>
       <section id="review-queue" className="scroll-mt-6 space-y-3">
-        <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="space-y-3">
           <div>
             <h2 className="font-serif text-2xl font-semibold">待审核队列</h2>
             <p className="mt-1 text-sm text-muted-foreground">
-              当前待处理 {pendingQueue.length}{" "}
-              条。以下主通道互斥且每条候选只归入一个；安全校验优先，
-              因此无效候选即使带有更新、冲突或高风险标记，仍归入“确定性无效”。
+              当前待处理 {pendingQueue.length} 条。每条候选只归入一类；证据不全的一律算作“无效”。
             </p>
           </div>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <select
               className="h-9 rounded-md border border-input bg-background px-3 text-sm text-foreground"
               aria-label="审核队列筛选"
@@ -67,46 +65,55 @@ export function ReviewQueuePanel({ context }: { context: ReviewViewModel }) {
               onChange={(event) => setReviewFilter(event.target.value as "all" | ReviewLane)}
             >
               <option value="all">全部待审（{pendingQueue.length}）</option>
-              <option value="fresh-safe">新鲜安全候选（{laneCounts["fresh-safe"]}）</option>
-              <option value="duplicate">确定性重复（{laneCounts.duplicate}）</option>
-              <option value="possible-update">可能更新（{laneCounts["possible-update"]}）</option>
-              <option value="high-risk">高风险与冲突（{laneCounts["high-risk"]}）</option>
-              <option value="invalid">确定性无效（{laneCounts.invalid}）</option>
-              <option value="stale">陈旧但待判断（{laneCounts.stale}）</option>
+              <option value="fresh-safe">可直接批准（{laneCounts["fresh-safe"]}）</option>
+              <option value="duplicate">重复（{laneCounts.duplicate}）</option>
+              <option value="possible-update">可能是更新（{laneCounts["possible-update"]}）</option>
+              <option value="high-risk">高风险或冲突（{laneCounts["high-risk"]}）</option>
+              <option value="invalid">无效（{laneCounts.invalid}）</option>
+              <option value="stale">信息过旧（{laneCounts.stale}）</option>
             </select>
-            <Button
-              type="button"
-              variant="outline"
-              disabled={busy || laneCounts.duplicate === 0}
-              onClick={batchMergeDeterministicDuplicates}
-            >
-              合并确定性重复（{laneCounts.duplicate}）
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              disabled={busy || laneCounts.invalid === 0}
-              onClick={batchRejectDeterministicallyInvalid}
-            >
-              清理确定性无效（{laneCounts.invalid}）
-            </Button>
-            <Button
-              type="button"
-              disabled={busy || allBatchApprovable.length === 0}
-              onClick={() => batchApproveCandidates(pendingQueue.map((item) => item.id))}
-            >
-              <Check />
-              批准新鲜安全候选（{allBatchApprovable.length}）
-            </Button>
-            {user.role === "admin" && (
+            {/* Only actions with work to do are shown, so the row stays short. */}
+            {allBatchApprovable.length > 0 && (
+              <Button
+                type="button"
+                disabled={busy}
+                onClick={() => batchApproveCandidates(pendingQueue.map((item) => item.id))}
+                title="批准新鲜安全候选：证据完整、无冲突且不重复"
+              >
+                <Check />
+                一键批准（{allBatchApprovable.length}）
+              </Button>
+            )}
+            {laneCounts.duplicate > 0 && (
               <Button
                 type="button"
                 variant="outline"
-                disabled={busy || workspace.extractionPlan.length === 0}
+                disabled={busy}
+                onClick={batchMergeDeterministicDuplicates}
+              >
+                合并重复（{laneCounts.duplicate}）
+              </Button>
+            )}
+            {laneCounts.invalid > 0 && (
+              <Button
+                type="button"
+                variant="outline"
+                disabled={busy}
+                onClick={batchRejectDeterministicallyInvalid}
+              >
+                清理无效（{laneCounts.invalid}）
+              </Button>
+            )}
+            {user.role === "admin" && workspace.extractionPlan.length > 0 && (
+              <Button
+                type="button"
+                variant="ghost"
+                disabled={busy}
                 onClick={batchExtractCandidates}
+                className="ml-auto"
               >
                 <Braces />
-                批量生成质量候选（{Math.min(10, workspace.extractionPlan.length)}）
+                立即抽取（{Math.min(10, workspace.extractionPlan.length)} 个页面）
               </Button>
             )}
           </div>

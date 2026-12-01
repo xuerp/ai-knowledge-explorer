@@ -3821,6 +3821,23 @@ def test_extraction_plan_only_returns_latest_unprocessed_snapshot(
     assert not any(row["sourceId"] == "source-extraction-plan" for row in refreshed)
 
 
+def test_swebench_feed_is_left_out_of_automatic_extraction(client: TestClient):
+    headers = {"X-Admin-Token": "test-admin-token"}
+    snapshot = client.post(
+        "/api/v2/admin/sources/s-swebench/snapshots",
+        headers=headers,
+        json={"content": '{"gpt-5": {"pytest-dev__pytest-10356": {"resolved": true}}}'},
+    )
+    assert snapshot.status_code == 200, snapshot.text
+    services = client.app.state.services
+    with services.database.session() as session:
+        automatic = services.build_extraction_plan(session, 100, automatic_only=True)
+        manual = services.build_extraction_plan(session, 100)
+    assert "s-swebench" not in {source.id for source, _ in automatic}
+    # Staff can still extract it by hand from the extraction plan.
+    assert "s-swebench" in {source.id for source, _ in manual}
+
+
 def test_extraction_drops_unresolved_entity_then_queues_once_resolvable(
     client: TestClient,
     monkeypatch: pytest.MonkeyPatch,
@@ -3900,6 +3917,86 @@ def test_extraction_drops_unresolved_entity_then_queues_once_resolvable(
     assert second.status_code == 200
     assert [item["id"] for item in second.json()] == ["review-entity-repair"]
     assert second.json()[0]["entityId"] == "e-gemini-35-transcribe"
+
+
+def test_rejected_fact_is_not_queued_again_from_a_later_page_version(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    headers = {"X-Admin-Token": "test-admin-token"}
+    created = client.post(
+        "/api/v2/admin/sources",
+        headers=headers,
+        json={
+            "id": "source-rejected-repeat",
+            "url": "https://example.com/rejected-repeat",
+            "title": "Rejected repeat source",
+            "publisher": "Example",
+        },
+    )
+    assert created.status_code == 201
+    calls = 0
+
+    def extracted_candidate(*args, **kwargs):
+        nonlocal calls
+        calls += 1
+        return [
+            CandidateCreate.model_validate(
+                {
+                    # A new id each run, as a re-extraction of a changed page produces.
+                    "id": f"review-rejected-repeat-{calls}",
+                    "claim": {
+                        "id": f"claim-rejected-repeat-{calls}",
+                        "text": {"zh": "GPT-5 输出价格 10 美元。", "en": "GPT-5 costs $10."},
+                        "confidence": "unverified",
+                        "sourceIds": [f"evidence-rejected-repeat-{calls}"],
+                        "updatedAt": "2026-11-29",
+                        "subject": "GPT-5",
+                        "predicate": "output-price",
+                        "objectOrValue": "$10 per million tokens",
+                    },
+                    "evidence": [
+                        {
+                            "id": f"evidence-rejected-repeat-{calls}",
+                            "title": {"zh": "官方页", "en": "Official page"},
+                            "url": "https://example.com/rejected-repeat",
+                            "publisher": "Example",
+                            "publishedAt": "2026-11-29",
+                            "collectedAt": "2026-11-29",
+                            "sourceExcerpt": "GPT-5 costs $10 per million output tokens.",
+                            "type": "official",
+                        }
+                    ],
+                }
+            )
+        ]
+
+    monkeypatch.setattr(StructuredExtractionService, "extract", extracted_candidate)
+    endpoint = "/api/v2/admin/sources/source-rejected-repeat/extract"
+    for version in ("first", "second"):
+        snapshot = client.post(
+            "/api/v2/admin/sources/source-rejected-repeat/snapshots",
+            headers=headers,
+            json={"content": f"GPT-5 costs $10 per million output tokens. ({version})"},
+        )
+        assert snapshot.status_code == 200
+        result = client.post(endpoint, headers=headers, json={"maxCandidates": 5})
+        assert result.status_code == 200, result.text
+        if version == "first":
+            first = result.json()
+            assert len(first) == 1
+            rejected = client.post(
+                f"/api/v2/admin/review-queue/{first[0]['id']}/reject",
+                headers=headers,
+                json={
+                    "expectedVersion": first[0]["version"],
+                    "reasonCategory": "unsupported_evidence",
+                    "reason": "Not a fact worth publishing.",
+                },
+            )
+            assert rejected.status_code == 200, rejected.text
+        else:
+            assert result.json() == []
 
 
 def test_extraction_plan_prioritizes_sources_that_mention_relation_gaps(

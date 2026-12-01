@@ -5,7 +5,8 @@ export type ReviewReasonCategory =
   | "conflict"
   | "schema_error"
   | "low_confidence"
-  | "entity_unresolved";
+  | "entity_unresolved"
+  | "low_value";
 
 export const reviewReasonCategoryLabels: Record<ReviewReasonCategory, string> = {
   unsupported_evidence: "证据不足",
@@ -14,6 +15,7 @@ export const reviewReasonCategoryLabels: Record<ReviewReasonCategory, string> = 
   schema_error: "结构错误",
   low_confidence: "置信度过低",
   entity_unresolved: "无法归属实体",
+  low_value: "无收录价值",
 };
 
 type ReviewQueueState = {

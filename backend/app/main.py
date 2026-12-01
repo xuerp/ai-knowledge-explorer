@@ -27,6 +27,7 @@ from .application_rules import (
     RELATION_PREDICATE_ANCHORS,
 )
 from .config import Settings
+from .entry_request_automation import rewrite_legacy_release_reasons
 from .runtime import create_services
 
 __all__ = [
@@ -64,6 +65,7 @@ def create_app(settings: Settings | None = None, *, task_interpreter=None) -> Fa
                 },
             )
             services.clear_false_conflicts(session)
+            rewrite_legacy_release_reasons(session)
         yield
         if services.embedding_provider is not None:
             services.embedding_provider.close()
