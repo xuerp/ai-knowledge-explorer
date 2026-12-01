@@ -4130,6 +4130,53 @@ def test_source_probe_is_admin_only_read_only_and_audited(
     )
 
 
+def test_passed_preflight_clears_a_stale_allowlist_circuit_breaker(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+):
+    headers = {"X-Admin-Token": "test-admin-token"}
+    created = client.post(
+        "/api/v2/admin/sources",
+        headers=headers,
+        json={
+            "id": "source-paused-allowlist",
+            "url": "https://example.com/gemini-changelog",
+            "title": "Gemini changelog",
+            "publisher": "Google",
+        },
+    )
+    assert created.status_code == 201
+    with client.app.state.database.session() as session:
+        row = session.get(SourceRecord, "source-paused-allowlist")
+        row.fetch_enabled = True
+        row.consecutive_failures = 3
+        row.auto_paused_at = datetime.now(UTC)
+        row.failure_kind = "policy"
+        row.last_fetch_error = "Source hostname is not in AI_RADAR_FETCH_ALLOWED_HOSTS."
+        session.commit()
+    monkeypatch.setattr(
+        SafeHttpFetcher,
+        "fetch",
+        lambda self, url: FetchedDocument(
+            content="Gemini API changelog " * 20,
+            content_type="text/markdown",
+            etag=None,
+            last_modified=None,
+            final_url=url,
+        ),
+    )
+    probe = client.post("/api/v2/admin/sources/source-paused-allowlist/probe", headers=headers)
+    assert probe.status_code == 200, probe.text
+    source = next(
+        item
+        for item in client.get("/api/v2/admin/sources", headers=headers).json()
+        if item["id"] == "source-paused-allowlist"
+    )
+    assert source["autoPausedAt"] is None
+    assert source["consecutiveFailures"] == 0
+    assert source["lastFetchError"] is None
+    assert source["lastProbeStatus"] == "passed"
+
+
 def test_dynamic_candidate_is_private_until_human_approval(client: TestClient):
     headers = {"X-Admin-Token": "test-admin-token"}
     candidate_payload = {

@@ -167,6 +167,15 @@ def probe_source(
     source.failure_kind = None
     source.last_probe_content_type = document.content_type
     source.last_probe_readable_characters = len(document.content)
+    # A passed preflight means the old permanent failure, such as a missing
+    # allow-list host, no longer applies. Leave the pause in place and the
+    # card keeps showing a circuit breaker after the host was added.
+    source.auto_paused_at = None
+    source.consecutive_failures = 0
+    source.last_fetch_error = None
+    source.next_fetch_at = None
+    source.fetch_lease_token = None
+    source.fetch_lease_expires_at = None
     final_url = normalize_source_url(document.final_url or probed_url)
     if final_url != probed_url:
         previous_url = probed_url
