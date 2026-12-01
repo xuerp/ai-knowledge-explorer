@@ -14,8 +14,10 @@ import {
   needsPerson,
   showsAutoDetail,
 } from "@/domain/entry-request-progress";
+import { visiblePageNumbers } from "@/domain/change-navigation";
 
 const labels = { pending: "待审核", "in-review": "处理中", resolved: "已收录", rejected: "不收录" };
+const PAGE_SIZE = 5;
 
 export function EntryRequestsPanel({ token }: { token: string }) {
   const catalog = useEntities();
@@ -28,10 +30,13 @@ export function EntryRequestsPanel({ token }: { token: string }) {
   const [status, setStatus] = useState("all");
   const [query, setQuery] = useState("");
   const [kind, setKind] = useState("all");
-  const [hasNext, setHasNext] = useState(false);
+  const [total, setTotal] = useState(0);
   const visible = rows.filter(
     (row) => kind === "all" || (kind === "action" ? needsPerson(row) : row.kind === kind),
   );
+  const pageCount = Math.ceil(total / PAGE_SIZE);
+  const pageIndex = Math.floor(offset / PAGE_SIZE);
+  const pageNumbers = visiblePageNumbers(pageIndex, pageCount);
   useEffect(() => {
     const reload = () => setRefresh((value) => value + 1);
     window.addEventListener("focus", reload);
@@ -45,8 +50,8 @@ export function EntryRequestsPanel({ token }: { token: string }) {
       .entryRequests(token, offset, status, query)
       .then((data) => {
         if (active) {
-          setRows(data.slice(0, 20));
-          setHasNext(data.length > 20);
+          setRows(data.items);
+          setTotal(data.total);
         }
       })
       .catch(() => {
@@ -71,7 +76,8 @@ export function EntryRequestsPanel({ token }: { token: string }) {
             收录请求
           </h2>
           <p className="mt-1 text-sm text-muted-foreground">
-            系统会自动读取每条请求的官方页面，把找到的事实放进待审核队列。你只需要审核这些事实，审核完成后请求会自动结束。
+            系统会自动读取每条请求的官方页面，把找到的事实放进待审核队列。你只需要审核这些事实，审核完成后请求会自动结束。已结束的请求会保留，每页
+            5 条，用下方页码查看。
           </p>
         </div>
         <Button
@@ -158,24 +164,44 @@ export function EntryRequestsPanel({ token }: { token: string }) {
           ))}
         </div>
       )}
-      {(offset > 0 || hasNext) && (
-        <div className="mt-4 flex flex-wrap items-center justify-end gap-3">
-          <Button
-            variant="outline"
-            disabled={busy || offset === 0}
-            onClick={() => setOffset((value) => Math.max(0, value - 20))}
-          >
-            上一页请求
-          </Button>
-          <span>第 {offset / 20 + 1} 页</span>
-          <Button
-            variant="outline"
-            disabled={busy || !hasNext || Boolean(error)}
-            onClick={() => setOffset((value) => value + 20)}
-          >
-            下一页请求
-          </Button>
-        </div>
+      {pageCount > 1 && (
+        <nav className="updates-pagination" aria-label="收录请求分页">
+          <span>
+            第 {offset + 1}–{Math.min(offset + PAGE_SIZE, total)} 条，共 {total} 条
+          </span>
+          <div className="updates-pagination__controls">
+            <button
+              type="button"
+              disabled={busy || pageIndex === 0}
+              onClick={() => setOffset((pageIndex - 1) * PAGE_SIZE)}
+            >
+              上一页
+            </button>
+            <div className="updates-pagination__numbers">
+              {pageNumbers[0] > 0 && <span aria-hidden="true">…</span>}
+              {pageNumbers.map((index) => (
+                <button
+                  key={index}
+                  type="button"
+                  aria-label={`第 ${index + 1} 页`}
+                  aria-current={pageIndex === index ? "page" : undefined}
+                  disabled={busy}
+                  onClick={() => setOffset(index * PAGE_SIZE)}
+                >
+                  {index + 1}
+                </button>
+              ))}
+              {pageNumbers.at(-1)! < pageCount - 1 && <span aria-hidden="true">…</span>}
+            </div>
+            <button
+              type="button"
+              disabled={busy || pageIndex + 1 >= pageCount || Boolean(error)}
+              onClick={() => setOffset((pageIndex + 1) * PAGE_SIZE)}
+            >
+              下一页
+            </button>
+          </div>
+        </nav>
       )}
     </section>
   );

@@ -18,6 +18,7 @@ from ..entry_requests import (
     EntryRequestDecision,
     EntryRequestStatus,
     EntryRequestView,
+    count_entry_requests,
     decide_entry_request,
     list_entry_requests,
 )
@@ -319,11 +320,14 @@ def entry_requests(
     services: ServicesDependency,
     session: SessionDependency,
     _: ReviewerDependency,
+    response: Response,
     status: EntryRequestStatus | None = None,
     offset: int = Query(default=0, ge=0),
     limit: int = Query(default=50, ge=1, le=100),
     q: str | None = Query(default=None, max_length=120),
 ):
+    # Finished requests stay in the list; the page total lets the UI show five at a time.
+    response.headers["X-Total-Count"] = str(count_entry_requests(session, status, q))
     return list_entry_requests(session, status, offset, limit, q)
 
 

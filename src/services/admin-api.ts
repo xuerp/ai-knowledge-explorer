@@ -493,6 +493,7 @@ async function request<T>(
   options: RequestInit = {},
   token?: string,
   timeoutMs = 30_000,
+  totalCount?: { value: number },
 ): Promise<T> {
   if (!apiBaseUrl) {
     throw new Error("VITE_API_BASE_URL is not configured.");
@@ -528,6 +529,10 @@ async function request<T>(
       );
     }
     throw new Error(`${path}：${detail?.detail || `请求失败（${response.status}）`}`);
+  }
+  if (totalCount) {
+    const parsed = Number(response.headers.get("X-Total-Count"));
+    totalCount.value = Number.isFinite(parsed) ? parsed : 0;
   }
   return (await response.json()) as T;
 }
@@ -567,12 +572,17 @@ export const adminApi = {
       { method: "POST", body: JSON.stringify(payload) },
       token,
     ),
-  entryRequests: (token: string, offset = 0, status = "all", query = "") =>
-    request<import("./entry-request-types").EntryRequestView[]>(
-      `/api/v2/admin/entry-requests?${new URLSearchParams({ offset: String(offset), limit: "21", ...(status !== "all" ? { status } : {}), ...(query.trim() ? { q: query.trim() } : {}) })}`,
+  entryRequests: async (token: string, offset = 0, status = "all", query = "") => {
+    const totalCount = { value: 0 };
+    const items = await request<import("./entry-request-types").EntryRequestView[]>(
+      `/api/v2/admin/entry-requests?${new URLSearchParams({ offset: String(offset), limit: "5", ...(status !== "all" ? { status } : {}), ...(query.trim() ? { q: query.trim() } : {}) })}`,
       {},
       token,
-    ),
+      30_000,
+      totalCount,
+    );
+    return { items, total: totalCount.value };
+  },
   reviewEntryRequest: (
     token: string,
     id: string,

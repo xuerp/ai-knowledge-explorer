@@ -7,7 +7,7 @@ from uuid import UUID
 
 from fastapi import HTTPException
 from pydantic import Field, HttpUrl, field_validator, model_validator
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -164,6 +164,26 @@ def create_entry_request(session: Session, payload: EntryRequestCreate) -> Entry
     return receipt(existing)
 
 
+def _entry_request_filters(status: EntryRequestStatus | None, search: str | None):
+    clauses = []
+    if status:
+        clauses.append(EntryRequestRecord.status == status)
+    if search and search.strip():
+        clauses.append(EntryRequestRecord.name.icontains(search.strip(), autoescape=True))
+    return clauses
+
+
+def count_entry_requests(
+    session: Session,
+    status: EntryRequestStatus | None,
+    search: str | None = None,
+) -> int:
+    query = select(func.count()).select_from(EntryRequestRecord)
+    for clause in _entry_request_filters(status, search):
+        query = query.where(clause)
+    return int(session.scalar(query) or 0)
+
+
 def list_entry_requests(
     session: Session,
     status: EntryRequestStatus | None,
@@ -172,10 +192,8 @@ def list_entry_requests(
     search: str | None = None,
 ):
     query = select(EntryRequestRecord)
-    if status:
-        query = query.where(EntryRequestRecord.status == status)
-    if search and search.strip():
-        query = query.where(EntryRequestRecord.name.icontains(search.strip(), autoescape=True))
+    for clause in _entry_request_filters(status, search):
+        query = query.where(clause)
     return [
         view(row, session)
         for row in session.scalars(
