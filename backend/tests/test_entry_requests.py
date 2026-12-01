@@ -271,3 +271,21 @@ def test_pending_supporting_fact_removes_non_release_catalog_event(client):
         sum(item["kind"] == "pricing" for item in public["changes"])
         == sum(item["kind"] == "pricing" for item in before["changes"]) - 1
     )
+
+
+def test_finished_requests_stay_and_page_five_at_a_time(client):
+    for index in range(6):
+        body = payload()
+        body["name"] = f"分页对象{index}"
+        assert client.post("/api/v2/entry-requests", json=body).status_code == 201
+    first = client.get("/api/v2/admin/entry-requests", headers=HEADERS, params={"limit": 5})
+    assert first.status_code == 200
+    assert first.headers["x-total-count"] == "6"
+    assert len(first.json()) == 5
+    second = client.get(
+        "/api/v2/admin/entry-requests", headers=HEADERS, params={"limit": 5, "offset": 5}
+    )
+    assert len(second.json()) == 1
+    assert {row["name"] for row in first.json() + second.json()} == {
+        f"分页对象{index}" for index in range(6)
+    }

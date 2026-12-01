@@ -112,6 +112,7 @@ def create_app(settings: Settings | None = None, *, task_interpreter=None) -> Fa
         allow_credentials=False,
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
         allow_headers=["Accept", "Authorization", "Content-Type", "X-Admin-Token"],
+        expose_headers=["X-Total-Count"],
     )
 
     app.state.services = services
