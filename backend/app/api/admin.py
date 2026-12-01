@@ -8,6 +8,7 @@ from sqlalchemy.exc import IntegrityError
 
 from ..application_rules import RELATION_CLAIM_PREDICATES
 from ..database import (
+    EntryRequestRecord,
     ReviewJobRecord,
 )
 from ..decision_evidence_requests import (
@@ -16,11 +17,13 @@ from ..decision_evidence_requests import (
 from ..email_delivery import EmailDeliveryUnavailableError
 from ..entry_requests import (
     EntryRequestDecision,
+    EntryRequestRetry,
     EntryRequestStatus,
     EntryRequestView,
     count_entry_requests,
     decide_entry_request,
     list_entry_requests,
+    retry_entry_request,
 )
 from ..schemas import (
     AuditLogView,
@@ -351,6 +354,29 @@ def review_entry_request(
         "entry-request",
         request_id,
         {"status": result.status, "entityId": result.entity_id},
+    )
+    session.commit()
+    return result
+
+
+@router.post("/api/v2/admin/entry-requests/{request_id}/retry", response_model=EntryRequestView)
+def retry_entry_request_endpoint(
+    services: ServicesDependency,
+    request_id: str,
+    payload: EntryRequestRetry,
+    session: SessionDependency,
+    principal: ReviewerDependency,
+):
+    previous = session.get(EntryRequestRecord, request_id)
+    previous_url = previous.source_url if previous else None
+    result = retry_entry_request(session, request_id, payload, principal.email)
+    services.audit.record(
+        session,
+        principal,
+        "entry-request.retry",
+        "entry-request",
+        request_id,
+        {"sourceUrl": result.source_url, "previousSourceUrl": previous_url},
     )
     session.commit()
     return result

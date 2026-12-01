@@ -593,6 +593,16 @@ export const adminApi = {
       { method: "PATCH", body: JSON.stringify(payload) },
       token,
     ),
+  retryEntryRequest: (
+    token: string,
+    id: string,
+    payload: import("./entry-request-types").EntryRequestRetry,
+  ) =>
+    request<import("./entry-request-types").EntryRequestView>(
+      `/api/v2/admin/entry-requests/${encodeURIComponent(id)}/retry`,
+      { method: "POST", body: JSON.stringify(payload) },
+      token,
+    ),
   configured: Boolean(apiBaseUrl),
 
   async login(email: string, password: string) {

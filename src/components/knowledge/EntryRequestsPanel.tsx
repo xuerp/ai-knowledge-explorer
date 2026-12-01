@@ -7,6 +7,7 @@ import type { EntryRequestDecision, EntryRequestView } from "@/services/entry-re
 import type { Entity } from "@/domain/types";
 import { useEntities } from "@/hooks/use-knowledge";
 import {
+  canRetryAutomation,
   entryRequestKindHints,
   entryRequestKindLabels,
   entryRequestProgress,
@@ -223,6 +224,7 @@ function EntryRequestRow({
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [entityQuery, setEntityQuery] = useState("");
+  const [retryUrl, setRetryUrl] = useState("");
   const linked = entities.find((entity) => entity.id === entityId);
   const choices = entities.filter(
     (entity) =>
@@ -265,6 +267,33 @@ function EntryRequestRow({
       );
     } catch (error) {
       setError(error instanceof Error ? error.message : "更新失败，请刷新后重试。");
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function retry() {
+    if (busy) return;
+    const url = retryUrl.trim();
+    if (note.trim().length < 2) {
+      setError("请在处理说明里写明为什么重新处理，例如“改用有正文的官方页”。");
+      return;
+    }
+    if (url && !url.startsWith("https://")) {
+      setError("新的来源地址必须以 https:// 开头。");
+      return;
+    }
+    setBusy(true);
+    setError("");
+    try {
+      onChange(
+        await adminApi.retryEntryRequest(token, row.id, {
+          version: row.version,
+          reviewerNote: note.trim(),
+          ...(url ? { sourceUrl: url } : {}),
+        }),
+      );
+    } catch (error) {
+      setError(error instanceof Error ? error.message : "重新处理失败，请刷新后重试。");
     } finally {
       setBusy(false);
     }
@@ -373,6 +402,28 @@ function EntryRequestRow({
                 </option>
               ))}
             </select>
+            {canRetryAutomation(row) && (
+              <div className="space-y-2 rounded-md border border-dashed p-3">
+                <label htmlFor={`retry-url-${row.id}`} className="block text-sm">
+                  换一个有正文的官方页（可不填，不填就用原地址）
+                </label>
+                <Input
+                  id={`retry-url-${row.id}`}
+                  type="url"
+                  value={retryUrl}
+                  onChange={(event) => setRetryUrl(event.target.value)}
+                  maxLength={2048}
+                  placeholder="例如 https://developers.openai.com/api/docs/models/gpt-6.1-terra.md"
+                />
+                <p className="text-xs text-muted-foreground">
+                  下一轮自动处理会重新读取页面并抽取事实，占用 1
+                  次每日抽取额度。事实仍要在待审核队列批准后才公开。
+                </p>
+                <Button variant="outline" onClick={() => void retry()}>
+                  {busy ? "正在处理…" : "重新自动处理"}
+                </Button>
+              </div>
+            )}
             <div className="flex flex-wrap gap-2">
               <Button variant="outline" onClick={() => void decide("in-review")}>
                 {busy ? "正在处理…" : "开始处理"}
