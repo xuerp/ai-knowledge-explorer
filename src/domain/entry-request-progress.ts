@@ -62,3 +62,11 @@ export function hasOfficialPage(row: EntryRequestView): boolean {
 export function needsPerson(row: EntryRequestView): boolean {
   return entryRequestProgress(row).tone === "action";
 }
+
+/** Outcomes staff can send back for another automatic attempt, e.g. on a readable page. */
+export function canRetryAutomation(row: EntryRequestView): boolean {
+  return (
+    (row.status === "pending" || row.status === "in-review") &&
+    (row.autoState === "no-evidence" || row.autoState === "failed" || row.autoState === "skipped")
+  );
+}

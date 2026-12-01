@@ -383,3 +383,91 @@ def test_request_skipped_for_its_host_is_retried_once_the_host_is_allowed(
         requests = cycle.json()["result"]["extraction"]["entryRequests"]
         assert requests["attempted"] == 1
         assert requests["candidatesCreated"] == 1
+
+
+def test_staff_can_send_a_no_evidence_request_back_on_a_readable_page(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    shell = "https://example.com/models/gpt-6-3-sol"
+    readable = "https://example.com/models/gpt-6-3-sol.md"
+    fetched: list[str] = []
+
+    def fake_fetch(self, target, **_):
+        fetched.append(target)
+        return FetchedDocument(
+            content=PAGE,
+            content_type="text/markdown",
+            etag=None,
+            last_modified=None,
+            final_url=target,
+        )
+
+    results = iter([[], [_candidate(readable)]])
+    monkeypatch.setattr(SafeHttpFetcher, "fetch", fake_fetch)
+    monkeypatch.setattr(
+        StructuredExtractionService, "extract", lambda *args, **kwargs: next(results)
+    )
+    automation = {"X-Automation-Token": "test-automation-token-with-at-least-32-characters"}
+    admin = {"X-Admin-Token": "test-admin-token"}
+    endpoint = "/api/v2/admin/entry-requests/req-shell"
+    with TestClient(create_app(_settings(tmp_path))) as client:
+        database = client.app.state.database
+        with database.session() as session:
+            session.add(
+                _request("req-shell", shell, "官方目录发现新模型：OpenAI 官方模型目录出现新型号")
+            )
+            session.commit()
+        assert client.post("/api/v2/automation/run-cycle", headers=automation).status_code == 200
+        row = next(
+            item
+            for item in client.get("/api/v2/admin/entry-requests", headers=admin).json()
+            if item["id"] == "req-shell"
+        )
+        assert row["autoState"] == "no-evidence"
+
+        stale = client.post(
+            f"{endpoint}/retry",
+            headers=admin,
+            json={"version": row["version"] - 1, "reviewerNote": "改用正文页"},
+        )
+        assert stale.status_code == 409
+        insecure = client.post(
+            f"{endpoint}/retry",
+            headers=admin,
+            json={
+                "version": row["version"],
+                "reviewerNote": "改用正文页",
+                "sourceUrl": "http://example.com/x",
+            },
+        )
+        assert insecure.status_code == 422
+        retried = client.post(
+            f"{endpoint}/retry",
+            headers=admin,
+            json={"version": row["version"], "reviewerNote": "改用正文页", "sourceUrl": readable},
+        )
+        assert retried.status_code == 200, retried.text
+        body = retried.json()
+        assert body["autoState"] is None
+        assert body["status"] == "pending"
+        assert body["sourceUrl"] == readable
+
+        assert client.post("/api/v2/automation/run-cycle", headers=automation).status_code == 200
+        assert fetched == [shell, readable]
+        again = next(
+            item
+            for item in client.get("/api/v2/admin/entry-requests", headers=admin).json()
+            if item["id"] == "req-shell"
+        )
+        assert again["autoState"] == "candidates"
+        assert again["candidatesOpen"] == 1
+        # A request with open candidates is not sent back again.
+        blocked = client.post(
+            f"{endpoint}/retry",
+            headers=admin,
+            json={"version": again["version"], "reviewerNote": "再试一次"},
+        )
+        assert blocked.status_code == 409
+        with database.session() as session:
+            audit = session.scalars(select_audit("entry-request.retry", "entry-request")).one()
+            assert readable in audit.detail_json and shell in audit.detail_json

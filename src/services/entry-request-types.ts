@@ -35,3 +35,8 @@ export interface EntryRequestDecision {
   reviewerNote: string;
   entityId?: string;
 }
+export interface EntryRequestRetry {
+  version: number;
+  reviewerNote: string;
+  sourceUrl?: string;
+}

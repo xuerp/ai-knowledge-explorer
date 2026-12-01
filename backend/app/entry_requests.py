@@ -83,6 +83,29 @@ class EntryRequestDecision(CamelModel):
         return self
 
 
+class EntryRequestRetry(CamelModel):
+    version: int = Field(ge=1)
+    reviewer_note: str = Field(min_length=2, max_length=2000)
+    # Optional replacement: the official page that actually has readable text.
+    source_url: HttpUrl | None = Field(default=None, max_length=2048)
+
+    @field_validator("reviewer_note", mode="before")
+    @classmethod
+    def trim_note(cls, value):
+        return value.strip() if isinstance(value, str) else value
+
+    @field_validator("source_url")
+    @classmethod
+    def require_https(cls, value):
+        if value is not None and (value.scheme != "https" or value.username or value.password):
+            raise ValueError("请填写不含登录凭据的 HTTPS 官方来源。")
+        return value
+
+
+# Automation outcomes a person may send back for another automatic attempt.
+RETRYABLE_AUTO_STATES = {"no-evidence", "failed", "skipped"}
+
+
 def receipt(row: EntryRequestRecord) -> EntryRequestReceipt:
     return EntryRequestReceipt(
         id=row.id,
@@ -236,3 +259,36 @@ def decide_entry_request(
     session.commit()
     session.expire_all()
     return view(session.get(EntryRequestRecord, request_id), session)
+
+
+def retry_entry_request(
+    session: Session, request_id: str, payload: EntryRequestRetry, actor: str
+) -> EntryRequestView:
+    """Send an open request back to automation, optionally on a better official page.
+
+    Clears the previous outcome and attempt count, so the next cycle fetches and
+    extracts again. Nothing is published by this step; facts still go to review.
+    """
+    row = session.get(EntryRequestRecord, request_id)
+    if not row:
+        raise HTTPException(404, "收录请求不存在。")
+    if row.status not in {"pending", "in-review"}:
+        raise HTTPException(409, "该请求已结束处理。")
+    if row.auto_state not in RETRYABLE_AUTO_STATES:
+        raise HTTPException(409, "只有自动处理失败、跳过或没找到事实的请求可以重新处理。")
+    if row.version != payload.version:
+        raise HTTPException(409, "请求已被其他审核人更新，请刷新后重试。")
+    if payload.source_url is not None:
+        row.source_url = str(payload.source_url)
+    row.status = "pending"
+    row.auto_state = None
+    row.auto_detail = None
+    row.auto_attempts = 0
+    row.candidate_ids_json = "[]"
+    row.reviewer_note = payload.reviewer_note
+    row.reviewed_at = datetime.now(UTC)
+    row.reviewed_by = actor
+    row.version += 1
+    session.commit()
+    session.refresh(row)
+    return view(row, session)
