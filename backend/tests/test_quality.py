@@ -14,7 +14,11 @@ from app.quality import (
     relation_semantic_fingerprint,
     resolve_unique_entity_reference,
 )
-from app.repository import MACHINE_SOURCE_CATALOG, KnowledgeRepository
+from app.repository import (
+    CANONICAL_SOURCE_URL_MIGRATIONS,
+    MACHINE_SOURCE_CATALOG,
+    KnowledgeRepository,
+)
 from app.schemas import CandidateCreate, Entity, LocalizedText
 
 SEED_PATH = Path(__file__).resolve().parents[1] / "data" / "demo_snapshot.json"
@@ -349,10 +353,13 @@ def test_seed_catalog_migrates_only_legacy_country_labels():
         with Session(engine) as session:
             repository.seed_catalog(session)
             # Approved deletions are never re-registered from the shipped seed.
+            # A migrated id keeps one row, at its canonical URL.
             expected_source_urls = {
                 source.url.rstrip("/")
                 for source in repository.load_seed().evidence
                 if source.id not in DELETED_SOURCE_IDS
+                and CANONICAL_SOURCE_URL_MIGRATIONS.get(source.id, source.url).rstrip("/")
+                == source.url.rstrip("/")
             } | {str(source["url"]).rstrip("/") for source in MACHINE_SOURCE_CATALOG}
             assert len(session.scalars(select(SourceRecord)).all()) == len(expected_source_urls)
             assert session.get(SourceRecord, "s-openai-api-changelog") is not None
@@ -443,6 +450,14 @@ def test_vendor_changelog_sources_are_catalogued_and_allowed():
         "s-minimax-model-release-notes": "MiniMax",
         "s-grok-release-notes": "SpaceXAI",
         "s-volcengine-ark-model-releases": "ByteDance Seed",
+        "s-mistral-release-notes": "Mistral AI",
+        "s-ernie-models": "Baidu",
+        # Current model lists, so new versions and their limits are read directly.
+        "s-anthropic-models-overview": "Anthropic",
+        "s-google-gemini-models": "Google",
+        "s-zhipu-model-overview": "Zhipu AI",
+        "s-minimax-models-intro": "MiniMax",
+        "s-grok-models": "SpaceXAI",
     }
     for source_id, publisher in expected.items():
         source = by_id[source_id]
