@@ -16,7 +16,6 @@ RELEASE_REASON_PREFIX = "官方目录发现新模型："
 # Requests queued before the Chinese wording; still counted and classified.
 LEGACY_RELEASE_REASON_PREFIX = "Official release discovery:"
 DISCOVERY_ROOTS = {
-    "s-google-model-card-index": ("deepmind.google", "/models/model-cards/", r"gemini-|gemma-"),
     "s-moonshot-research-index": ("www.kimi.ai", "/blog/", r"kimi-k"),
     **{
         source_id: ("developers.openai.com", "/api/docs/models/", OPENAI_RELEASE_SLUG)
