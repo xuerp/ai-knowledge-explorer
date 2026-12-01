@@ -109,3 +109,47 @@ def discover_release_leads(session, source, document, current):
         )
         count += 1
     return ReleaseDiscoveryResult(queued=count)
+
+
+# Per extraction run: an unusual page must not flood the request list.
+MAX_UNPLACED_RELEASE_LEADS = 4
+
+
+def queue_unplaced_release(session, name: str, source, current) -> bool:
+    """Record an announced model that extraction could not place in any family.
+
+    The fact itself cannot be published without an entity, so instead of dropping
+    it a release request is queued for a person. It is marked as needing a person
+    up front: automation would only re-extract the same page with the same result.
+    """
+    name = " ".join((name or "").split())[:120]
+    if len(name) < 2 or not source.url.startswith("https://"):
+        return False
+    key = str(uuid5(NAMESPACE_URL, f"{source.url.rstrip('/')}#{name.casefold()}"))
+    if session.get(EntryRequestRecord, key):
+        return False
+    slug = re.sub(r"[^a-z0-9]+", "-", name.casefold()).strip("-")
+    if session.scalar(
+        select(KnowledgeEntityRecord.id).where(KnowledgeEntityRecord.slug == slug).limit(1)
+    ):
+        return False
+    session.add(
+        EntryRequestRecord(
+            id=key,
+            name=name,
+            entity_type="model",
+            source_url=source.url,
+            version=1,
+            status="pending",
+            created_at=current,
+            reason=(
+                f"{RELEASE_REASON_PREFIX}{source.publisher} 官方页面写明发布了目录里没有的"
+                f"型号 {name}，请核对后建条目。"
+            ),
+            auto_state="no-evidence",
+            auto_detail="抽取时发现这个新型号，但目录里没有可以归入的系列，需要人工建条目。",
+            auto_attempted_at=current,
+            auto_attempts=0,
+        )
+    )
+    return True
