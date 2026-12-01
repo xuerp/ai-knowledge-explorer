@@ -381,3 +381,30 @@ def test_invalid_capability_flags_fail_at_startup(monkeypatch, name):
     monkeypatch.setenv(name, "flase")
     with pytest.raises(ValueError, match=name):
         Settings.from_env()
+
+
+def test_invalid_structured_response_names_the_failing_field_without_echoing_text():
+    secret = "PRIVATE SOURCE SENTENCE"
+
+    def handler(request):
+        body = _body()
+        body["choices"][0]["message"]["content"] = json.dumps(
+            {"facts": [{"subject": secret, "predicate": "uses"}]}
+        )
+        return httpx.Response(200, json=body)
+
+    with pytest.raises(ExtractionUnavailableError) as raised:
+        _service(handler).extract(*_source_snapshot(), 1)
+    message = str(raised.value)
+    assert "invalid structured response (" in message
+    assert secret not in message
+
+
+def test_unparseable_json_reports_the_parse_position():
+    def handler(request):
+        body = _body()
+        body["choices"][0]["message"]["content"] = '{"facts": [ {"subject": '
+        return httpx.Response(200, json=body)
+
+    with pytest.raises(ExtractionUnavailableError, match="JSON parse failed at character"):
+        _service(handler).extract(*_source_snapshot(), 1)

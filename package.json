@@ -18,6 +18,7 @@
     "launch-editor": "2.14.2",
     "seroval": "1.6.11",
     "picomatch": "4.0.7",
+    "cross-spawn": "7.1.2",
     "minimatch": "^11.0.1"
   },
   "scripts": {
