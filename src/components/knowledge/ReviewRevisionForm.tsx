@@ -98,7 +98,7 @@ export function ReviewRevisionForm({
           </label>
           {unchanged && (
             <p className="text-sm text-muted-foreground">
-              修订只用于改写事实文字，请先修改中文或英文事实。内容没问题的话，直接在上方点“批准”。
+              修订只用于改写事实文字，请先修改中文或英文事实。批准错了的事实，请用下方“撤回公开事实”从公开页面移除。
             </p>
           )}
           {error && (
