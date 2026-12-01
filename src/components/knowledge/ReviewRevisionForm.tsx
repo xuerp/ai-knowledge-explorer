@@ -22,10 +22,13 @@ export function ReviewRevisionForm({
   const [attempt, setAttempt] = useState<{ fingerprint: string; key: string } | null>(null);
   const unchanged =
     textZh.trim() === item.claim.text.zh.trim() && textEn.trim() === item.claim.text.en.trim();
+  // A wrongly rejected fact can go back for review with its text as is.
+  const reopen = item.status === "rejected" && unchanged;
+  const blocked = unchanged && !reopen;
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (busy || created || unchanged) return;
+    if (busy || created || blocked) return;
     const content = { textZh: textZh.trim(), textEn: textEn.trim(), reason: reason.trim() };
     const fingerprint = JSON.stringify(content);
     const key = attempt?.fingerprint === fingerprint ? attempt.key : crypto.randomUUID();
@@ -50,7 +53,9 @@ export function ReviewRevisionForm({
 
   return (
     <details className="mt-3 border-t border-border pt-3">
-      <summary className="cursor-pointer text-sm font-medium">修订为待审候选</summary>
+      <summary className="cursor-pointer text-sm font-medium">
+        {item.status === "rejected" ? "修订或放回待审" : "修订为待审候选"}
+      </summary>
       <p className="mt-2 text-sm text-muted-foreground">
         对照原文补充或纠正中英文表述。原记录、证据摘录、结构字段、事实有效期和来源日期保留；新候选仍需单独审核，已公开事实需经“替代此事实”才会更新。
       </p>
@@ -96,7 +101,12 @@ export function ReviewRevisionForm({
               disabled={busy}
             />
           </label>
-          {unchanged && (
+          {reopen && (
+            <p className="text-sm text-muted-foreground">
+              文字不改直接提交，会把这条事实原样放回待审核队列，用来纠正误驳回。原驳回记录保留。
+            </p>
+          )}
+          {blocked && (
             <p className="text-sm text-muted-foreground">
               修订只用于改写事实文字，请先修改中文或英文事实。批准错了的事实，请用下方“撤回公开事实”从公开页面移除。
             </p>
@@ -106,8 +116,8 @@ export function ReviewRevisionForm({
               {error}
             </p>
           )}
-          <Button type="submit" disabled={busy || unchanged || !item.evidenceItems.length}>
-            {busy ? "正在创建待审修订…" : "创建待审修订"}
+          <Button type="submit" disabled={busy || blocked || !item.evidenceItems.length}>
+            {busy ? "正在提交…" : reopen ? "放回待审" : "创建待审修订"}
           </Button>
         </form>
       )}

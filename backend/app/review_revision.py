@@ -46,7 +46,9 @@ def create_revision(
     zh, en, reason = request.text_zh.strip(), request.text_en.strip(), request.reason.strip()
     if not zh or not en or len(reason) < 3:
         raise HTTPException(422, "Both languages and a revision reason are required.")
-    if zh == original.claim.text.zh.strip() and en == original.claim.text.en.strip():
+    unchanged = zh == original.claim.text.zh.strip() and en == original.claim.text.en.strip()
+    # A rejected fact may be put back for review as is, to undo a wrong rejection.
+    if unchanged and source.status != "rejected":
         raise HTTPException(422, "Revise the claim text before creating another candidate.")
     if not original.evidence_items:
         raise HTTPException(422, "The original review has no source evidence to preserve.")

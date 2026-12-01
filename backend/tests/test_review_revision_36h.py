@@ -245,3 +245,29 @@ def test_audit_failure_rolls_back_revision_candidate(setup, monkeypatch):
             ).first()
             is None
         )
+
+
+def test_rejected_fact_can_be_returned_to_review_unchanged(setup):
+    client, headers, source, payload = setup
+    unchanged = {"textZh": source["claim"]["text"]["zh"], "textEn": source["claim"]["text"]["en"]}
+    # A pending fact must still change its text to be revised.
+    assert revise(setup, **unchanged).status_code == 422
+    rejected = client.post(
+        f"/api/v2/admin/review-queue/{source['id']}/reject",
+        headers=headers,
+        json={
+            "expectedVersion": payload["expectedVersion"],
+            "reason": "误驳回的测试记录",
+            "reasonCategory": "duplicate",
+        },
+    )
+    assert rejected.status_code == 200, rejected.text
+    reopened = revise(
+        setup,
+        **unchanged,
+        expectedVersion=rejected.json()["version"],
+        reason="误驳回，放回待审",
+    )
+    assert reopened.status_code == 200, reopened.text
+    assert reopened.json()["status"] == "pending"
+    assert reopened.json()["claim"]["text"] == source["claim"]["text"]
