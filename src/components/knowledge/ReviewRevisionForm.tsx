@@ -20,10 +20,12 @@ export function ReviewRevisionForm({
   const [error, setError] = useState("");
   const [created, setCreated] = useState<ReviewQueueItem | null>(null);
   const [attempt, setAttempt] = useState<{ fingerprint: string; key: string } | null>(null);
+  const unchanged =
+    textZh.trim() === item.claim.text.zh.trim() && textEn.trim() === item.claim.text.en.trim();
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (busy || created) return;
+    if (busy || created || unchanged) return;
     const content = { textZh: textZh.trim(), textEn: textEn.trim(), reason: reason.trim() };
     const fingerprint = JSON.stringify(content);
     const key = attempt?.fingerprint === fingerprint ? attempt.key : crypto.randomUUID();
@@ -94,12 +96,17 @@ export function ReviewRevisionForm({
               disabled={busy}
             />
           </label>
+          {unchanged && (
+            <p className="text-sm text-muted-foreground">
+              修订只用于改写事实文字，请先修改中文或英文事实。内容没问题的话，直接在上方点“批准”。
+            </p>
+          )}
           {error && (
             <p className="text-sm text-conflict" role="alert">
               {error}
             </p>
           )}
-          <Button type="submit" disabled={busy || !item.evidenceItems.length}>
+          <Button type="submit" disabled={busy || unchanged || !item.evidenceItems.length}>
             {busy ? "正在创建待审修订…" : "创建待审修订"}
           </Button>
         </form>
