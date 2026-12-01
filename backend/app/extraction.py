@@ -166,7 +166,7 @@ EXTRACTION_JSON_CONTRACT = (
 # AI_RADAR_EXTRACTION_SOURCE_IDS=* : every active, automatically collected source.
 ALL_AUTOMATIC_SOURCES = "*"
 
-EXTRACTION_PIPELINE_VERSION = "2026-11-new-models-dated-entries-v24"
+EXTRACTION_PIPELINE_VERSION = "2026-12-unlisted-model-releases-v25"
 
 
 def is_generic_license_fact(subject: str, predicate: str, object_or_value: str = "") -> bool:
@@ -249,6 +249,9 @@ def is_low_value_fact(text_en: str, object_or_value: str = "") -> str | None:
 
 COMPATIBLE_EXTRACTION_PIPELINE_VERSIONS = {
     EXTRACTION_PIPELINE_VERSION,
+    # v24 differs only by now reporting releases of unlisted models; its runs stay
+    # current so this change does not re-extract (and re-bill) every stored page.
+    "2026-11-new-models-dated-entries-v24",
     # Older runs may select HTML/URL-only anchors or predate the date/license contract.
 }
 
@@ -1185,7 +1188,11 @@ class StructuredExtractionService:
                         "name or alias exactly as listed, and that name or alias must appear in the "
                         "anchoring source segment. Omit facts whose subject is a feature, API, "
                         "component, version label, paper section, pronoun such as 'our model', or "
-                        "any other name that is not a listed catalog entity. Do not report planned "
+                        "any other name that is not a listed catalog entity. One exception: when the "
+                        "source states that a model which is not listed was released, launched or "
+                        "made available, report that one fact with the model name copied exactly "
+                        "from the source as subject and predicate released-on or available-in, so "
+                        "reviewers can add the new model. Do not report planned "
                         "or future actions ('will introduce') as current facts. "
                         "Attribute self-reported results to the publisher; do not repeat 'best', "
                         "'leading', or 'state-of-the-art' as established fact. For benchmark claims, "

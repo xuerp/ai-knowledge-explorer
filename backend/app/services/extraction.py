@@ -33,6 +33,7 @@ from ..quality import (
     relation_semantic_fingerprint,
     resolve_unique_entity_reference,
 )
+from ..release_discovery import MAX_UNPLACED_RELEASE_LEADS, queue_unplaced_release
 from ..repository import OPEN_REVIEW_STATUSES
 from ..schemas import (
     CandidateCreate,
@@ -532,6 +533,7 @@ class ExtractionServices:
         created: list[ReviewQueueItem] = []
         proposed_entity: dict[str, Entity] = {}
         duplicates_skipped = 0
+        unplaced_releases = 0
         # A release of an unknown model proposes a new entity; its other facts in the
         # same batch then attach to that proposal instead of being dropped.
         proposals = self.new_model_proposals(
@@ -547,11 +549,28 @@ class ExtractionServices:
                 proposed_entity[candidate.id] = proposed
             if not assessment.resolved_entity_id:
                 # 无法唯一归属目录实体的候选不可发布；入队只会产生必然驳回的审核负担。
+                reason = f"entity-{assessment.resolution}"
+                if (
+                    assessment.resolution == "unresolved"
+                    and is_release_predicate(candidate.claim.predicate)
+                    and unplaced_releases < MAX_UNPLACED_RELEASE_LEADS
+                    and not any(
+                        normalize_entity_alias(entity.name.en)
+                        == normalize_entity_alias(candidate.claim.subject or "")
+                        for entity in public_snapshot.entities
+                    )
+                    and queue_unplaced_release(
+                        session, candidate.claim.subject or "", source, datetime.now(UTC)
+                    )
+                ):
+                    # A new model with no family to join: a person adds it from the request.
+                    unplaced_releases += 1
+                    reason = "entity-unresolved-release-request-queued"
                 self.extraction.record_rejected_fact(
                     candidate.claim.subject,
                     candidate.claim.predicate,
                     candidate.claim.object_or_value,
-                    f"entity-{assessment.resolution}",
+                    reason,
                 )
                 continue
             candidate = candidate.model_copy(update={"entity_id": assessment.resolved_entity_id})

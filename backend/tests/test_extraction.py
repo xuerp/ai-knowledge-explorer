@@ -709,6 +709,8 @@ def test_catalog_context_lists_aliases_and_requires_catalog_entity_subjects():
         in (captured["prompt"])
     )
     assert "must be one listed catalog entity" in captured["prompt"]
+    # A release of a model the catalog does not list yet is still reported for review.
+    assert "a model which is not listed was released" in captured["prompt"]
     assert "'will introduce'" in captured["prompt"]
 
 

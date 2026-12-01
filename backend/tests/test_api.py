@@ -5071,6 +5071,92 @@ def test_a_release_of_an_unknown_model_creates_the_entity_when_approved(
     assert [item for item in audit if item["action"] == "catalog.entity.created-from-review"]
 
 
+def test_a_release_with_no_family_to_join_becomes_an_entry_request(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    headers = {"X-Admin-Token": "test-admin-token"}
+    assert (
+        client.post(
+            "/api/v2/admin/sources",
+            headers=headers,
+            json={
+                "id": "source-unplaced",
+                "url": "https://example.com/new-vendor-notes",
+                "title": "New vendor notes",
+                "publisher": "Nova Labs",
+            },
+        ).status_code
+        == 201
+    )
+    page = "### November 9, 2026\n\n* We launched **Zephyr-9 Pro** for agentic work."
+    assert (
+        client.post(
+            "/api/v2/admin/sources/source-unplaced/snapshots",
+            headers=headers,
+            json={"content": page},
+        ).status_code
+        == 200
+    )
+
+    def release(suffix, subject):
+        return CandidateCreate.model_validate(
+            {
+                "id": f"review-unplaced-{suffix}",
+                "claim": {
+                    "id": f"claim-unplaced-{suffix}",
+                    "text": {"zh": f"{subject} 发布", "en": f"{subject} was released"},
+                    "confidence": "unverified",
+                    "sourceIds": [f"evidence-unplaced-{suffix}"],
+                    "updatedAt": "2026-11-26",
+                    "subject": subject,
+                    "predicate": "released-on",
+                    "objectOrValue": "2026-11-09",
+                    "validFrom": "2026-11-09",
+                },
+                "evidence": [
+                    {
+                        "id": f"evidence-unplaced-{suffix}",
+                        "title": {"zh": "版本说明", "en": "Release notes"},
+                        "url": "https://example.com/new-vendor-notes",
+                        "publisher": "Nova Labs",
+                        "publishedAt": "2026-11-09",
+                        "collectedAt": "2026-11-26",
+                        "sourceExcerpt": page,
+                        "type": "official",
+                    }
+                ],
+            }
+        )
+
+    monkeypatch.setattr(
+        StructuredExtractionService,
+        "extract",
+        lambda *args, **kwargs: [release("a", "Zephyr-9 Pro"), release("b", "Zephyr-9 Pro")],
+    )
+    for _ in range(2):
+        created = client.post(
+            "/api/v2/admin/sources/source-unplaced/extract",
+            headers=headers,
+            json={"maxCandidates": 5},
+        )
+        assert created.status_code == 200, created.text
+        # No family to place it in, so no unpublishable fact enters the review queue.
+        assert created.json() == []
+    requests = [
+        item
+        for item in client.get("/api/v2/admin/entry-requests", headers=headers).json()
+        if item["name"] == "Zephyr-9 Pro"
+    ]
+    # One request per model and page, however often it is extracted.
+    assert len(requests) == 1
+    request = requests[0]
+    assert request["kind"] == "release"
+    assert request["sourceUrl"] == "https://example.com/new-vendor-notes"
+    # Re-extracting the same page cannot place it either, so a person handles it.
+    assert request["autoState"] == "no-evidence"
+
+
 def test_any_fact_about_a_proposed_model_can_be_approved_first(client: TestClient, monkeypatch):
     headers = {"X-Admin-Token": "test-admin-token"}
     client.post(
