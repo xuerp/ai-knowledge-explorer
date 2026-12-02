@@ -266,6 +266,15 @@ MACHINE_SOURCE_CATALOG = (
         "publisher": "SpaceXAI",
         "fetch_interval_minutes": 1440,
     },
+    {
+        # Lists hy4, hy4-flash, hy4-preview and hy3 with context and output limits
+        # (checked 2026-12-02); hunyuan.tencent.com only serves a script shell.
+        "id": "s-tencent-hunyuan-models",
+        "url": "https://cloud.tencent.com/document/product/1823/132252",
+        "title": "腾讯混元语言模型列表",
+        "publisher": "Tencent",
+        "fetch_interval_minutes": 1440,
+    },
 )
 
 
