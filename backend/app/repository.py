@@ -107,6 +107,8 @@ CANONICAL_SOURCE_URL_MIGRATIONS = {
     "s-volcengine-ark-model-releases": (
         "https://docs.volcengine.com/docs/ark/model-release-announcement?lang=zh"
     ),
+    # docs.x.ai now answers 301 to docs.grok.com, off the allow-list (checked 2026-12-02).
+    "s-grok-release-notes": "https://docs.grok.com/developers/release-notes",
 }
 
 MACHINE_SOURCE_CATALOG = (
@@ -199,7 +201,7 @@ MACHINE_SOURCE_CATALOG = (
     },
     {
         "id": "s-grok-release-notes",
-        "url": "https://docs.x.ai/developers/release-notes",
+        "url": "https://docs.grok.com/developers/release-notes",
         "title": "xAI 开发者发布说明",
         "publisher": "SpaceXAI",
         "fetch_interval_minutes": 240,
@@ -210,6 +212,58 @@ MACHINE_SOURCE_CATALOG = (
         "url": "https://docs.volcengine.com/docs/ark/model-release-announcement?lang=zh",
         "title": "火山方舟模型发布公告",
         "publisher": "ByteDance Seed",
+        "fetch_interval_minutes": 1440,
+    },
+    # Release notes for a vendor with models in the catalog and no source, and
+    # current model lists that state ids, limits and prices beside each model.
+    # Each was checked on 2026-12-02 to return the current models as text.
+    {
+        "id": "s-mistral-release-notes",
+        "url": "https://docs.mistral.ai/resources/release-notes",
+        "title": "Mistral AI 发布说明",
+        "publisher": "Mistral AI",
+        "fetch_interval_minutes": 240,
+    },
+    {
+        "id": "s-ernie-models",
+        "url": "https://ernie.baidu.com/",
+        "title": "百度文心模型列表",
+        "publisher": "Baidu",
+        "fetch_interval_minutes": 1440,
+    },
+    {
+        "id": "s-anthropic-models-overview",
+        "url": "https://platform.claude.com/docs/en/models/overview.md",
+        "title": "Anthropic Claude 模型总览",
+        "publisher": "Anthropic",
+        "fetch_interval_minutes": 1440,
+    },
+    {
+        "id": "s-google-gemini-models",
+        "url": "https://aistudio.google.com/docs/models.md",
+        "title": "Gemini API 模型列表",
+        "publisher": "Google",
+        "fetch_interval_minutes": 1440,
+    },
+    {
+        "id": "s-zhipu-model-overview",
+        "url": "https://docs.bigmodel.cn/cn/guide/start/model-overview.md",
+        "title": "智谱开放平台模型概览",
+        "publisher": "Zhipu AI",
+        "fetch_interval_minutes": 1440,
+    },
+    {
+        "id": "s-minimax-models-intro",
+        "url": "https://platform.minimax.io/docs/guides/models-intro.md",
+        "title": "MiniMax 模型介绍",
+        "publisher": "MiniMax",
+        "fetch_interval_minutes": 1440,
+    },
+    {
+        "id": "s-grok-models",
+        "url": "https://docs.grok.com/developers/models",
+        "title": "xAI 模型与价格",
+        "publisher": "SpaceXAI",
         "fetch_interval_minutes": 1440,
     },
 )
