@@ -135,3 +135,19 @@
     justify-content: flex-start;
   }
 }
+
+.model-led__basis {
+  margin-block: 4px 12px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--color-border);
+  font-size: 0.875rem;
+  line-height: 1.6;
+}
+.model-led__basis p {
+  margin: 0;
+}
+.model-led__basis-warning {
+  margin-block-start: 4px !important;
+  color: var(--color-unverified);
+}

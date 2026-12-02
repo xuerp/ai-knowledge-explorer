@@ -8,9 +8,8 @@ const vite = await createServer({
   optimizeDeps: { noDiscovery: true },
 });
 test.after(() => vite.close());
-const { modelLedSections, screeningReason } = await vite.ssrLoadModule(
-  "/src/domain/model-led-reading.ts",
-);
+const { modelLedSections, screeningReason, modelLedBasisCounts, newerCatalogEntries } =
+  await vite.ssrLoadModule("/src/domain/model-led-reading.ts");
 const { decisionReportHtml } = await vite.ssrLoadModule("/src/domain/decision-report-html.ts");
 const { researchOutcomeLabel } = await vite.ssrLoadModule("/src/domain/decision-presentation.ts");
 
@@ -139,4 +138,53 @@ test("only real hard-requirement removals produce a readable exclusion reason", 
   // Statement-level pruning is not a candidate exclusion and shows nothing.
   assert.equal(screeningReason("model-knowledge-specific-value", "zh"), null);
   assert.equal(screeningReason("hard-requirement:unknown-code", "zh"), null);
+});
+
+test("basis counts flag a primary pick that rests on unverified knowledge", () => {
+  const counts = modelLedBasisCounts({
+    ...analysis,
+    summary: line("总结", "verified", ["c1"]),
+    candidates: [
+      {
+        entityId: "e-a",
+        role: "primary",
+        points: [line("常识一"), line("常识二"), line("有来源", "verified", ["c2"])],
+      },
+      { entityId: "e-b", role: "alternative", points: [line("备选有来源", "verified", ["c3"])] },
+    ],
+    tradeoffs: [line("取舍")],
+    gaps: [],
+    firstSteps: [],
+  });
+  assert.deepEqual(counts, { verified: 3, unverified: 3, primaryMostlyUnverified: true });
+  const grounded = modelLedBasisCounts({
+    ...analysis,
+    candidates: [
+      { entityId: "e-a", role: "primary", points: [line("有来源", "verified", ["c2"])] },
+    ],
+  });
+  assert.equal(grounded.primaryMostlyUnverified, false);
+});
+
+test("newer catalog entries are same-family releases dated after the analysis", () => {
+  const model = (id, familyId, releasedAt) => ({
+    id,
+    type: "model",
+    familyId,
+    name: { zh: id, en: id },
+    release: releasedAt ? { releasedAt } : undefined,
+  });
+  const entities = [
+    model("e-glm-5-3", "e-glm", "2026-08-14"),
+    model("e-glm-5-4", "e-glm", "2026-11-20"),
+    model("e-glm-undated", "e-glm", undefined),
+    model("e-gpt-6-3", "e-gpt", "2026-11-25"),
+  ];
+  const newer = newerCatalogEntries(entities, ["e-glm-5-3"], "2026-11-01T08:00:00Z");
+  // Only the same family, only dated after the analysis, never the candidate itself.
+  assert.deepEqual(
+    newer.map((entity) => entity.id),
+    ["e-glm-5-4"],
+  );
+  assert.deepEqual(newerCatalogEntries(entities, ["e-glm-5-3"], "2026-12-01T00:00:00Z"), []);
 });

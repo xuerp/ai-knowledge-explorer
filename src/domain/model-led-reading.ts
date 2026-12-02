@@ -1,3 +1,4 @@
+import type { Entity } from "@/domain/types";
 import type { ModelLedAnalysis, ModelLedLine } from "@/services/user-api";
 
 export type ModelLedSection = { title: string; lines: Array<{ text: string; claimIds: string[] }> };
@@ -62,4 +63,63 @@ export function screeningReason(reason: string, lang: "zh" | "en"): string | nul
     .map((key) => REQUIREMENT_LABELS[key]?.[lang === "zh" ? 0 : 1])
     .filter((label): label is string => !!label);
   return labels.length ? labels.join(lang === "zh" ? "；" : "; ") : null;
+}
+
+export interface ModelLedBasisCounts {
+  verified: number;
+  unverified: number;
+  /** The primary candidate rests mostly on unverified model knowledge. */
+  primaryMostlyUnverified: boolean;
+}
+
+/** How much of a model-led analysis cites reviewed facts, and whether its pick does. */
+export function modelLedBasisCounts(analysis: ModelLedAnalysis): ModelLedBasisCounts {
+  const lines = [
+    analysis.summary,
+    ...analysis.candidates.flatMap((candidate) => candidate.points),
+    ...analysis.tradeoffs,
+    ...analysis.gaps,
+    ...analysis.firstSteps,
+  ];
+  const verified = lines.filter((line) => line.basis === "verified").length;
+  const primary = analysis.candidates.find((candidate) => candidate.role === "primary");
+  const primaryVerified = primary?.points.filter((line) => line.basis === "verified").length ?? 0;
+  const primaryUnverified = (primary?.points.length ?? 0) - primaryVerified;
+  return {
+    verified,
+    unverified: lines.length - verified,
+    primaryMostlyUnverified: Boolean(primary) && primaryUnverified > primaryVerified,
+  };
+}
+
+/**
+ * Model releases added to the catalog after the analysis, in the same family as
+ * a candidate it considered. These could change the recommendation, so the
+ * record suggests reanalysing. Releases without a known date are not guessed.
+ */
+export function newerCatalogEntries(
+  entities: Entity[],
+  candidateIds: string[],
+  analysedAt: string,
+): Entity[] {
+  const byId = new Map(entities.map((entity) => [entity.id, entity]));
+  const families = new Set(
+    candidateIds
+      .map((id) => byId.get(id))
+      .filter((entity): entity is Entity => Boolean(entity))
+      .map((entity) => entity.familyId ?? entity.id),
+  );
+  const cutoff = analysedAt.slice(0, 10);
+  return entities
+    .filter(
+      (entity) =>
+        entity.type === "model" &&
+        entity.familyId &&
+        families.has(entity.familyId) &&
+        !candidateIds.includes(entity.id) &&
+        Boolean(entity.release?.releasedAt) &&
+        entity.release!.releasedAt! > cutoff,
+    )
+    .sort((a, b) => (b.release!.releasedAt! < a.release!.releasedAt! ? -1 : 1))
+    .slice(0, 5);
 }
