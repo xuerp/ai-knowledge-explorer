@@ -10,7 +10,9 @@ import {
   describeProbeFailure,
   isAllowlistedSource,
   isVettedRolloutSource,
+  needsPreflight,
   nextSourceStep,
+  RECENTLY_ADDED_SOURCE_IDS,
 } from "@/domain/source-rollout";
 
 import { DataList } from "./shared";
@@ -123,7 +125,13 @@ export function SourcesPanel({ context }: { context: ReviewViewModel }) {
               onChange={(event) =>
                 setSourceFilter(
                   event.target.value as
-                    "all" | "needs-action" | "manual" | "allowlisted" | "automatic",
+                    | "all"
+                    | "needs-action"
+                    | "needs-probe"
+                    | "recent"
+                    | "manual"
+                    | "allowlisted"
+                    | "automatic",
                 )
               }
             >
@@ -131,6 +139,23 @@ export function SourcesPanel({ context }: { context: ReviewViewModel }) {
               <option value="needs-action">
                 待处理熔断（
                 {workspace.sources.filter((source) => source.healthState === "paused").length}）
+              </option>
+              <option value="needs-probe">
+                待预检（
+                {
+                  workspace.sources.filter((source) => needsPreflight(source, allowlistedHosts))
+                    .length
+                }
+                ）
+              </option>
+              <option value="recent">
+                本次新增的模型信源（
+                {
+                  workspace.sources.filter((source) =>
+                    RECENTLY_ADDED_SOURCE_IDS.includes(source.id),
+                  ).length
+                }
+                ）
               </option>
               <option value="manual">
                 手动证据（
@@ -148,6 +173,26 @@ export function SourcesPanel({ context }: { context: ReviewViewModel }) {
             <span>
               显示 {filteredSources.length} / {workspace.sources.length} 个信源
             </span>
+            <button
+              type="button"
+              className="text-signal hover:underline"
+              onClick={() => {
+                setSourceSearch("");
+                setSourceFilter("needs-probe");
+              }}
+            >
+              只看待预检的信源
+            </button>
+            <button
+              type="button"
+              className="text-signal hover:underline"
+              onClick={() => {
+                setSourceSearch("");
+                setSourceFilter("recent");
+              }}
+            >
+              本次新增的模型信源
+            </button>
             <button
               type="button"
               className="text-signal hover:underline"
@@ -174,7 +219,9 @@ export function SourcesPanel({ context }: { context: ReviewViewModel }) {
               <article key={source.id} className="rounded-lg border border-border p-3">
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <div className="truncate text-sm font-medium">{source.title}</div>
+                    <div className="truncate text-sm font-medium" title={source.id}>
+                      {source.title}
+                    </div>
                     <div className="mt-1 text-xs text-muted-foreground">
                       {source.publisher} · {source.active ? "已启用" : "已停用"}
                     </div>

@@ -458,6 +458,7 @@ def test_vendor_changelog_sources_are_catalogued_and_allowed():
         "s-zhipu-model-overview": "Zhipu AI",
         "s-minimax-models-intro": "MiniMax",
         "s-grok-models": "SpaceXAI",
+        "s-tencent-hunyuan-models": "Tencent",
     }
     for source_id, publisher in expected.items():
         source = by_id[source_id]

@@ -1,7 +1,12 @@
 import { selectBatchApprovableReviewItems } from "@/domain/review-decision";
 import { orderReviewItems } from "@/domain/review-priority";
 import { classifyReviewLane, reviewLaneCounts } from "@/domain/review-lanes";
-import { isAllowlistedSource, selectRolloutSources } from "@/domain/source-rollout";
+import {
+  isAllowlistedSource,
+  needsPreflight,
+  RECENTLY_ADDED_SOURCE_IDS,
+  selectRolloutSources,
+} from "@/domain/source-rollout";
 
 import { type AdminUser } from "@/services/admin-api";
 
@@ -27,6 +32,8 @@ export function buildReviewViewModel(
     const matchesFilter =
       sourceFilter === "all" ||
       (sourceFilter === "needs-action" && source.healthState === "paused") ||
+      (sourceFilter === "needs-probe" && needsPreflight(source, allowlistedHosts)) ||
+      (sourceFilter === "recent" && RECENTLY_ADDED_SOURCE_IDS.includes(source.id)) ||
       (sourceFilter === "manual" && source.collectionStrategy === "manual") ||
       (sourceFilter === "allowlisted" && allowlisted && source.collectionStrategy !== "manual") ||
       (sourceFilter === "automatic" && source.fetchEnabled);
