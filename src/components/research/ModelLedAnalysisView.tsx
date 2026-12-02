@@ -1,6 +1,11 @@
 import { createContext, useContext, useEffect, useState } from "react";
 import { useApp } from "@/lib/app-state";
-import { screeningReason } from "@/domain/model-led-reading";
+import {
+  modelLedBasisCounts,
+  newerCatalogEntries,
+  screeningReason,
+} from "@/domain/model-led-reading";
+import { useEntities } from "@/hooks/use-knowledge";
 import { readAuthToken } from "@/services/auth-session";
 import {
   userApi,
@@ -124,6 +129,45 @@ function Section({
   );
 }
 
+/** How much of the analysis is verified, and whether newer catalog releases may change it. */
+function BasisSummary({ research }: { research: ResearchResult }) {
+  const { t } = useApp();
+  const catalog = useEntities();
+  const analysis = research.decision?.modelLed;
+  if (!analysis) return null;
+  const counts = modelLedBasisCounts(analysis);
+  const newer = newerCatalogEntries(
+    catalog.data ?? [],
+    analysis.candidates.map((candidate) => candidate.entityId),
+    research.createdAt,
+  );
+  return (
+    <div className="model-led__basis" role="note">
+      <p>
+        <strong>{t(`已核验 ${counts.verified} 条`, `${counts.verified} verified`)}</strong>
+        {" · "}
+        {t(`模型常识未核验 ${counts.unverified} 条`, `${counts.unverified} unverified`)}
+      </p>
+      {counts.primaryMostlyUnverified && (
+        <p className="model-led__basis-warning">
+          {t(
+            "首选主要依据未核验的模型常识，只适合作为“值得试测”的建议，不能当作选型结论。",
+            "The primary pick rests mostly on unverified model knowledge: treat it as worth testing, not as a decision.",
+          )}
+        </p>
+      )}
+      {newer.length > 0 && (
+        <p className="model-led__basis-warning">
+          {t(
+            `这份分析之后，知识库新收录了 ${newer.map((entity) => entity.name.zh).join("、")}，可能改变建议。可以点下方“用最新资料重新分析”，原记录会保留。`,
+            `Since this analysis, the catalog added ${newer.map((entity) => entity.name.en).join(", ")}, which may change the advice. Use "Reanalyze with current evidence" below; this record is kept.`,
+          )}
+        </p>
+      )}
+    </div>
+  );
+}
+
 export function ModelLedAnalysisView({
   research,
   entityName,
@@ -206,6 +250,7 @@ export function ModelLedAnalysisView({
             "Analysed by a model from the catalog and its own knowledge. Items with a source are verified; items marked as model knowledge are unverified. Explicit hard requirements were checked by the system.",
           )}
         </p>
+        <BasisSummary research={research} />
         <p className="model-led__understood">
           <strong>{t("理解的任务：", "Understood task: ")}</strong>
           {analysis.understoodTask}
