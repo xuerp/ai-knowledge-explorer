@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { adminApi } from "@/services/admin-api";
 
 import { Metric, Notice } from "./shared";
+import { ResultDialog } from "./ResultDialog";
 
 import { useReviewController } from "./useReviewController";
 import { buildReviewViewModel } from "./review-view-model";
@@ -34,6 +35,8 @@ export function ReviewWorkspace() {
     error,
     busy,
     operationMessage,
+    setOperationMessage,
+    setError,
     operationsError,
     login,
     logout,
@@ -234,8 +237,14 @@ export function ReviewWorkspace() {
             </Button>
           </div>
         </header>
-        {error && <Notice title="操作未完成" detail={error} destructive />}
-        {operationMessage && <Notice title="操作已完成" detail={operationMessage} />}
+        <ResultDialog
+          error={error}
+          message={operationMessage}
+          onClose={() => {
+            setError("");
+            setOperationMessage("");
+          }}
+        />
         <ReviewQueuePanel context={context} />
 
         {workspace.loadWarnings.length > 0 && (
