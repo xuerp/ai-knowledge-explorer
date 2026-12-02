@@ -52,7 +52,7 @@ export function useReviewState() {
   const [operationsError, setOperationsError] = useState("");
   const [sourceSearch, setSourceSearch] = useState("");
   const [sourceFilter, setSourceFilter] = useState<
-    "all" | "needs-action" | "manual" | "allowlisted" | "automatic"
+    "all" | "needs-action" | "needs-probe" | "recent" | "manual" | "allowlisted" | "automatic"
   >("all");
   const [reviewFilter, setReviewFilter] = useState<"all" | ReviewLane>("all");
   const [sourceSnapshots, setSourceSnapshots] = useState<Record<string, DocumentSnapshotView[]>>(

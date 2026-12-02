@@ -14,6 +14,7 @@ const {
   extractionFailureMessage,
   formatRolloutSummary,
   isAllowlistedSource,
+  needsPreflight,
   nextSourceStep,
   selectRolloutSources,
 } = await vite.ssrLoadModule("/src/domain/source-rollout.ts");
@@ -212,4 +213,20 @@ test("灰掉的采集按钮旁边说明下一步该做什么", () => {
   assert.match(nextSourceStep({ ...base, collectionStrategy: "manual" }), /人工采集/);
   assert.match(nextSourceStep({ ...base, active: false }), /已停用/);
   assert.equal(nextSourceStep({ ...base, fetchEnabled: true, lastSeenAt: "2026-11-25" }), null);
+});
+
+test("待预检只列出允许名单内、尚未采集也没预检通过的信源", () => {
+  const hosts = ["docs.mistral.ai"];
+  const url = "https://docs.mistral.ai/resources/release-notes";
+  assert.equal(needsPreflight(source("new", url), hosts), true);
+  assert.equal(needsPreflight(source("probed", url, { lastProbeStatus: "passed" }), hosts), false);
+  assert.equal(needsPreflight(source("on", url, { fetchEnabled: true }), hosts), false);
+  assert.equal(needsPreflight(source("off", url, { active: false }), hosts), false);
+  assert.equal(
+    needsPreflight(source("manual", url, { collectionStrategy: "manual" }), hosts),
+    false,
+  );
+  assert.equal(needsPreflight(source("elsewhere", "https://example.org/x"), hosts), false);
+  // A failed preflight stays on the list until it passes.
+  assert.equal(needsPreflight(source("failed", url, { lastProbeStatus: "failed" }), hosts), true);
 });

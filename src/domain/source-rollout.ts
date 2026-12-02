@@ -70,6 +70,33 @@ export function isAllowlistedSource(source: SourceView, allowedHosts: string[]):
   });
 }
 
+/** Sources shipped on 2026-12-02 for current model lists; listed so they are easy to preflight. */
+export const RECENTLY_ADDED_SOURCE_IDS = [
+  "s-mistral-release-notes",
+  "s-ernie-models",
+  "s-anthropic-models-overview",
+  "s-google-gemini-models",
+  "s-zhipu-model-overview",
+  "s-minimax-models-intro",
+  "s-grok-models",
+  "s-grok-release-notes",
+  "s-tencent-hunyuan-models",
+];
+
+/**
+ * Allow-listed sources not collected yet and never successfully probed, e.g. a
+ * source added by a release. These are the ones an admin has to preflight next.
+ */
+export function needsPreflight(source: SourceView, allowedHosts: string[]): boolean {
+  return (
+    source.active &&
+    !source.fetchEnabled &&
+    source.lastProbeStatus !== "passed" &&
+    source.collectionStrategy !== "manual" &&
+    isAllowlistedSource(source, allowedHosts)
+  );
+}
+
 export function selectRolloutSources(
   sources: SourceView[],
   allowedHosts: string[],
