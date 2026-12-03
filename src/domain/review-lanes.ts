@@ -3,7 +3,13 @@ import { assessReviewItem } from "@/domain/review-priority";
 import type { ReviewQueueItem } from "@/services/admin-api";
 
 export type ReviewLane =
-  "fresh-safe" | "duplicate" | "possible-update" | "high-risk" | "invalid" | "stale";
+  | "fresh-safe"
+  | "duplicate"
+  | "possible-update"
+  | "high-risk"
+  | "invalid"
+  | "needs-anchor"
+  | "stale";
 
 function normalize(value?: string) {
   return (value ?? "").trim().toLocaleLowerCase().replaceAll(/\s+/g, " ");
@@ -28,8 +34,11 @@ export function classifyReviewLane(
   now: Date = new Date(),
 ): ReviewLane {
   const assessment = assessReviewItem(item, now);
-  if (!item.entityId || item.evidenceItems.length === 0 || !hasAnchoredExcerpt(item)) {
+  if (!item.entityId || item.evidenceItems.length === 0) {
     return "invalid";
+  }
+  if (!hasAnchoredExcerpt(item)) {
+    return "needs-anchor";
   }
   if (assessment.freshness === "stale") {
     return "stale";
@@ -59,6 +68,7 @@ export function reviewLaneCounts(
     "possible-update": 0,
     "high-risk": 0,
     invalid: 0,
+    "needs-anchor": 0,
     stale: 0,
   };
   for (const item of items) {

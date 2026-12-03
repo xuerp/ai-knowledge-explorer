@@ -11,7 +11,8 @@ envVarGroups:
       - key: AI_RADAR_DATA_MODE
         value: demo
       - key: AI_RADAR_ACCESS_TOKEN_MINUTES
-        value: "30"
+        # 审核后台同一标签页保持 8 小时。关闭标签仍会退出，因为令牌只在 sessionStorage。
+        value: "480"
       - key: AI_RADAR_FETCH_RETRY_BASE_MINUTES
         value: "15"
       - key: AI_RADAR_FETCH_RETRY_MAX_MINUTES

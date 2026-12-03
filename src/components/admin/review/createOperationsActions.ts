@@ -5,6 +5,7 @@ import { adminApi, type OutboxEntry } from "@/services/admin-api";
 import type { ReviewState } from "./useReviewState";
 export function createOperationsActions(state: ReviewState) {
   const {
+    askConfirm,
     goldenQuestionsBusy,
     refresh,
     setBusy,
@@ -67,7 +68,12 @@ export function createOperationsActions(state: ReviewState) {
   };
 
   const retryOutbox = async (entry: OutboxEntry) => {
-    if (!window.confirm(`确认重新排队邮件“${entry.subject}”？系统不会重发已成功的邮件。`)) {
+    if (
+      !(await askConfirm(`确认重新排队邮件“${entry.subject}”？系统不会重发已成功的邮件。`, {
+        title: "重新排队邮件",
+        confirmLabel: "重新排队",
+      }))
+    ) {
       return;
     }
     setBusy(true);

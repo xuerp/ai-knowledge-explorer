@@ -83,7 +83,7 @@ test("审核候选会区分批量安全、新鲜度和高风险", () => {
   );
 });
 
-test("审核队列按六条互斥工作通道分类", () => {
+test("审核队列按七条互斥工作通道分类", () => {
   const now = new Date("2026-08-22T00:00:00Z");
   const approved = item({
     id: "approved",
@@ -158,14 +158,25 @@ test("审核队列按六条互斥工作通道分类", () => {
   assert.equal(classifyReviewLane(invalid, [], now), "invalid");
   assert.equal(classifyReviewLane(invalidHighRisk, [], now), "invalid");
   assert.equal(classifyReviewLane(safe, [], now), "fresh-safe");
+  const anchorGap = item({
+    id: "anchor-gap",
+    evidenceItems: [
+      {
+        ...item().evidenceItems[0],
+        sourceExcerpt: "Gemini 2.5 Pro deprecation and automatic routing.",
+      },
+    ],
+  });
+  assert.equal(classifyReviewLane(anchorGap, [], now), "needs-anchor");
   assert.deepEqual(
-    reviewLaneCounts([duplicate, update, highRisk, invalid, safe], [approved], now),
+    reviewLaneCounts([duplicate, update, highRisk, invalid, safe, anchorGap], [approved], now),
     {
       "fresh-safe": 1,
       duplicate: 1,
       "possible-update": 1,
       "high-risk": 1,
       invalid: 1,
+      "needs-anchor": 1,
       stale: 0,
     },
   );

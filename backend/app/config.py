@@ -38,7 +38,7 @@ class Settings:
     environment: str = "development"
     data_mode: Literal["demo", "live"] = "demo"
     jwt_secret: str | None = None
-    access_token_minutes: int = 30
+    access_token_minutes: int = 480
     fetch_allowed_hosts: tuple[str, ...] = ()
     fetch_dns_mode: Literal["system", "https-google"] = "system"
     fetch_max_bytes: int = 2_000_000
@@ -303,7 +303,7 @@ class Settings:
             environment=os.getenv("AI_RADAR_ENVIRONMENT", "development"),
             data_mode=data_mode,
             jwt_secret=os.getenv("AI_RADAR_JWT_SECRET") or None,
-            access_token_minutes=int(os.getenv("AI_RADAR_ACCESS_TOKEN_MINUTES", "30")),
+            access_token_minutes=int(os.getenv("AI_RADAR_ACCESS_TOKEN_MINUTES", "480")),
             fetch_allowed_hosts=tuple(
                 host.strip().lower()
                 for host in os.getenv("AI_RADAR_FETCH_ALLOWED_HOSTS", "").split(",")

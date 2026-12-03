@@ -70,3 +70,18 @@ export function canRetryAutomation(row: EntryRequestView): boolean {
     (row.autoState === "no-evidence" || row.autoState === "failed" || row.autoState === "skipped")
   );
 }
+
+/** One concrete next step. The long automation note stays off the status bar. */
+export function entryRequestNextStep(row: EntryRequestView): string | null {
+  if (!needsPerson(row)) return null;
+  if (row.kind === "release") {
+    return "这个型号找不到可归入的系列，自动建条目没有接手。先在目录编辑器建条目，再回到这里关联。";
+  }
+  if (row.kind === "verification") {
+    return "官方页没有能逐字核对的句子，所以没有自动驳回。有出处就去待审核队列批准；没有出处再标为不收录。";
+  }
+  if (row.autoState === "skipped") {
+    return "自动处理跳过了。换一个有正文的官方页后重新处理，或标为不收录。";
+  }
+  return "展开下方，关联已有条目，或标为不收录。";
+}
