@@ -5,6 +5,7 @@ import { adminApi, type ClaimEntityAuditReport } from "@/services/admin-api";
 import type { ReviewState } from "./useReviewState";
 export function createAuditActions(state: ReviewState) {
   const {
+    askConfirm,
     entityRepairReport,
     manualEntityReasons,
     manualEntitySelections,
@@ -35,9 +36,10 @@ export function createAuditActions(state: ReviewState) {
     }
     if (
       mode === "apply" &&
-      !window.confirm(
+      !(await askConfirm(
         "确认回填 " + claimIds.length + " 条确定性实体关联？操作会写入审计与发布历史。",
-      )
+        { title: "回填实体关联", confirmLabel: "回填" },
+      ))
     ) {
       return;
     }
@@ -73,11 +75,12 @@ export function createAuditActions(state: ReviewState) {
     }
     if (
       mode === "apply" &&
-      !window.confirm(
+      !(await askConfirm(
         "确认根据 " +
           claimIds.length +
           " 条历史已审核 Claim 修复图谱关系？操作会写入关系表和审计日志。",
-      )
+        { title: "修复图谱关系", confirmLabel: "修复" },
+      ))
     ) {
       return;
     }
@@ -124,7 +127,11 @@ export function createAuditActions(state: ReviewState) {
     }
     if (
       action === "retract" &&
-      !window.confirm("确认将这条未关联事实判定为抽取噪声并从公开数据撤回？")
+      !(await askConfirm("确认将这条未关联事实判定为抽取噪声并从公开数据撤回？", {
+        title: "撤回抽取噪声",
+        confirmLabel: "撤回",
+        destructive: true,
+      }))
     ) {
       return;
     }

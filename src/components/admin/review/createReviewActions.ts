@@ -18,6 +18,7 @@ import { adminApi, type ReviewQueueItem } from "@/services/admin-api";
 import type { ReviewState } from "./useReviewState";
 export function createReviewActions(state: ReviewState) {
   const {
+    askConfirm,
     publicationReasons,
     reasonCategories,
     reasons,
@@ -323,7 +324,12 @@ export function createReviewActions(state: ReviewState) {
     batchApproveCandidates(recentExtraction?.candidateIds ?? []);
 
   const batchMergeDeterministicDuplicates = async () => {
-    if (!window.confirm("确认把与已发布事实完全相同的候选合并为补充证据？原候选会保留在历史中。")) {
+    if (
+      !(await askConfirm("确认把与已发布事实完全相同的候选合并为补充证据？原候选会保留在历史中。", {
+        title: "合并重复候选",
+        confirmLabel: "合并",
+      }))
+    ) {
       return;
     }
     setBusy(true);
@@ -344,7 +350,12 @@ export function createReviewActions(state: ReviewState) {
   };
 
   const batchRejectDeterministicallyInvalid = async () => {
-    if (!window.confirm("确认拒绝缺少实体、证据或原文锚点的候选？这些记录会保留在审核历史中。")) {
+    if (
+      !(await askConfirm(
+        "确认拒绝缺少实体或直接证据的候选？有原文、只是没逐字对上主体和取值的不会被清掉。拒绝记录会留在审核历史中。",
+        { title: "清理无效候选", confirmLabel: "拒绝这些候选", destructive: true },
+      ))
+    ) {
       return;
     }
     setBusy(true);

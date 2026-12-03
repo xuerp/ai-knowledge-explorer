@@ -20,6 +20,14 @@ import { authSessionExpiredEvent, readAuthToken } from "@/services/auth-session"
 import { catalogExamples } from "./catalog-examples";
 import type { Workspace, CatalogRecordKind } from "./types";
 
+export type ConfirmPrompt = {
+  title: string;
+  message: string;
+  confirmLabel: string;
+  destructive: boolean;
+  resolve: (accepted: boolean) => void;
+};
+
 export function useReviewState() {
   const [token, setToken] = useState("");
   const [user, setUser] = useState<AdminUser | null>(null);
@@ -62,7 +70,24 @@ export function useReviewState() {
     null,
   );
   const [goldenQuestionsBusy, setGoldenQuestionsBusy] = useState(false);
+  const [confirmPrompt, setConfirmPrompt] = useState<ConfirmPrompt | null>(null);
   const refreshController = useRef<AbortController | null>(null);
+  const askConfirm = useCallback(
+    (message: string, options?: { title?: string; confirmLabel?: string; destructive?: boolean }) =>
+      new Promise<boolean>((resolve) => {
+        setConfirmPrompt((current) => {
+          current?.resolve(false);
+          return {
+            title: options?.title ?? "请确认",
+            message,
+            confirmLabel: options?.confirmLabel ?? "确认",
+            destructive: options?.destructive ?? false,
+            resolve,
+          };
+        });
+      }),
+    [],
+  );
 
   const refresh = useCallback(async (activeToken: string) => {
     if (readAuthToken() !== activeToken) return;
@@ -256,6 +281,9 @@ export function useReviewState() {
     setGoldenQuestionReport,
     goldenQuestionsBusy,
     setGoldenQuestionsBusy,
+    confirmPrompt,
+    setConfirmPrompt,
+    askConfirm,
     refresh,
     addRevision,
   };

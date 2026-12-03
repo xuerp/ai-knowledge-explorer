@@ -54,7 +54,8 @@ export function ReviewQueuePanel({ context }: { context: ReviewViewModel }) {
           <div>
             <h2 className="font-serif text-2xl font-semibold">待审核队列</h2>
             <p className="mt-1 text-sm text-muted-foreground">
-              当前待处理 {pendingQueue.length} 条。每条候选只归入一类；证据不全的一律算作“无效”。
+              当前待处理 {pendingQueue.length}{" "}
+              条。缺实体或缺证据才算“无效”，可以清理。有原文但没同时逐字写明主体和取值的，留在“需核对原文”。
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -70,6 +71,7 @@ export function ReviewQueuePanel({ context }: { context: ReviewViewModel }) {
               <option value="possible-update">可能是更新（{laneCounts["possible-update"]}）</option>
               <option value="high-risk">高风险或冲突（{laneCounts["high-risk"]}）</option>
               <option value="invalid">无效（{laneCounts.invalid}）</option>
+              <option value="needs-anchor">需核对原文（{laneCounts["needs-anchor"]}）</option>
               <option value="stale">信息过旧（{laneCounts.stale}）</option>
             </select>
             {/* Only actions with work to do are shown, so the row stays short. */}

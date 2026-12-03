@@ -10,10 +10,10 @@ import {
   canRetryAutomation,
   entryRequestKindHints,
   entryRequestKindLabels,
+  entryRequestNextStep,
   entryRequestProgress,
   hasOfficialPage,
   needsPerson,
-  showsAutoDetail,
 } from "@/domain/entry-request-progress";
 import { visiblePageNumbers } from "@/domain/change-navigation";
 
@@ -77,8 +77,8 @@ export function EntryRequestsPanel({ token }: { token: string }) {
             收录请求
           </h2>
           <p className="mt-1 text-sm text-muted-foreground">
-            系统会自动读取每条请求的官方页面，把找到的事实放进待审核队列。你只需要审核这些事实，审核完成后请求会自动结束。已结束的请求会保留，每页
-            5 条，用下方页码查看。
+            能自动处理的会自己结束。下面只在自动处理不了时需要你操作；已结束的请求仍保留，每页 5
+            条。
           </p>
         </div>
         <Button
@@ -95,7 +95,7 @@ export function EntryRequestsPanel({ token }: { token: string }) {
       </div>
       <p className="entry-requests-panel__workflow">
         自动读取官方页面 → 生成待审事实 → <a href="#review-queue">在待审核队列审核</a> →
-        请求自动结束。只有标为“需要人工处理”的请求要你在这里操作。
+        请求自动结束。红边的才要在这里处理，不能在这里直接发布事实。
       </p>
       <div className="entry-requests-panel__filters">
         <Input
@@ -316,8 +316,8 @@ function EntryRequestRow({
       </div>
       <p className={`entry-request-row__progress entry-request-row__progress--${progress.tone}`}>
         <span className="font-medium">{progress.label}</span>
-        {showsAutoDetail(row) && <span> · {row.autoDetail}</span>}
       </p>
+      {entryRequestNextStep(row) && <p className="mt-2 text-sm">{entryRequestNextStep(row)}</p>}
       <p className="mt-2 whitespace-pre-wrap break-words text-sm text-muted-foreground">
         {row.reason}
       </p>
@@ -366,7 +366,7 @@ function EntryRequestRow({
       ) : (
         <details className="entry-request-row__review mt-3">
           <summary className="cursor-pointer text-sm font-medium">
-            {needsPerson(row) ? "人工处理" : "手动处理（通常不需要）"}
+            {needsPerson(row) ? "处理这条请求" : "手动处理（通常不需要）"}
           </summary>
           <fieldset disabled={busy} className="mt-3 space-y-2">
             <label htmlFor={`note-${row.id}`} className="block text-sm">

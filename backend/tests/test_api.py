@@ -2865,6 +2865,28 @@ def test_batch_reject_invalid_only_rejects_deterministically_unpublishable_items
     assert "确定性队列治理" in matching["reviewReason"]
 
 
+def test_batch_reject_invalid_keeps_official_excerpt_that_misses_the_value(
+    client: TestClient,
+):
+    headers = {"X-Admin-Token": "test-admin-token"}
+    candidate = create_lifecycle_candidate(client, headers, "anchor-gap", "deprecated")
+    with client.app.state.database.session() as session:
+        row = session.get(ReviewJobRecord, candidate["id"])
+        assert row is not None
+        evidence = json.loads(row.evidence_json)
+        evidence[0]["sourceExcerpt"] = "GPT deprecation and automatic routing."
+        row.evidence_json = json.dumps(evidence)
+        session.commit()
+
+    rejected = client.post(
+        "/api/v2/admin/review-queue/batch-reject-invalid?limit=50",
+        headers=headers,
+    )
+
+    assert rejected.status_code == 200
+    assert candidate["id"] not in {item["id"] for item in rejected.json()}
+
+
 def test_superseding_claim_hides_old_fact_and_checks_target_version(client: TestClient):
     headers = {"X-Admin-Token": "test-admin-token"}
     target = approve_lifecycle_candidate(

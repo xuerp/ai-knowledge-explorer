@@ -100,7 +100,7 @@ VITE_API_UPSTREAM_URL=http://127.0.0.1:8001
 
 现有 Cloudflare 部署使用 `.env.staging`：浏览器入口是 `/backend`，SSR 上游是 Render HTTPS 地址。修改 `VITE_` 值后要重新启动开发服务器或重新构建部署；只改 Worker 变量不代表编译进 SSR 的地址已经改变。
 
-公共读取使用 `/api/v2/snapshot`，旧的 `/api/snapshot` 为兼容别名。受保护后台位于 `/admin/review`；普通登录令牌保存在 `sessionStorage`。选择记住登录时，带过期时间的会话记录使用 `localStorage`，服务端保留可撤销会话；管理员和审核员仍遵循较短令牌有效期。Service Worker 不缓存登录态与研究正文。`/admin/review-demo` 是只读演示。
+公共读取使用 `/api/v2/snapshot`，旧的 `/api/snapshot` 为兼容别名。受保护后台位于 `/admin/review`；普通登录令牌保存在 `sessionStorage`。选择记住登录时，带过期时间的会话记录使用 `localStorage`，服务端保留可撤销会话；管理员和审核员的令牌有效期为 8 小时，不是访客记住登录的 7 天。Service Worker 不缓存登录态与研究正文。`/admin/review-demo` 是只读演示。
 
 管理员可在“扩展模型目录”中新增或更新实体、具体版本、关系和时间线。具体版本通过 `familyId` 归属模型系列；可信度为 `verified` 的关系和时间线必须至少关联一个 `sourceId`。
 

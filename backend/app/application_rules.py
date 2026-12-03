@@ -42,9 +42,12 @@ def review_item_has_anchored_excerpt(item: ReviewQueueItem) -> bool:
 
 
 def review_item_is_deterministically_invalid(item: ReviewQueueItem) -> bool:
-    return (
-        not item.entity_id or not item.evidence_items or not review_item_has_anchored_excerpt(item)
-    )
+    """Only items that cannot be published at all.
+
+    A present official excerpt that does not literally contain both the subject
+    and the value is not garbage. Those stay for a person to read.
+    """
+    return not item.entity_id or not item.evidence_items
 
 
 def review_decision_note(decision: ReviewDecision | ReviewBatchDecision) -> str | None:

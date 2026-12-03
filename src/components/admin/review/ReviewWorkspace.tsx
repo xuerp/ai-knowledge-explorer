@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { adminApi } from "@/services/admin-api";
 
 import { Metric, Notice } from "./shared";
+import { ConfirmDialog } from "./ConfirmDialog";
 import { ResultDialog } from "./ResultDialog";
 
 import { useReviewController } from "./useReviewController";
@@ -37,6 +38,8 @@ export function ReviewWorkspace() {
     operationMessage,
     setOperationMessage,
     setError,
+    confirmPrompt,
+    setConfirmPrompt,
     operationsError,
     login,
     logout,
@@ -105,7 +108,8 @@ export function ReviewWorkspace() {
               </div>
               <h1 className="mt-2 font-serif text-3xl font-semibold">审核后台登录</h1>
               <p className="mt-2 text-sm text-muted-foreground">
-                使用 reviewer 或 admin 账户。令牌仅保存在当前浏览器标签的 sessionStorage。
+                使用 reviewer 或 admin 账户。同一标签页内登录保持 8
+                小时；关闭这个标签后需要重新登录。
               </p>
             </div>
             <Input
@@ -245,6 +249,22 @@ export function ReviewWorkspace() {
             setOperationMessage("");
           }}
         />
+        {confirmPrompt && (
+          <ConfirmDialog
+            title={confirmPrompt.title}
+            message={confirmPrompt.message}
+            confirmLabel={confirmPrompt.confirmLabel}
+            destructive={confirmPrompt.destructive}
+            onConfirm={() => {
+              confirmPrompt.resolve(true);
+              setConfirmPrompt(null);
+            }}
+            onCancel={() => {
+              confirmPrompt.resolve(false);
+              setConfirmPrompt(null);
+            }}
+          />
+        )}
         <ReviewQueuePanel context={context} />
 
         {workspace.loadWarnings.length > 0 && (

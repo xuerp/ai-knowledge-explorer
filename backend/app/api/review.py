@@ -712,7 +712,7 @@ def batch_reject_invalid_reviews(
                         reason_category=(
                             "entity_unresolved" if not item.entity_id else "unsupported_evidence"
                         ),
-                        reason=("确定性队列治理：候选缺少可发布实体、直接证据或可定位原文锚点。"),
+                        reason="确定性队列治理：候选缺少可发布实体或直接证据。",
                     ),
                     "rejected",
                     actor,
