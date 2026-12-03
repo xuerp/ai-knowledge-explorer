@@ -8,8 +8,13 @@ const vite = await createServer({
   appType: "custom",
   optimizeDeps: { noDiscovery: true },
 });
-const { entryRequestNextStep, entryRequestProgress, hasOfficialPage, needsPerson, showsAutoDetail } =
-  await vite.ssrLoadModule("/src/domain/entry-request-progress.ts");
+const {
+  entryRequestNextStep,
+  entryRequestProgress,
+  hasOfficialPage,
+  needsPerson,
+  showsAutoDetail,
+} = await vite.ssrLoadModule("/src/domain/entry-request-progress.ts");
 
 test.after(async () => vite.close());
 
@@ -62,7 +67,9 @@ test("收录请求不重复显示自动处理说明，也不把后台占位地�
     false,
   );
   assert.equal(hasOfficialPage(row()), true);
-  assert.equal(entryRequestNextStep(row({ kind: 'release', autoState: 'no-evidence' })), 
-    '目录里没有可归入的型号。先在目录编辑器建条目，再回到这里关联。系统不能自动建条目。');
+  assert.equal(
+    entryRequestNextStep(row({ kind: "release", autoState: "no-evidence" })),
+    "这个型号找不到可归入的系列，自动建条目没有接手。先在目录编辑器建条目，再回到这里关联。",
+  );
   assert.equal(entryRequestNextStep(row()), null);
 });

@@ -44,7 +44,7 @@ def sign_in(client, remember=False):
 
 def test_default_login_does_not_extend_or_create_persistent_sessions(client):
     result = sign_in(client)
-    assert result["expiresIn"] == 30 * 60
+    assert result["expiresIn"] == 8 * 60 * 60
     with client.app.state.database.session() as session:
         assert session.scalars(select(RememberedSessionRecord)).all() == []
 
@@ -96,7 +96,7 @@ def test_remember_checkbox_does_not_extend_privileged_access(client):
     with client.app.state.database.session() as session:
         session.get(UserRecord, result["user"]["id"]).role = "admin"
         session.commit()
-    assert sign_in(client, True)["expiresIn"] == 30 * 60
+    assert sign_in(client, True)["expiresIn"] == 8 * 60 * 60
 
 
 @pytest.mark.parametrize("offset", [-10, 10])

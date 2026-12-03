@@ -75,7 +75,7 @@ export function canRetryAutomation(row: EntryRequestView): boolean {
 export function entryRequestNextStep(row: EntryRequestView): string | null {
   if (!needsPerson(row)) return null;
   if (row.kind === "release") {
-    return "目录里没有可归入的型号。先在目录编辑器建条目，再回到这里关联。系统不能自动建条目。";
+    return "这个型号找不到可归入的系列，自动建条目没有接手。先在目录编辑器建条目，再回到这里关联。";
   }
   if (row.kind === "verification") {
     return "官方页没有能逐字核对的句子，所以没有自动驳回。有出处就去待审核队列批准；没有出处再标为不收录。";
