@@ -2,10 +2,10 @@ import { selectBatchApprovableReviewItems } from "@/domain/review-decision";
 import { orderReviewItems } from "@/domain/review-priority";
 import { classifyReviewLane, reviewLaneCounts } from "@/domain/review-lanes";
 import {
-  isAllowlistedSource,
-  needsPreflight,
-  RECENTLY_ADDED_SOURCE_IDS,
+  countSourcesByFilter,
+  selectPreflightSources,
   selectRolloutSources,
+  sourceMatchesFilter,
 } from "@/domain/source-rollout";
 
 import { type AdminUser } from "@/services/admin-api";
@@ -21,6 +21,7 @@ export function buildReviewViewModel(
     controller;
   const allowlistedHosts = workspace.integrations?.fetchAllowedHosts ?? [];
   const activeGoldenQuestionReport = goldenQuestionReport ?? workspace.quality?.goldenQuestions;
+  const sourceCounts = countSourcesByFilter(workspace.sources, allowlistedHosts);
   const filteredSources = workspace.sources.filter((source) => {
     const search = sourceSearch.trim().toLocaleLowerCase("zh-CN");
     const matchesSearch =
@@ -28,18 +29,15 @@ export function buildReviewViewModel(
       [source.title, source.publisher, source.url, source.id].some((value) =>
         value.toLocaleLowerCase("zh-CN").includes(search),
       );
-    const allowlisted = isAllowlistedSource(source, allowlistedHosts);
-    const matchesFilter =
-      sourceFilter === "all" ||
-      (sourceFilter === "needs-action" && source.healthState === "paused") ||
-      (sourceFilter === "needs-probe" && needsPreflight(source, allowlistedHosts)) ||
-      (sourceFilter === "recent" && RECENTLY_ADDED_SOURCE_IDS.includes(source.id)) ||
-      (sourceFilter === "manual" && source.collectionStrategy === "manual") ||
-      (sourceFilter === "allowlisted" && allowlisted && source.collectionStrategy !== "manual") ||
-      (sourceFilter === "automatic" && source.fetchEnabled);
-    return matchesSearch && matchesFilter;
+    return matchesSearch && sourceMatchesFilter(source, sourceFilter, allowlistedHosts);
   });
   const rolloutSources = selectRolloutSources(workspace.sources, allowlistedHosts);
+  const rolloutTotal = selectRolloutSources(
+    workspace.sources,
+    allowlistedHosts,
+    Number.MAX_SAFE_INTEGER,
+  ).length;
+  const preflightSources = selectPreflightSources(workspace.sources, allowlistedHosts);
   const pendingQueue = workspace.queue.filter(
     (item) => item.status === "pending" || item.status === "needs-more-evidence",
   );
@@ -81,6 +79,9 @@ export function buildReviewViewModel(
     allowlistedHosts,
     activeGoldenQuestionReport,
     filteredSources,
+    sourceCounts,
+    rolloutTotal,
+    preflightSources,
     rolloutSources,
     pendingQueue,
     reviewHistory,

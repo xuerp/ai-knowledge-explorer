@@ -97,10 +97,13 @@ export function needsPreflight(source: SourceView, allowedHosts: string[]): bool
   );
 }
 
+/** How many sources one click probes. A larger click would hold the only API instance too long. */
+export const SOURCE_ACTION_BATCH_LIMIT = 10;
+
 export function selectRolloutSources(
   sources: SourceView[],
   allowedHosts: string[],
-  limit = 5,
+  limit = SOURCE_ACTION_BATCH_LIMIT,
 ): SourceView[] {
   const priority = new Map(rolloutPriority.map((id, index) => [id, index]));
   return sources
@@ -120,6 +123,78 @@ export function selectRolloutSources(
     .slice(0, Math.max(0, limit));
 }
 
+/** Allow-listed sources still waiting for a connection check. Probe only; do not enable them. */
+export function selectPreflightSources(
+  sources: SourceView[],
+  allowedHosts: string[],
+  limit = SOURCE_ACTION_BATCH_LIMIT,
+): SourceView[] {
+  return sources
+    .filter((source) => needsPreflight(source, allowedHosts))
+    .sort((left, right) => left.title.localeCompare(right.title, "zh-CN"))
+    .slice(0, Math.max(0, limit));
+}
+
+export type SourceListFilter =
+  | "all"
+  | "needs-action"
+  | "needs-probe"
+  | "recent"
+  | "manual"
+  | "allowlisted"
+  | "automatic"
+  | "outside-allowlist";
+
+export function sourceMatchesFilter(
+  source: SourceView,
+  filter: SourceListFilter,
+  allowedHosts: string[],
+): boolean {
+  const allowlisted = isAllowlistedSource(source, allowedHosts);
+  switch (filter) {
+    case "all":
+      return true;
+    case "needs-action":
+      return source.healthState === "paused";
+    case "needs-probe":
+      return needsPreflight(source, allowedHosts);
+    case "recent":
+      return RECENTLY_ADDED_SOURCE_IDS.includes(source.id);
+    case "manual":
+      return source.collectionStrategy === "manual";
+    case "allowlisted":
+      return allowlisted && source.collectionStrategy !== "manual";
+    case "automatic":
+      return source.fetchEnabled;
+    case "outside-allowlist":
+      return source.active && source.collectionStrategy !== "manual" && !allowlisted;
+    default:
+      return false;
+  }
+}
+
+export function countSourcesByFilter(
+  sources: SourceView[],
+  allowedHosts: string[],
+): Record<SourceListFilter, number> {
+  const filters: SourceListFilter[] = [
+    "all",
+    "needs-action",
+    "needs-probe",
+    "recent",
+    "manual",
+    "allowlisted",
+    "automatic",
+    "outside-allowlist",
+  ];
+  return Object.fromEntries(
+    filters.map((filter) => [
+      filter,
+      sources.filter((source) => sourceMatchesFilter(source, filter, allowedHosts)).length,
+    ]),
+  ) as Record<SourceListFilter, number>;
+}
+
 export function describeProbeFailure(message: string | undefined): string {
   const detail = message ?? "未返回具体原因。";
   if (/403 Forbidden/i.test(detail)) {
@@ -134,10 +209,29 @@ export function describeProbeFailure(message: string | undefined): string {
   if (/timed out|timeout/i.test(detail)) {
     return "目标站点响应超时，本次保持关闭，可稍后重新预检。";
   }
+  if (/404/.test(detail)) {
+    return "官方地址返回 404，页面已不存在。请更换入口后再预检。";
+  }
   if (/redirect/i.test(detail)) {
     return "目标地址发生了未通过安全校验的跳转，需登记规范网址。";
   }
-  return detail;
+  const compact = detail.replace(/\s+/g, " ").trim();
+  return compact.length > 160 ? `${compact.slice(0, 160)}…` : compact;
+}
+
+export type ProbeOutcome =
+  { source: SourceView; passed: true } | { source: SourceView; passed: false; reason: string };
+
+export function formatProbeSummary(outcomes: ProbeOutcome[], remaining: number): string {
+  const passed = outcomes.filter((outcome) => outcome.passed);
+  const failed = outcomes.filter(
+    (outcome): outcome is Extract<ProbeOutcome, { passed: false }> => !outcome.passed,
+  );
+  const failures =
+    failed.length > 0
+      ? ` 失败项：${failed.map((item) => `${item.source.title}（${item.reason}）`).join("；")}`
+      : "";
+  return `批量预检完成：检查 ${outcomes.length} 个，通过 ${passed.length} 个，失败 ${failed.length} 个。通过的还没有开启自动采集。还剩 ${remaining} 个待预检。${failures}`;
 }
 
 export function formatRolloutSummary(outcomes: RolloutOutcome[]): string {
