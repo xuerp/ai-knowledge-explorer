@@ -10,9 +10,8 @@ import {
   describeProbeFailure,
   isAllowlistedSource,
   isVettedRolloutSource,
-  needsPreflight,
   nextSourceStep,
-  RECENTLY_ADDED_SOURCE_IDS,
+  type SourceListFilter,
 } from "@/domain/source-rollout";
 
 import { DataList } from "./shared";
@@ -23,16 +22,20 @@ import type { ReviewViewModel } from "./review-view-model";
 export function SourcesPanel({ context }: { context: ReviewViewModel }) {
   const {
     allowlistedHosts,
+    batchProbeSources,
     batchRolloutSources,
     busy,
     collectSource,
     createSource,
     extractSource,
     filteredSources,
+    preflightSources,
     probeSource,
     retrySource,
     rolloutSources,
+    rolloutTotal,
     saveSourceEntrypoints,
+    sourceCounts,
     setSourceFilter,
     setSourceSearch,
     sourceFilter,
@@ -63,20 +66,34 @@ export function SourcesPanel({ context }: { context: ReviewViewModel }) {
           </div>
           <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-signal/20 bg-signal/5 p-3">
             <div>
-              <div className="text-sm font-medium">批量安全接入</div>
+              <div className="text-sm font-medium">批量处理</div>
               <p className="mt-1 text-xs text-muted-foreground">
-                仅处理经过验证的官方机器入口；通过后自动启用并执行首次采集，失败会进入退避重试。
+                预检只检查能不能打开。接入才会启用并做首次采集，而且只针对已经标成自动采集的入口。
               </p>
             </div>
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={busy || rolloutSources.length === 0}
-              onClick={batchRolloutSources}
-            >
-              批量接入并首次采集（{rolloutSources.length}）
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={busy || preflightSources.length === 0}
+                onClick={batchProbeSources}
+              >
+                批量预检（{preflightSources.length}/{sourceCounts["needs-probe"]}）
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={busy || rolloutSources.length === 0}
+                onClick={batchRolloutSources}
+              >
+                批量接入并首次采集（{rolloutSources.length}/{rolloutTotal}）
+              </Button>
+            </div>
           </div>
+          <p className="mt-2 text-xs text-muted-foreground">
+            括号里是本次处理数 /
+            总数。批量预检只检查白名单内还没通过的信源，通过后不会自动开启。批量接入只处理已经标成自动采集、但还没启用的入口。不在白名单的域名请先同步采集名单，不要在这里反复预检。
+          </p>
           <details className="mt-4 rounded-lg border border-dashed border-border p-3">
             <summary className="cursor-pointer text-sm font-medium">新增官方信源</summary>
             <form className="mt-3 grid gap-2 sm:grid-cols-2" onSubmit={createSource}>
@@ -122,51 +139,18 @@ export function SourcesPanel({ context }: { context: ReviewViewModel }) {
               className="h-10 rounded-md border border-input bg-background px-3 text-sm text-foreground"
               aria-label="筛选信源"
               value={sourceFilter}
-              onChange={(event) =>
-                setSourceFilter(
-                  event.target.value as
-                    | "all"
-                    | "needs-action"
-                    | "needs-probe"
-                    | "recent"
-                    | "manual"
-                    | "allowlisted"
-                    | "automatic",
-                )
-              }
+              onChange={(event) => setSourceFilter(event.target.value as SourceListFilter)}
             >
-              <option value="all">全部信源</option>
-              <option value="needs-action">
-                待处理熔断（
-                {workspace.sources.filter((source) => source.healthState === "paused").length}）
+              <option value="all">全部信源（{sourceCounts.all}）</option>
+              <option value="needs-action">待处理熔断（{sourceCounts["needs-action"]}）</option>
+              <option value="needs-probe">待预检（{sourceCounts["needs-probe"]}）</option>
+              <option value="recent">本次新增的模型信源（{sourceCounts.recent}）</option>
+              <option value="manual">手动证据（{sourceCounts.manual}）</option>
+              <option value="allowlisted">白名单内（{sourceCounts.allowlisted}）</option>
+              <option value="automatic">自动采集中（{sourceCounts.automatic}）</option>
+              <option value="outside-allowlist">
+                不在白名单（{sourceCounts["outside-allowlist"]}）
               </option>
-              <option value="needs-probe">
-                待预检（
-                {
-                  workspace.sources.filter((source) => needsPreflight(source, allowlistedHosts))
-                    .length
-                }
-                ）
-              </option>
-              <option value="recent">
-                本次新增的模型信源（
-                {
-                  workspace.sources.filter((source) =>
-                    RECENTLY_ADDED_SOURCE_IDS.includes(source.id),
-                  ).length
-                }
-                ）
-              </option>
-              <option value="manual">
-                手动证据（
-                {
-                  workspace.sources.filter((source) => source.collectionStrategy === "manual")
-                    .length
-                }
-                ）
-              </option>
-              <option value="allowlisted">可预检信源</option>
-              <option value="automatic">自动采集信源</option>
             </select>
           </div>
           <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
@@ -192,26 +176,6 @@ export function SourcesPanel({ context }: { context: ReviewViewModel }) {
               }}
             >
               本次新增的模型信源
-            </button>
-            <button
-              type="button"
-              className="text-signal hover:underline"
-              onClick={() => {
-                setSourceSearch("MCP");
-                setSourceFilter("allowlisted");
-              }}
-            >
-              定位建议首测信源：MCP
-            </button>
-            <button
-              type="button"
-              className="text-signal hover:underline"
-              onClick={() => {
-                setSourceSearch("LangChain");
-                setSourceFilter("allowlisted");
-              }}
-            >
-              定位建议第二信源：LangChain
             </button>
           </div>
           <div className="mt-4 max-h-[36rem] space-y-3 overflow-y-auto pr-1">

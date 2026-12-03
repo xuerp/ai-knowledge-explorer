@@ -14,9 +14,13 @@ const {
   extractionFailureMessage,
   formatRolloutSummary,
   isAllowlistedSource,
+  countSourcesByFilter,
+  formatProbeSummary,
   needsPreflight,
   nextSourceStep,
+  selectPreflightSources,
   selectRolloutSources,
+  SOURCE_ACTION_BATCH_LIMIT,
 } = await vite.ssrLoadModule("/src/domain/source-rollout.ts");
 
 test.after(async () => vite.close());
@@ -229,4 +233,43 @@ test("待预检只列出允许名单内、尚未采集也没预检通过的信�
   assert.equal(needsPreflight(source("elsewhere", "https://example.org/x"), hosts), false);
   // A failed preflight stays on the list until it passes.
   assert.equal(needsPreflight(source("failed", url, { lastProbeStatus: "failed" }), hosts), true);
+});
+
+test("批量预检每次只取上限，总数仍可单独数出", () => {
+  const hosts = ["official.example"];
+  const sources = Array.from({ length: 12 }, (_, index) =>
+    source(`s-${index}`, `https://official.example/${index}`),
+  );
+  sources.push(source("outside", "https://other.example/x"));
+  const batch = selectPreflightSources(sources, hosts);
+  assert.equal(batch.length, SOURCE_ACTION_BATCH_LIMIT);
+  assert.equal(selectPreflightSources(sources, hosts, Number.MAX_SAFE_INTEGER).length, 12);
+  assert.equal(countSourcesByFilter(sources, hosts)["needs-probe"], 12);
+  assert.equal(countSourcesByFilter(sources, hosts)["outside-allowlist"], 1);
+  assert.equal(countSourcesByFilter(sources, hosts).all, 13);
+});
+
+test("404 预检失败用中文说明，不再把整段英文错误原样抛出", () => {
+  assert.match(
+    describeProbeFailure("Client error '404 Not Found' for url 'https://example/README'"),
+    /404/,
+  );
+  assert.match(describeProbeFailure("x".repeat(400)), /…$/);
+});
+
+test("批量预检汇总区分通过、失败和剩余", () => {
+  const summary = formatProbeSummary(
+    [
+      { source: source("ok", "https://official.example/a"), passed: true },
+      {
+        source: source("bad", "https://official.example/b"),
+        passed: false,
+        reason: "官方地址返回 404，页面已不存在。请更换入口后再预检。",
+      },
+    ],
+    201,
+  );
+  assert.match(summary, /通过 1 个，失败 1 个/);
+  assert.match(summary, /还剩 201 个待预检/);
+  assert.match(summary, /不会开启|还没有开启/);
 });

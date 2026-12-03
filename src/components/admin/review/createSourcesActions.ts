@@ -5,8 +5,11 @@ import { buildManualCandidate } from "@/domain/manual-candidate";
 import {
   describeProbeFailure,
   extractionFailureMessage,
+  formatProbeSummary,
   formatRolloutSummary,
+  selectPreflightSources,
   selectRolloutSources,
+  type ProbeOutcome,
   type RolloutOutcome,
 } from "@/domain/source-rollout";
 
@@ -74,7 +77,9 @@ export function createSourcesActions(state: ReviewState) {
       );
       await refresh(token);
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : "信源连接预检失败。");
+      setError(
+        describeProbeFailure(failure instanceof Error ? failure.message : "信源连接预检失败。"),
+      );
     } finally {
       setBusy(false);
     }
@@ -100,12 +105,13 @@ export function createSourcesActions(state: ReviewState) {
 
   const batchRolloutSources = async () => {
     if (!workspace?.integrations) return;
-    const candidates = selectRolloutSources(
-      workspace.sources,
-      workspace.integrations.fetchAllowedHosts,
-    );
+    const hosts = workspace.integrations.fetchAllowedHosts;
+    const waiting = selectRolloutSources(workspace.sources, hosts, Number.MAX_SAFE_INTEGER);
+    const candidates = selectRolloutSources(workspace.sources, hosts);
     if (candidates.length === 0) {
-      setOperationMessage("当前没有等待接入的白名单信源。");
+      setOperationMessage(
+        "当前没有已标为自动采集、但还没启用的白名单信源。待预检的信源请用「批量预检」，通过后不会自动开启。",
+      );
       return;
     }
 
@@ -150,11 +156,54 @@ export function createSourcesActions(state: ReviewState) {
         });
       }
     }
-    setOperationMessage(formatRolloutSummary(outcomes));
+    const remaining = waiting.length - candidates.length;
+    setOperationMessage(
+      formatRolloutSummary(outcomes) +
+        (remaining > 0 ? ` 还有 ${remaining} 个可继续批量接入。` : ""),
+    );
     try {
       await refresh(token);
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : "批量接入后刷新失败。");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const batchProbeSources = async () => {
+    if (!workspace?.integrations) return;
+    const hosts = workspace.integrations.fetchAllowedHosts;
+    const waiting = selectPreflightSources(workspace.sources, hosts, Number.MAX_SAFE_INTEGER);
+    const candidates = selectPreflightSources(workspace.sources, hosts);
+    if (candidates.length === 0) {
+      setOperationMessage("当前没有待预检的白名单信源。不在白名单里的域名不会在这里重试。");
+      return;
+    }
+    setBusy(true);
+    setError("");
+    setOperationMessage("");
+    const outcomes: ProbeOutcome[] = [];
+    for (const [index, source] of candidates.entries()) {
+      setOperationMessage(
+        `正在预检第 ${index + 1}/${candidates.length} 个信源：${source.title}。请保持当前页面打开。`,
+      );
+      try {
+        await adminApi.probeSource(token, source.id);
+        outcomes.push({ source, passed: true });
+      } catch (failure) {
+        outcomes.push({
+          source,
+          passed: false,
+          reason: describeProbeFailure(failure instanceof Error ? failure.message : "连接预检失败"),
+        });
+      }
+    }
+    const passed = outcomes.filter((outcome) => outcome.passed).length;
+    setOperationMessage(formatProbeSummary(outcomes, waiting.length - passed));
+    try {
+      await refresh(token);
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : "批量预检后刷新失败。");
     } finally {
       setBusy(false);
     }
@@ -363,6 +412,7 @@ export function createSourcesActions(state: ReviewState) {
     probeSource,
     collectSource,
     batchRolloutSources,
+    batchProbeSources,
     toggleSnapshots,
     extractSource,
     batchExtractCandidates,
