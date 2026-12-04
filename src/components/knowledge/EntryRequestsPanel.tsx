@@ -407,60 +407,64 @@ function EntryRequestRow({
                 )}
               </div>
             )}
-            <label htmlFor={`entity-${row.id}`} className="block text-sm">
-              关联已收录对象
-            </label>
-            <Input
-              aria-label={`搜索 ${row.name} 的关联对象`}
-              value={entityQuery}
-              onChange={(event) => setEntityQuery(event.target.value)}
-              maxLength={120}
-              placeholder="按名称搜索已收录对象"
-            />
-            <select
-              id={`entity-${row.id}`}
-              className="entry-request-row__entity"
-              value={entityId}
-              onChange={(event) => setEntityId(event.target.value)}
-            >
-              <option value="">选择已收录对象</option>
-              {choices.map((entity) => (
-                <option key={entity.id} value={entity.id}>
-                  {entity.name.zh} · {entity.vendor || entity.type}
-                </option>
-              ))}
-            </select>
-            {canRetryAutomation(row) && (
-              <div className="space-y-2 rounded-md border border-dashed p-3">
-                <label htmlFor={`retry-url-${row.id}`} className="block text-sm">
-                  换一个有正文的官方页（可不填，不填就用原地址）
+            {!creating && (
+              <>
+                <label htmlFor={`entity-${row.id}`} className="block text-sm">
+                  关联已收录对象
                 </label>
                 <Input
-                  id={`retry-url-${row.id}`}
-                  type="url"
-                  value={retryUrl}
-                  onChange={(event) => setRetryUrl(event.target.value)}
-                  maxLength={2048}
-                  placeholder="例如 https://developers.openai.com/api/docs/models/gpt-6.1-terra.md"
+                  aria-label={`搜索 ${row.name} 的关联对象`}
+                  value={entityQuery}
+                  onChange={(event) => setEntityQuery(event.target.value)}
+                  maxLength={120}
+                  placeholder="按名称搜索已收录对象"
                 />
-                <p className="text-xs text-muted-foreground">
-                  下一轮自动处理会重新读取页面并抽取事实，占用 1
-                  次每日抽取额度。事实仍要在待审核队列批准后才公开。
-                </p>
-                <Button variant="outline" onClick={() => void retry()}>
-                  {busy ? "正在处理…" : "重新自动处理"}
-                </Button>
-              </div>
+                <select
+                  id={`entity-${row.id}`}
+                  className="entry-request-row__entity"
+                  value={entityId}
+                  onChange={(event) => setEntityId(event.target.value)}
+                >
+                  <option value="">选择已收录对象</option>
+                  {choices.map((entity) => (
+                    <option key={entity.id} value={entity.id}>
+                      {entity.name.zh} · {entity.vendor || entity.type}
+                    </option>
+                  ))}
+                </select>
+                {canRetryAutomation(row) && (
+                  <div className="space-y-2 rounded-md border border-dashed p-3">
+                    <label htmlFor={`retry-url-${row.id}`} className="block text-sm">
+                      换一个有正文的官方页（可不填，不填就用原地址）
+                    </label>
+                    <Input
+                      id={`retry-url-${row.id}`}
+                      type="url"
+                      value={retryUrl}
+                      onChange={(event) => setRetryUrl(event.target.value)}
+                      maxLength={2048}
+                      placeholder="例如 https://developers.openai.com/api/docs/models/gpt-6.1-terra.md"
+                    />
+                    <p className="text-xs text-muted-foreground">
+                      下一轮自动处理会重新读取页面并抽取事实，占用 1
+                      次每日抽取额度。事实仍要在待审核队列批准后才公开。
+                    </p>
+                    <Button variant="outline" onClick={() => void retry()}>
+                      {busy ? "正在处理…" : "重新自动处理"}
+                    </Button>
+                  </div>
+                )}
+                <div className="flex flex-wrap gap-2">
+                  <Button variant="outline" onClick={() => void decide("in-review")}>
+                    {busy ? "正在处理…" : "开始处理"}
+                  </Button>
+                  <Button onClick={() => void decide("resolved")}>标记已收录</Button>
+                  <Button variant="outline" onClick={() => void decide("rejected")}>
+                    不收录
+                  </Button>
+                </div>
+              </>
             )}
-            <div className="flex flex-wrap gap-2">
-              <Button variant="outline" onClick={() => void decide("in-review")}>
-                {busy ? "正在处理…" : "开始处理"}
-              </Button>
-              <Button onClick={() => void decide("resolved")}>标记已收录</Button>
-              <Button variant="outline" onClick={() => void decide("rejected")}>
-                不收录
-              </Button>
-            </div>
           </fieldset>
         </details>
       )}
