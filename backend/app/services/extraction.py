@@ -25,7 +25,13 @@ from ..extraction import (
     entity_reference_appears,
     extraction_audit_is_current,
 )
-from ..new_models import build_new_model, is_release_predicate, model_id_from, place_new_model
+from ..new_models import (
+    build_new_model,
+    is_release_predicate,
+    model_id_from,
+    place_new_model,
+    source_vendor,
+)
 from ..quality import (
     CORE_ENTITY_RELATION_REQUIREMENT,
     claim_semantic_fingerprint,
@@ -155,7 +161,9 @@ class ExtractionServices:
                 continue
             if self.quality_gate.assess(candidate, snapshot).resolved_entity_id:
                 continue
-            placement = place_new_model(name, source.publisher, snapshot.entities)
+            placement = place_new_model(
+                name, source_vendor(source.publisher, source.url), snapshot.entities
+            )
             if placement is None:
                 continue
             excerpt = candidate.evidence[0].source_excerpt if candidate.evidence else None

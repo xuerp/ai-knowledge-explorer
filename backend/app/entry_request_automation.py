@@ -19,6 +19,7 @@ from sqlalchemy.orm import Session
 from .database import EntryRequestRecord, SourceRecord
 from .extraction import REQUEST_SOURCE_PREFIX
 from .ingestion import normalize_source_url
+from .new_models import vendor_for_host
 
 EntryRequestKind = Literal["release", "verification", "evidence", "visitor"]
 AutoState = Literal["candidates", "no-evidence", "failed", "skipped"]
@@ -111,7 +112,9 @@ def request_source(session: Session, row: EntryRequestRecord, now: datetime) -> 
         id=request_source_id(row),
         url=row.source_url.rstrip("/"),
         title=f"收录请求：{row.name}"[:500],
-        publisher=urlsplit(row.source_url).hostname or "official",
+        publisher=vendor_for_host(urlsplit(row.source_url).hostname)
+        or urlsplit(row.source_url).hostname
+        or "official",
         active=True,
         fetch_enabled=False,
         fetch_interval_minutes=1440,
