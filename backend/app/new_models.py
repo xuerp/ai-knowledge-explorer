@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from urllib.parse import urlsplit
 
 from .schemas import Entity
 
@@ -92,7 +93,7 @@ def place_new_model(
         if best is None or score > best[0]:
             best = (score, entity)
     if best is None:
-        return None
+        return _vendor_only_placement(name, slug, publisher, entities)
     score, sibling = best
     # A shared brand word alone ("Claude", "Kimi") places the family but not the
     # product line; the new entity then starts without a line.
@@ -119,6 +120,93 @@ def _stem(word: str) -> str:
 def _same_vendor(publisher: str, vendor: str) -> bool:
     left, right = publisher.casefold(), vendor.casefold()
     return left in right or right in left or left.split()[0] == right.split()[0]
+
+
+def _vendor_only_placement(
+    name: str, slug: str, publisher: str | None, entities: list[Entity]
+) -> NewModelPlacement | None:
+    """A versioned name with no sibling, from a vendor that owns exactly one family.
+
+    "Voxtral 3" shares no leading word with any Mistral release, but Mistral AI
+    has one model family, so that is where it belongs. The name must carry a
+    version number: products and features such as "Le Chat" do not.
+    """
+    if not publisher or not re.search(r"\d", name):
+        return None
+    families = [
+        entity
+        for entity in entities
+        if entity.family_id is None
+        and entity.type == "model"
+        and entity.vendor
+        and _same_vendor(publisher, entity.vendor)
+    ]
+    if len(families) != 1:
+        return None
+    # A page often names other vendors' models ("Claude Fable 5.2" on an OpenAI
+    # page). A leading word owned by another vendor's model rules the fallback out.
+    head = _stem(_words(name)[0]) or _words(name)[0]
+    for entity in entities:
+        if entity.type != "model" or not entity.vendor or _same_vendor(publisher, entity.vendor):
+            continue
+        other = _words(entity.name.en)
+        if other and head in {other[0], _stem(other[0])}:
+            return None
+    return NewModelPlacement(
+        entity_id=f"e-{slug}",
+        slug=slug,
+        name=name.strip(),
+        family_id=families[0].id,
+        sibling_id=None,
+    )
+
+
+# Official hosts of the catalog's model vendors. A source registered from a
+# request page only knows its hostname; this names the vendor behind it.
+VENDOR_HOSTS = {
+    "openai.com": "OpenAI",
+    "anthropic.com": "Anthropic",
+    "claude.com": "Anthropic",
+    "deepmind.google": "Google DeepMind",
+    "ai.google.dev": "Google DeepMind",
+    "mistral.ai": "Mistral AI",
+    "zhipuai.cn": "Zhipu AI",
+    "bigmodel.cn": "Zhipu AI",
+    "z.ai": "Zhipu AI",
+    "deepseek.com": "DeepSeek",
+    "moonshot.ai": "Moonshot AI",
+    "moonshot.cn": "Moonshot AI",
+    "kimi.ai": "Moonshot AI",
+    "kimi.com": "Moonshot AI",
+    "qwenlm.ai": "Alibaba Cloud",
+    "alibabacloud.com": "Alibaba Cloud",
+    "ernie.baidu.com": "Baidu",
+    "seed.bytedance.com": "ByteDance Seed",
+    "volcengine.com": "ByteDance Seed",
+    "minimax.io": "MiniMax",
+    "minimaxi.com": "MiniMax",
+    "x.ai": "SpaceXAI",
+    "grok.com": "SpaceXAI",
+    "hunyuan.tencent.com": "Tencent",
+}
+
+
+def vendor_for_host(host: str | None) -> str | None:
+    host = (host or "").casefold().rstrip(".")
+    for domain, vendor in VENDOR_HOSTS.items():
+        if host == domain or host.endswith("." + domain):
+            return vendor
+    return None
+
+
+def source_vendor(publisher: str | None, url: str | None) -> str | None:
+    """The vendor to place a model under. A bare hostname publisher is resolved."""
+    value = (publisher or "").strip()
+    if value and " " not in value and "." in value:
+        return vendor_for_host(value) or vendor_for_host(urlsplit(url or "").hostname) or value
+    if not value or value == "official":
+        return vendor_for_host(urlsplit(url or "").hostname)
+    return value
 
 
 _MODEL_ID = re.compile(r"`([a-z0-9][a-z0-9._-]{2,80})`|\(([a-z0-9][a-z0-9._-]*-[a-z0-9._-]+)\)")

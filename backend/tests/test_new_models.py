@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 
 from app.extraction import heading_date, locate_dated_entry
-from app.new_models import model_id_from, place_new_model
+from app.new_models import model_id_from, place_new_model, source_vendor
 from app.schemas import KnowledgeSnapshot
 
 SEED = Path(__file__).resolve().parents[2] / "src" / "data" / "generated" / "snapshot.json"
@@ -60,3 +60,23 @@ def test_the_api_id_is_read_from_the_quoted_source():
     excerpt = "* We launched **Claude Fable 5.2** (`claude-fable-5-2`), built for agents."
     assert model_id_from(excerpt, "Claude Fable 5.2") == "claude-fable-5-2"
     assert model_id_from("GLM-5.4 上线", "GLM-5.4") is None
+
+
+def test_a_versioned_model_goes_to_the_vendors_only_family(entities):
+    voxtral = place_new_model("Voxtral 3", "Mistral AI", entities)
+    assert (voxtral.family_id, voxtral.sibling_id) == ("e-mistral", None)
+    # Without a version it may be a product or feature, not a model.
+    assert place_new_model("Le Chat", "Mistral AI", entities) is None
+    assert place_new_model("Voxtral 3", "LangChain", entities) is None
+    # Another vendor's model named on this vendor's page is not adopted.
+    assert place_new_model("Claude Fable 5.2", "OpenAI", entities) is None
+    assert place_new_model("Gemini 4 Ultra", "Mistral AI", entities) is None
+
+
+def test_a_request_page_hostname_resolves_to_its_vendor(entities):
+    assert source_vendor("www.zhipuai.cn", "https://www.zhipuai.cn/zh/research/148") == "Zhipu AI"
+    assert source_vendor("official", "https://docs.mistral.ai/x") == "Mistral AI"
+    assert source_vendor("OpenAI", "https://developers.openai.com/x") == "OpenAI"
+    assert source_vendor("example.org", "https://example.org/x") == "example.org"
+    glm = place_new_model("GLM-4.7-Flash", source_vendor("www.zhipuai.cn", None), entities)
+    assert glm.family_id == "e-glm"
