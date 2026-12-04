@@ -16,11 +16,18 @@ import {
   needsPerson,
 } from "@/domain/entry-request-progress";
 import { visiblePageNumbers } from "@/domain/change-navigation";
+import { CreateModelForm } from "./CreateModelForm";
 
 const labels = { pending: "待审核", "in-review": "处理中", resolved: "已收录", rejected: "不收录" };
 const PAGE_SIZE = 5;
 
-export function EntryRequestsPanel({ token }: { token: string }) {
+export function EntryRequestsPanel({
+  token,
+  canCreateModels = false,
+}: {
+  token: string;
+  canCreateModels?: boolean;
+}) {
   const catalog = useEntities();
   const entities = catalog.data ?? [];
   const [rows, setRows] = useState<EntryRequestView[]>([]);
@@ -160,6 +167,7 @@ export function EntryRequestsPanel({ token }: { token: string }) {
               row={row}
               entities={entities}
               token={token}
+              canCreateModels={canCreateModels}
               onChange={changed}
             />
           ))}
@@ -213,12 +221,15 @@ function EntryRequestRow({
   token,
   onChange,
   entities,
+  canCreateModels,
 }: {
   row: EntryRequestView;
   token: string;
   onChange: (row: EntryRequestView) => void;
   entities: Entity[];
+  canCreateModels: boolean;
 }) {
+  const [creating, setCreating] = useState(false);
   const [note, setNote] = useState(row.reviewerNote ?? "");
   const [entityId, setEntityId] = useState(row.entityId ?? "");
   const [error, setError] = useState("");
@@ -250,7 +261,7 @@ function EntryRequestRow({
       setError(
         note.trim().length < 2
           ? "请填写核对了哪些资料及处理结论。"
-          : "请选择已收录对象；如果列表里没有，请先在目录编辑器创建资料。",
+          : "请选择已收录对象；模型可以点上方“新建模型条目”，其他类型请先在目录编辑器创建。",
       );
       return;
     }
@@ -379,6 +390,23 @@ function EntryRequestRow({
               maxLength={2000}
               rows={2}
             />
+            {canCreateModels && row.entityType === "model" && !entityId && (
+              <div className="rounded-md border border-dashed p-3">
+                {creating ? (
+                  <CreateModelForm
+                    row={row}
+                    token={token}
+                    note={note}
+                    onCreated={onChange}
+                    onDone={() => setCreating(false)}
+                  />
+                ) : (
+                  <Button type="button" onClick={() => setCreating(true)}>
+                    新建模型条目
+                  </Button>
+                )}
+              </div>
+            )}
             <label htmlFor={`entity-${row.id}`} className="block text-sm">
               关联已收录对象
             </label>

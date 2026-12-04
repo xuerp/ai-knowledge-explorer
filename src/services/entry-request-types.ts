@@ -40,3 +40,22 @@ export interface EntryRequestRetry {
   reviewerNote: string;
   sourceUrl?: string;
 }
+export interface EntryModelDraft {
+  name: string;
+  slug: string;
+  entityId: string;
+  familyId: string | null;
+  familyName: string | null;
+  siblingName: string | null;
+  vendor: string | null;
+  officialUrl: string;
+  families: { id: string; name: string; vendor: string }[];
+  exists: boolean;
+}
+export interface EntryModelCreate {
+  version: number;
+  name: string;
+  familyId: string;
+  officialUrl: string;
+  reviewerNote?: string;
+}

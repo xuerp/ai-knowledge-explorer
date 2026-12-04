@@ -69,7 +69,7 @@ test("收录请求不重复显示自动处理说明，也不把后台占位地�
   assert.equal(hasOfficialPage(row()), true);
   assert.equal(
     entryRequestNextStep(row({ kind: "release", autoState: "no-evidence" })),
-    "这个型号找不到可归入的系列，自动建条目没有接手。先在目录编辑器建条目，再回到这里关联。",
+    "自动建条目没有接手。展开下方，点“新建模型条目”，核对名称和系列后一键建好。",
   );
   assert.equal(entryRequestNextStep(row()), null);
 });
