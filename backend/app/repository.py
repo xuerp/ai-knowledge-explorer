@@ -1274,7 +1274,11 @@ class KnowledgeRepository:
 
     def approved_claim(self, row: ReviewJobRecord) -> Claim:
         claim = Claim.model_validate_json(row.claim_json)
-        updates: dict[str, object] = {"confidence": "verified"}
+        # A reviewer-derived fact stays "inferred"; it is not shown as a stated fact.
+        basis = getattr(row, "approval_basis", None) or "stated"
+        updates: dict[str, object] = {
+            "confidence": "inferred" if basis == "inferred" else "verified"
+        }
         if row.entity_id:
             updates["entity_id"] = row.entity_id
         if row.reviewed_at:
@@ -1337,6 +1341,8 @@ class KnowledgeRepository:
             conflict_claim_ids=json.loads(row.conflict_ids_json or "[]"),
             lifecycle_status=row.lifecycle_status,
             publication_action=row.publication_action,
+            approval_basis=getattr(row, "approval_basis", None) or "stated",
+            inference_note=getattr(row, "inference_note", None),
             target_claim_id=row.target_claim_id,
             superseded_by_claim_id=row.superseded_by_claim_id,
         )
