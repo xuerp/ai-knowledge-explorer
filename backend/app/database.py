@@ -83,6 +83,11 @@ class ReviewJobRecord(Base):
     decision_idempotency_key: Mapped[str | None] = mapped_column(String(128), nullable=True)
     # A new model the claim introduces; created as an entity only when approved.
     proposed_entity_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # "inferred": a reviewer derived the fact from the source instead of finding it stated.
+    approval_basis: Mapped[str] = mapped_column(
+        String(16), nullable=False, default="stated", server_default="stated"
+    )
+    inference_note: Mapped[str | None] = mapped_column(Text, nullable=True)
 
 
 class PublicationRecordRow(Base):

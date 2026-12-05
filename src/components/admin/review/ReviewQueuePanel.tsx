@@ -25,6 +25,8 @@ export function ReviewQueuePanel({ context }: { context: ReviewViewModel }) {
     changePublicationState,
     decide,
     decideLifecycle,
+    inferredIds,
+    setInferredIds,
     laneCounts,
     orderedPendingQueue,
     pendingQueue,
@@ -270,7 +272,37 @@ export function ReviewQueuePanel({ context }: { context: ReviewViewModel }) {
                   </div>
                 </div>
               )}
-              <div className="mt-4 grid gap-2 sm:grid-cols-[minmax(10rem,0.7fr)_minmax(16rem,1.5fr)_auto_auto]">
+              <fieldset className="review-basis mt-4" disabled={reviewing}>
+                <legend className="text-xs text-muted-foreground">批准依据</legend>
+                {(
+                  [
+                    ["stated", "原文支持", "原文直接写明了这个结论"],
+                    [
+                      "inferred",
+                      "根据原文推断",
+                      "原文没直接写，但能推出来；公开时标为“基于证据的推断”",
+                    ],
+                  ] as const
+                ).map(([value, label, hint]) => (
+                  <label key={value} className="review-basis__option" title={hint}>
+                    <input
+                      type="radio"
+                      name={`basis-${item.id}`}
+                      checked={inferredIds.has(item.id) === (value === "inferred")}
+                      onChange={() =>
+                        setInferredIds((current) => {
+                          const next = new Set(current);
+                          if (value === "inferred") next.add(item.id);
+                          else next.delete(item.id);
+                          return next;
+                        })
+                      }
+                    />
+                    {label}
+                  </label>
+                ))}
+              </fieldset>
+              <div className="mt-2 grid gap-2 sm:grid-cols-[minmax(10rem,0.7fr)_minmax(16rem,1.5fr)_auto_auto]">
                 <select
                   aria-label="拒绝原因分类"
                   className="h-10 rounded-md border border-input bg-background px-3 text-sm"
@@ -292,7 +324,11 @@ export function ReviewQueuePanel({ context }: { context: ReviewViewModel }) {
                 </select>
                 <Input
                   aria-label="审核备注"
-                  placeholder="审核备注（可选）"
+                  placeholder={
+                    inferredIds.has(item.id)
+                      ? "写明从哪句原文、怎样推出这个结论（必填）"
+                      : "审核备注（可选）"
+                  }
                   value={reasons[item.id] ?? ""}
                   disabled={reviewing}
                   onChange={(event) =>

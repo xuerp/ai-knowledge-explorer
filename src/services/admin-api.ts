@@ -158,6 +158,8 @@ export interface ReviewQueueItem {
   reviewMethod?: "human" | "automation";
   lifecycleStatus?: "current" | "superseded" | "historical" | "retracted";
   publicationAction?: "new" | "merged-evidence" | "superseding";
+  approvalBasis?: "stated" | "inferred";
+  inferenceNote?: string | null;
   targetClaimId?: string;
   supersededByClaimId?: string;
 }
@@ -838,6 +840,7 @@ export const adminApi = {
     expectedVersion: number,
     reason: string | undefined,
     reasonCategory?: ReviewReasonCategory,
+    inferenceNote?: string,
   ) =>
     request<ReviewQueueItem>(
       `/api/v2/admin/review-queue/${encodeURIComponent(id)}/${action}`,
@@ -848,6 +851,7 @@ export const adminApi = {
           reason,
           reasonNote: reason,
           reasonCategory,
+          ...(inferenceNote ? { approvalBasis: "inferred", inferenceNote } : {}),
         }),
       },
       token,

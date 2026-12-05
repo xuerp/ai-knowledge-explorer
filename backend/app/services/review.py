@@ -375,6 +375,20 @@ class ReviewServices:
                 status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                 detail="A claim cannot be published without evidence.",
             )
+        inferred = action == "approved" and decision.approval_basis == "inferred"
+        if inferred and (
+            not decision.inference_note
+            or not any(
+                (evidence.source_excerpt or "").strip() for evidence in queue_item.evidence_items
+            )
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail=(
+                    "An inferred approval needs the reasoning (inferenceNote) and "
+                    "an evidence excerpt it is drawn from."
+                ),
+            )
         if action == "approved":
             self.adopt_proposed_entity(row, session, actor)
             self.require_publishable_entity(row, session)
@@ -399,6 +413,8 @@ class ReviewServices:
                 reviewed_at=reviewed_at,
                 reviewed_by=actor.email,
                 version=ReviewJobRecord.version + 1,
+                approval_basis="inferred" if inferred else "stated",
+                inference_note=decision.inference_note if inferred else None,
             )
         )
         if claimed.rowcount != 1:
