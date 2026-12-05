@@ -324,7 +324,7 @@ export function ReviewWorkspace() {
 
             <SourcesPanel context={context} />
 
-            <EntryRequestsPanel token={token} />
+            <EntryRequestsPanel token={token} canCreateModels={user.role === "admin"} />
             <CatalogPanel context={context} />
           </>
         )}

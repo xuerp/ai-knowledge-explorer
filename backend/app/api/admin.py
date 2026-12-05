@@ -15,6 +15,12 @@ from ..decision_evidence_requests import (
     require_completed_evidence,
 )
 from ..email_delivery import EmailDeliveryUnavailableError
+from ..entry_request_models import (
+    EntryModelCreate,
+    EntryModelDraft,
+    create_requested_model,
+    model_draft,
+)
 from ..entry_requests import (
     EntryRequestDecision,
     EntryRequestRetry,
@@ -25,6 +31,7 @@ from ..entry_requests import (
     list_entry_requests,
     retry_entry_request,
 )
+from ..rag import LexicalRagRetriever
 from ..schemas import (
     AuditLogView,
     Claim,
@@ -377,6 +384,59 @@ def retry_entry_request_endpoint(
         "entry-request",
         request_id,
         {"sourceUrl": result.source_url, "previousSourceUrl": previous_url},
+    )
+    session.commit()
+    return result
+
+
+@router.get("/api/v2/admin/entry-requests/{request_id}/model-draft", response_model=EntryModelDraft)
+def entry_request_model_draft(
+    services: ServicesDependency,
+    request_id: str,
+    session: SessionDependency,
+    _: ReviewerDependency,
+):
+    return model_draft(session, request_id, services.get_catalog_snapshot(session).entities)
+
+
+@router.post(
+    "/api/v2/admin/entry-requests/{request_id}/create-model", response_model=EntryRequestView
+)
+def entry_request_create_model(
+    services: ServicesDependency,
+    request_id: str,
+    payload: EntryModelCreate,
+    session: SessionDependency,
+    principal: AdminDependency,
+):
+    """Create the requested model from its checked draft and resolve the request."""
+    entity, result = create_requested_model(
+        session,
+        services.repository,
+        request_id,
+        payload,
+        services.get_catalog_snapshot(session).entities,
+        principal.email,
+    )
+    services.audit.record(
+        session,
+        principal,
+        "catalog.entity.created-from-request",
+        "entity",
+        entity.id,
+        {"requestId": request_id, "familyId": entity.family_id, "name": entity.name.en},
+    )
+    services.audit.record(
+        session,
+        principal,
+        "entry-request.review",
+        "entry-request",
+        request_id,
+        {"status": result.status, "entityId": entity.id},
+    )
+    session.flush()
+    LexicalRagRetriever(include_derived_knowledge=False).sync_snapshot(
+        session, services.repository.public_snapshot(session)
     )
     session.commit()
     return result

@@ -603,6 +603,22 @@ export const adminApi = {
       { method: "POST", body: JSON.stringify(payload) },
       token,
     ),
+  entryModelDraft: (token: string, id: string) =>
+    request<import("./entry-request-types").EntryModelDraft>(
+      `/api/v2/admin/entry-requests/${encodeURIComponent(id)}/model-draft`,
+      {},
+      token,
+    ),
+  createRequestedModel: (
+    token: string,
+    id: string,
+    payload: import("./entry-request-types").EntryModelCreate,
+  ) =>
+    request<import("./entry-request-types").EntryRequestView>(
+      `/api/v2/admin/entry-requests/${encodeURIComponent(id)}/create-model`,
+      { method: "POST", body: JSON.stringify(payload) },
+      token,
+    ),
   configured: Boolean(apiBaseUrl),
 
   async login(email: string, password: string) {
