@@ -537,6 +537,15 @@ async function request<T>(
   return (await response.json()) as T;
 }
 
+export interface ModelPlacementOptions {
+  entityId: string;
+  name: string;
+  familyId: string;
+  productLineId: string | null;
+  families: { id: string; name: string; vendor: string }[];
+  productLines: Record<string, { id: string; name: string }[]>;
+}
+
 export const adminApi = {
   users: (token: string, query: { q: string; role: string; status: string; offset: number }) =>
     request<UserPage>(
@@ -1047,6 +1056,28 @@ export const adminApi = {
     request<OutboxEntry>(
       `/api/v2/admin/email-outbox/${encodeURIComponent(id)}/retry`,
       { method: "POST", body: JSON.stringify({ expectedAttemptCount }) },
+      token,
+    ),
+
+  modelPlacement: (token: string, entityId: string) =>
+    request<ModelPlacementOptions>(
+      `/api/v2/admin/entities/${encodeURIComponent(entityId)}/placement`,
+      {},
+      token,
+    ),
+  changeModelPlacement: (
+    token: string,
+    entityId: string,
+    change: {
+      familyId: string;
+      productLineId?: string;
+      newProductLineName?: string;
+      reason: string;
+    },
+  ) =>
+    request<Entity>(
+      `/api/v2/admin/entities/${encodeURIComponent(entityId)}/placement`,
+      { method: "POST", body: JSON.stringify(change) },
       token,
     ),
 
