@@ -11568,3 +11568,39 @@ a.decision-brief__claims {
     margin-top: var(--updates-filter-gap);
   }
 }
+
+/* Verification request split into parts, each judged on its own. */
+.verification-parts {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.75rem;
+  border: 1px dashed var(--color-border);
+  border-radius: 0.375rem;
+}
+.verification-parts__list {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+  padding-left: 1.25rem;
+}
+.verification-parts__item {
+  display: grid;
+  gap: 0.375rem;
+}
+.verification-parts__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 9.5rem auto;
+  gap: 0.375rem;
+  align-items: center;
+}
+.verification-parts__item[data-verdict="contradicted"] .verification-parts__row select {
+  border-color: var(--color-destructive);
+}
+@media (max-width: 640px) {
+  .verification-parts__row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .verification-parts__row input {
+    grid-column: 1 / -1;
+  }
+}

@@ -31,6 +31,7 @@ from ..entry_requests import (
     list_entry_requests,
     retry_entry_request,
 )
+from ..entry_requests import view as entry_request_view
 from ..rag import LexicalRagRetriever
 from ..schemas import (
     AuditLogView,
@@ -63,6 +64,7 @@ from ..user_management import (
     update_user,
     user_page,
 )
+from ..verification_parts import VerificationPartsUpdate, save_parts
 from .dependencies import AdminDependency, ReviewerDependency, ServicesDependency, SessionDependency
 
 router = APIRouter()
@@ -387,6 +389,30 @@ def retry_entry_request_endpoint(
     )
     session.commit()
     return result
+
+
+@router.put(
+    "/api/v2/admin/entry-requests/{request_id}/verification-parts", response_model=EntryRequestView
+)
+def entry_request_verification_parts(
+    services: ServicesDependency,
+    request_id: str,
+    payload: VerificationPartsUpdate,
+    session: SessionDependency,
+    principal: ReviewerDependency,
+):
+    """Save the parts a verification request was split into, with each verdict."""
+    row = save_parts(session, request_id, payload, principal.email)
+    services.audit.record(
+        session,
+        principal,
+        "entry-request.verification-parts",
+        "entry-request",
+        request_id,
+        {"parts": len(payload.parts), "verdicts": [part.verdict for part in payload.parts]},
+    )
+    session.commit()
+    return entry_request_view(row, session)
 
 
 @router.get("/api/v2/admin/entry-requests/{request_id}/model-draft", response_model=EntryModelDraft)

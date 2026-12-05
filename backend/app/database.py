@@ -45,6 +45,8 @@ class EntryRequestRecord(Base):
         DateTime(timezone=True), nullable=True
     )
     candidate_ids_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Verification requests: the claim split into parts, each judged on its own.
+    verification_parts_json: Mapped[str | None] = mapped_column(Text, nullable=True)
 
 
 class ReviewJobRecord(Base):

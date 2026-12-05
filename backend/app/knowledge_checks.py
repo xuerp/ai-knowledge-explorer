@@ -19,6 +19,7 @@ from .decision_validation import owned_research
 from .engagement import EngagementService
 from .entry_requests import EntryRequestReceipt, receipt
 from .schemas import CamelModel, KnowledgeSnapshot
+from .verification_parts import outcome, stored_parts
 
 Section = Literal["summary", "candidate", "tradeoffs", "gaps", "first_steps"]
 # Marks a queue entry as a verification request, so the review deadline can find it.
@@ -65,6 +66,8 @@ class KnowledgeCheckView(EntryRequestReceipt):
     section: Section
     index: int
     candidate_index: int | None = None
+    # Once staff split and judged the line, e.g. "2 项原文支持，1 项与来源不符".
+    outcome: str | None = None
 
 
 def _key(research_id: str, payload: KnowledgeCheckCreate) -> str:
@@ -149,7 +152,16 @@ def knowledge_checks(session: Session, research_id: str, user_id: str) -> list[K
     for position in _positions(analysis):
         row = session.get(EntryRequestRecord, _key(research_id, position))
         if row:
-            views.append(KnowledgeCheckView(**receipt(row).model_dump(), **position.model_dump()))
+            views.append(
+                KnowledgeCheckView(
+                    **receipt(row).model_dump(),
+                    **position.model_dump(),
+                    # Shown once the request is closed, not while staff are midway.
+                    outcome=outcome(stored_parts(row))
+                    if row.status in {"resolved", "rejected"}
+                    else None,
+                )
+            )
     return views
 
 
