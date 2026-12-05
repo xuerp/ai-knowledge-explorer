@@ -448,6 +448,8 @@ export interface KnowledgeCheck extends KnowledgeCheckPosition {
   id: string;
   status: "pending" | "in-review" | "resolved" | "rejected";
   createdAt: string;
+  /** After staff judged each part, e.g. "2 项原文支持，1 项与来源不符". */
+  outcome?: string | null;
 }
 
 export interface ResearchSummary {

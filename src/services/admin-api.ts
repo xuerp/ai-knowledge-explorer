@@ -605,6 +605,16 @@ export const adminApi = {
       { method: "POST", body: JSON.stringify(payload) },
       token,
     ),
+  saveVerificationParts: (
+    token: string,
+    id: string,
+    payload: { version: number; parts: import("./entry-request-types").VerificationPart[] },
+  ) =>
+    request<import("./entry-request-types").EntryRequestView>(
+      `/api/v2/admin/entry-requests/${encodeURIComponent(id)}/verification-parts`,
+      { method: "PUT", body: JSON.stringify(payload) },
+      token,
+    ),
   entryModelDraft: (token: string, id: string) =>
     request<import("./entry-request-types").EntryModelDraft>(
       `/api/v2/admin/entry-requests/${encodeURIComponent(id)}/model-draft`,

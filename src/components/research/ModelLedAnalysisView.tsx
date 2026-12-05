@@ -39,6 +39,7 @@ function CheckButton({ position }: { position: KnowledgeCheckPosition }) {
           : sent.status === "rejected"
             ? t("无法核实", "Could not be verified")
             : t("已请求核验", "Verification requested")}
+        {sent.outcome ? `：${sent.outcome}` : ""}
       </span>
     );
   }
