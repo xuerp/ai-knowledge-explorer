@@ -17,6 +17,7 @@ import {
 } from "@/domain/entry-request-progress";
 import { visiblePageNumbers } from "@/domain/change-navigation";
 import { CreateModelForm } from "./CreateModelForm";
+import { VerificationPartsEditor } from "./VerificationPartsEditor";
 
 const labels = { pending: "待审核", "in-review": "处理中", resolved: "已收录", rejected: "不收录" };
 const PAGE_SIZE = 5;
@@ -75,6 +76,10 @@ export function EntryRequestsPanel({
   const changed = useCallback(() => {
     setOffset(0);
     setRefresh((value) => value + 1);
+  }, []);
+  // Saving part verdicts keeps the card open: replace the row without reloading the list.
+  const updated = useCallback((next: EntryRequestView) => {
+    setRows((current) => current.map((row) => (row.id === next.id ? next : row)));
   }, []);
   return (
     <section className="paper-card entry-requests-panel p-5" aria-labelledby="entry-requests-title">
@@ -169,6 +174,7 @@ export function EntryRequestsPanel({
               token={token}
               canCreateModels={canCreateModels}
               onChange={changed}
+              onUpdate={updated}
             />
           ))}
         </div>
@@ -220,12 +226,14 @@ function EntryRequestRow({
   row,
   token,
   onChange,
+  onUpdate,
   entities,
   canCreateModels,
 }: {
   row: EntryRequestView;
   token: string;
   onChange: (row: EntryRequestView) => void;
+  onUpdate: (row: EntryRequestView) => void;
   entities: Entity[];
   canCreateModels: boolean;
 }) {
@@ -390,6 +398,14 @@ function EntryRequestRow({
               maxLength={2000}
               rows={2}
             />
+            {row.kind === "verification" && (
+              <VerificationPartsEditor
+                row={row}
+                token={token}
+                onSaved={onUpdate}
+                onUseNote={setNote}
+              />
+            )}
             {canCreateModels && row.entityType === "model" && !entityId && (
               <div className="rounded-md border border-dashed p-3">
                 {creating ? (

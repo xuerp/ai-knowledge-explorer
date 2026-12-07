@@ -78,7 +78,7 @@ export function entryRequestNextStep(row: EntryRequestView): string | null {
     return "自动建条目没有接手。展开下方，点“新建模型条目”，核对名称和系列后一键建好。";
   }
   if (row.kind === "verification") {
-    return "官方页没有能逐字核对的句子，所以没有自动驳回。有出处就去待审核队列批准；没有出处再标为不收录。";
+    return "官方页没有能逐字核对的句子，所以没有自动驳回。展开下方用“逐项核验”拆开判断，每项选原文支持、根据原文推断、与来源不符或找不到来源。";
   }
   if (row.autoState === "skipped") {
     return "自动处理跳过了。换一个有正文的官方页后重新处理，或标为不收录。";

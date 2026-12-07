@@ -26,6 +26,15 @@ export interface EntryRequestView
   candidatesOpen: number;
   candidatesApproved: number;
   candidatesRejected: number;
+  verificationParts: VerificationPart[];
+}
+export type VerificationVerdict = "pending" | "stated" | "inferred" | "contradicted" | "unfound";
+export interface VerificationPart {
+  text: string;
+  verdict: VerificationVerdict;
+  sourceUrl: string | null;
+  quote: string;
+  note: string;
 }
 export type EntryRequestKind = "release" | "verification" | "evidence" | "visitor";
 export type EntryRequestAutoState = "candidates" | "no-evidence" | "failed" | "skipped";

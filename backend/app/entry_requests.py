@@ -63,6 +63,8 @@ class EntryRequestView(EntryRequestReceipt):
     candidates_open: int = 0
     candidates_approved: int = 0
     candidates_rejected: int = 0
+    # Verification requests only: the claim split into separately judged parts.
+    verification_parts: list[dict] = Field(default_factory=list)
 
 
 class EntryRequestDecision(CamelModel):
@@ -137,6 +139,7 @@ STORED_VIEW_FIELDS = (
 
 def view(row: EntryRequestRecord, session: Session | None = None) -> EntryRequestView:
     from .entry_request_automation import request_kind
+    from .verification_parts import stored_parts
 
     values = {key: getattr(row, key) for key in STORED_VIEW_FIELDS}
     for key in ("created_at", "reviewed_at", "auto_attempted_at"):
@@ -157,6 +160,9 @@ def view(row: EntryRequestRecord, session: Session | None = None) -> EntryReques
         candidates_open=counts["open"],
         candidates_approved=counts["approved"],
         candidates_rejected=counts["rejected"],
+        verification_parts=[
+            part.model_dump(mode="json", by_alias=True) for part in stored_parts(row)
+        ],
     )
 
 
@@ -235,6 +241,10 @@ def decide_entry_request(
         raise HTTPException(404, "收录请求不存在。")
     if row.status in {"resolved", "rejected"}:
         raise HTTPException(409, "该请求已结束处理。")
+    if payload.status in {"resolved", "rejected"}:
+        from .verification_parts import require_parts_judged
+
+        require_parts_judged(row)
     if payload.entity_id and not session.get(KnowledgeEntityRecord, payload.entity_id):
         raise HTTPException(422, "关联知识对象不存在，请先完成目录收录。")
     result = session.execute(
