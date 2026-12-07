@@ -35,7 +35,7 @@ function CheckButton({ position }: { position: KnowledgeCheckPosition }) {
     return (
       <span className="model-led__check-sent">
         {sent.status === "resolved"
-          ? t("已核验处理", "Verification handled")
+          ? t("核验成立", "Verified")
           : sent.status === "rejected"
             ? t("无法核实", "Could not be verified")
             : t("已请求核验", "Verification requested")}

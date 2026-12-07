@@ -112,6 +112,12 @@ DEFAULT_DECISION_NOTES = {
     "rejected": "已核对，不收录。",
 }
 
+VERIFICATION_DECISION_NOTES = {
+    "in-review": "开始核验。",
+    "resolved": "核验成立。",
+    "rejected": "无法核实。",
+}
+
 # Automation outcomes a person may send back for another automatic attempt.
 RETRYABLE_AUTO_STATES = {"no-evidence", "failed", "skipped"}
 
@@ -244,6 +250,8 @@ def list_entry_requests(
 def decide_entry_request(
     session: Session, request_id: str, payload: EntryRequestDecision, actor: str
 ):
+    from .entry_request_automation import request_kind
+
     row = session.get(EntryRequestRecord, request_id)
     if not row:
         raise HTTPException(404, "收录请求不存在。")
@@ -264,7 +272,12 @@ def decide_entry_request(
         )
         .values(
             status=payload.status,
-            reviewer_note=payload.reviewer_note or DEFAULT_DECISION_NOTES[payload.status],
+            reviewer_note=payload.reviewer_note
+            or (
+                VERIFICATION_DECISION_NOTES
+                if request_kind(row) == "verification"
+                else DEFAULT_DECISION_NOTES
+            )[payload.status],
             entity_id=payload.entity_id if payload.status == "resolved" else None,
             reviewed_at=datetime.now(UTC),
             reviewed_by=actor,

@@ -22,6 +22,8 @@ import { clearDraft, useDraft } from "@/hooks/use-entry-request-draft";
 
 const labels = { pending: "待审核", "in-review": "处理中", resolved: "已收录", rejected: "不收录" };
 const PAGE_SIZE = 5;
+// Older verification requests were saved with a doubled full stop ("。。").
+const tidyReason = (reason: string) => reason.replace(/([。！？.!?])\s*。/g, "$1");
 
 export function EntryRequestsPanel({
   token,
@@ -264,7 +266,11 @@ function EntryRequestRow({
   async function decide(status: EntryRequestDecision["status"]) {
     if (busy) return;
     if (status === "resolved" && !entityId.trim()) {
-      setError("请选择已收录对象；模型可以点上方“新建模型条目”，其他类型请先在目录编辑器创建。");
+      setError(
+        row.kind === "verification"
+          ? "核验成立时，请在下方“关联已收录对象”里选上被核验的条目。"
+          : "请选择已收录对象；模型可以点上方“新建模型条目”，其他类型请先在目录编辑器创建。",
+      );
       return;
     }
     setBusy(true);
@@ -328,7 +334,7 @@ function EntryRequestRow({
       </p>
       {entryRequestNextStep(row) && <p className="mt-2 text-sm">{entryRequestNextStep(row)}</p>}
       <p className="mt-2 whitespace-pre-wrap break-words text-sm text-muted-foreground">
-        {row.reason}
+        {tidyReason(row.reason)}
       </p>
       {hasOfficialPage(row) ? (
         <a
@@ -468,9 +474,11 @@ function EntryRequestRow({
                   <Button variant="outline" onClick={() => void decide("in-review")}>
                     {busy ? "正在处理…" : "开始处理"}
                   </Button>
-                  <Button onClick={() => void decide("resolved")}>标记已收录</Button>
+                  <Button onClick={() => void decide("resolved")}>
+                    {row.kind === "verification" ? "核验成立" : "标记已收录"}
+                  </Button>
                   <Button variant="outline" onClick={() => void decide("rejected")}>
-                    不收录
+                    {row.kind === "verification" ? "无法核实" : "不收录"}
                   </Button>
                 </div>
               </>

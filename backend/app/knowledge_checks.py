@@ -114,7 +114,8 @@ def create_knowledge_check(
         source_url=source or "https://airadar.rainza.cn/admin/review",
         reason=(
             VERIFY_REASON_PREFIX
-            + line.text[:600]
+            # The line usually ends with its own full stop; do not add a second one.
+            + line.text[:600].rstrip().rstrip("。.!?！？")
             + "。请找到官方来源；能证实时按既有事实审核流程发布为已核验事实，"
             "不能证实时驳回并说明原因。处理请求本身不会改变任何已发布内容。"
         )[:2000],

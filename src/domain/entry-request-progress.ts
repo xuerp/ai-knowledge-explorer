@@ -23,8 +23,11 @@ export function entryRequestProgress(row: EntryRequestView): {
   label: string;
   tone: "done" | "waiting" | "action" | "pending";
 } {
-  if (row.status === "resolved") return { label: "已收录", tone: "done" };
-  if (row.status === "rejected") return { label: "不收录", tone: "done" };
+  const verification = row.kind === "verification";
+  if (row.status === "resolved")
+    return { label: verification ? "核验成立" : "已收录", tone: "done" };
+  if (row.status === "rejected")
+    return { label: verification ? "无法核实" : "不收录", tone: "done" };
   const state: EntryRequestAutoState | null = row.autoState;
   if (state === "candidates") {
     if (row.candidatesOpen > 0) {

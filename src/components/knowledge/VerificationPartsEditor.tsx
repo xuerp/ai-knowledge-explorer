@@ -114,9 +114,15 @@ export function VerificationPartsEditor({
               添加一项
             </Button>
           )}
-          <Button type="button" disabled={busy} onClick={() => void save()}>
-            {busy ? "正在保存…" : saved ? "已保存" : "保存逐项判断"}
-          </Button>
+          {saved ? (
+            <span className="verification-parts__saved" role="status">
+              已保存
+            </span>
+          ) : (
+            <Button type="button" disabled={busy} onClick={() => void save()}>
+              {busy ? "正在保存…" : "保存逐项判断"}
+            </Button>
+          )}
           {judged && saved && (
             <Button type="button" variant="outline" onClick={() => onUseNote(partsNote(parts))}>
               把结论填入处理说明

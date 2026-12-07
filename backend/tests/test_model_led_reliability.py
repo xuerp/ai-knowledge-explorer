@@ -130,6 +130,8 @@ def test_owner_requests_verification_of_one_unverified_line(api):  # noqa: F811
     with client.app.state.database.session() as session:
         row = session.get(EntryRequestRecord, first.json()["id"])
         assert row.status == "pending" and "模型常识" in row.reason
+        # The line ends with its own full stop; the queue text must not double it.
+        assert "。。" not in row.reason
     # Deleting the record removes the untouched request, which quotes its text.
     assert client.delete(f"/api/v2/research/{research_id}", headers=owner).status_code == 204
     with client.app.state.database.session() as session:

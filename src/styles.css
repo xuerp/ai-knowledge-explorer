@@ -11623,3 +11623,12 @@ a.decision-brief__claims {
     grid-column: 1 / -1;
   }
 }
+
+/* Saved part verdicts: a quiet status where the save button was. */
+.verification-parts__saved {
+  display: inline-flex;
+  align-items: center;
+  height: 2.25rem;
+  color: var(--color-muted-foreground);
+  font-size: 0.875rem;
+}
