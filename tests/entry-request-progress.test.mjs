@@ -73,3 +73,10 @@ test("收录请求不重复显示自动处理说明，也不把后台占位地�
   );
   assert.equal(entryRequestNextStep(row()), null);
 });
+
+test("核验请求的结束状态用核验的说法", () => {
+  const done = row({ kind: "verification", status: "resolved" });
+  assert.equal(entryRequestProgress(done).label, "核验成立");
+  assert.equal(entryRequestProgress({ ...done, status: "rejected" }).label, "无法核实");
+  assert.equal(entryRequestProgress(row({ status: "resolved" })).label, "已收录");
+});

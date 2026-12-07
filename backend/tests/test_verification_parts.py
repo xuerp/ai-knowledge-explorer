@@ -110,3 +110,14 @@ def test_the_owner_sees_one_line_per_verdict():
     ]
     assert outcome(parts) == "2 项原文支持，1 项与来源不符"
     assert outcome([VerificationPart(text="价格")]) is None
+
+
+def decide_without_note(client, status):
+    body = {"status": status, "version": 1}
+    return client.patch("/api/v2/admin/entry-requests/v1", headers=HEADERS, json=body)
+
+
+def test_a_verification_request_closes_with_verification_wording(client):
+    response = decide_without_note(client, "rejected")
+    assert response.status_code == 200, response.text
+    assert response.json()["reviewerNote"] == "无法核实。"
