@@ -82,3 +82,13 @@ def test_placement_rejects_unknown_lines_families_and_non_versions(client):
         json={"familyId": "e-claude", "reason": "没有登录"},
     )
     assert reviewer_only.status_code == 401
+
+
+def test_the_reason_is_optional(client):
+    response = client.post(
+        "/api/v2/admin/entities/e-claude-4/placement",
+        headers=HEADERS,
+        json={"familyId": "e-claude", "newProductLineName": "Claude Opus"},
+    )
+    assert response.status_code == 200, response.text
+    assert entity(client, "e-claude-4")["release"]["productLine"]["id"] == "claude-opus"

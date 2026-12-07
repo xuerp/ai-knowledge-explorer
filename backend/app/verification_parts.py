@@ -44,9 +44,9 @@ class VerificationPart(CamelModel):
 
     @model_validator(mode="after")
     def require_grounds(self):
-        sourced = self.verdict in {"stated", "inferred", "contradicted"}
-        if sourced and (self.source_url is None or len(self.quote) < 2):
-            raise ValueError("判断为有出处时，要填来源地址并摘录原文。")
+        # The quote is optional: the source address is what lets a reader check it.
+        if self.verdict in {"stated", "inferred", "contradicted"} and self.source_url is None:
+            raise ValueError("判断为有出处时，要填来源地址。")
         if self.verdict == "inferred" and len(self.note) < MIN_INFERENCE_NOTE:
             raise ValueError(
                 f"根据原文推断时，请用至少 {MIN_INFERENCE_NOTE} 个字说明怎么推出来的。"

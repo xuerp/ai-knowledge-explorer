@@ -64,10 +64,6 @@ export function ModelPlacementPanel({ token }: { token: string }) {
 
   async function save() {
     if (busy || !options) return;
-    if (reason.trim().length < 4) {
-      setError("请写明修改原因，至少 4 个字，例如“官方页面把它列在 Opus 产品线”。");
-      return;
-    }
     if (lineId === NEW_LINE && newLine.trim().length < 2) {
       setError("请填写新产品线的名称。");
       return;
@@ -82,7 +78,7 @@ export function ModelPlacementPanel({ token }: { token: string }) {
           : lineId
             ? { productLineId: lineId }
             : {}),
-        reason: reason.trim(),
+        ...(reason.trim() ? { reason: reason.trim() } : {}),
       });
       const line = saved.release?.productLine?.name.zh;
       const family = options.families.find((item) => item.id === familyId)?.name ?? familyId;
@@ -175,7 +171,7 @@ export function ModelPlacementPanel({ token }: { token: string }) {
             />
           )}
           <label htmlFor="placement-reason" className="block text-sm">
-            修改原因
+            修改原因（选填）
           </label>
           <Input
             id="placement-reason"

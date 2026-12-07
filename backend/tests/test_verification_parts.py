@@ -59,8 +59,8 @@ def test_parts_are_saved_and_shown_with_the_request(client):
 
 
 def test_a_verdict_with_a_source_needs_the_quoted_text(client):
-    no_quote = [{"text": "支持 200K 上下文", "verdict": "stated", "sourceUrl": URL}]
-    assert save(client, no_quote).status_code == 422
+    no_source = [{"text": "支持 200K 上下文", "verdict": "stated", "quote": "200K context"}]
+    assert save(client, no_source).status_code == 422
     short_inference = [
         {
             "text": "权重开源",
@@ -73,6 +73,9 @@ def test_a_verdict_with_a_source_needs_the_quoted_text(client):
     assert save(client, short_inference).status_code == 422
     unfound = [{"text": "权重开源", "verdict": "unfound"}]
     assert save(client, unfound).status_code == 422
+    # The quote is optional: an address alone is enough for a sourced verdict.
+    no_quote = [{"text": "支持 200K 上下文", "verdict": "stated", "sourceUrl": URL}]
+    assert save(client, no_quote).status_code == 200
 
 
 def test_the_request_closes_only_after_every_part_is_judged(client):

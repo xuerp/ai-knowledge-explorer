@@ -18,6 +18,7 @@ import {
 import { visiblePageNumbers } from "@/domain/change-navigation";
 import { CreateModelForm } from "./CreateModelForm";
 import { VerificationPartsEditor } from "./VerificationPartsEditor";
+import { clearDraft, useDraft } from "@/hooks/use-entry-request-draft";
 
 const labels = { pending: "待审核", "in-review": "处理中", resolved: "已收录", rejected: "不收录" };
 const PAGE_SIZE = 5;
@@ -46,11 +47,6 @@ export function EntryRequestsPanel({
   const pageCount = Math.ceil(total / PAGE_SIZE);
   const pageIndex = Math.floor(offset / PAGE_SIZE);
   const pageNumbers = visiblePageNumbers(pageIndex, pageCount);
-  useEffect(() => {
-    const reload = () => setRefresh((value) => value + 1);
-    window.addEventListener("focus", reload);
-    return () => window.removeEventListener("focus", reload);
-  }, []);
   useEffect(() => {
     let active = true;
     setBusy(true);
@@ -238,12 +234,14 @@ function EntryRequestRow({
   canCreateModels: boolean;
 }) {
   const [creating, setCreating] = useState(false);
-  const [note, setNote] = useState(row.reviewerNote ?? "");
-  const [entityId, setEntityId] = useState(row.entityId ?? "");
+  // Unsent input survives paging, filtering and list reloads (kept per request id).
+  const [note, setNote] = useDraft(row.id, "note", row.reviewerNote ?? "");
+  const [entityId, setEntityId] = useDraft(row.id, "entityId", row.entityId ?? "");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [entityQuery, setEntityQuery] = useState("");
-  const [retryUrl, setRetryUrl] = useState("");
+  const [entityQuery, setEntityQuery] = useDraft(row.id, "entityQuery", "");
+  const [retryUrl, setRetryUrl] = useDraft(row.id, "retryUrl", "");
+  const [open, setOpen] = useDraft(row.id, "open", false);
   const linked = entities.find((entity) => entity.id === entityId);
   const choices = entities.filter(
     (entity) =>
@@ -260,7 +258,7 @@ function EntryRequestRow({
       ),
     );
     if (match) setEntityId(match.id);
-  }, [entities, entityId, row.name, row.status]);
+  }, [entities, entityId, row.name, row.status, setEntityId]);
   const closed = row.status === "resolved" || row.status === "rejected";
   const progress = entryRequestProgress(row);
   async function decide(status: EntryRequestDecision["status"]) {
@@ -276,14 +274,14 @@ function EntryRequestRow({
     setBusy(true);
     setError("");
     try {
-      onChange(
-        await adminApi.reviewEntryRequest(token, row.id, {
-          status,
-          version: row.version,
-          reviewerNote: note.trim(),
-          ...(status === "resolved" ? { entityId: entityId.trim() } : {}),
-        }),
-      );
+      const result = await adminApi.reviewEntryRequest(token, row.id, {
+        status,
+        version: row.version,
+        reviewerNote: note.trim(),
+        ...(status === "resolved" ? { entityId: entityId.trim() } : {}),
+      });
+      clearDraft(row.id);
+      onChange(result);
     } catch (error) {
       setError(error instanceof Error ? error.message : "更新失败，请刷新后重试。");
     } finally {
@@ -304,13 +302,13 @@ function EntryRequestRow({
     setBusy(true);
     setError("");
     try {
-      onChange(
-        await adminApi.retryEntryRequest(token, row.id, {
-          version: row.version,
-          reviewerNote: note.trim(),
-          ...(url ? { sourceUrl: url } : {}),
-        }),
-      );
+      const result = await adminApi.retryEntryRequest(token, row.id, {
+        version: row.version,
+        reviewerNote: note.trim(),
+        ...(url ? { sourceUrl: url } : {}),
+      });
+      clearDraft(row.id, ["retryUrl"]);
+      onChange(result);
     } catch (error) {
       setError(error instanceof Error ? error.message : "重新处理失败，请刷新后重试。");
     } finally {
@@ -383,7 +381,11 @@ function EntryRequestRow({
           )}
         </p>
       ) : (
-        <details className="entry-request-row__review mt-3">
+        <details
+          className="entry-request-row__review mt-3"
+          open={open}
+          onToggle={(event) => setOpen(event.currentTarget.open)}
+        >
           <summary className="cursor-pointer text-sm font-medium">
             {needsPerson(row) ? "处理这条请求" : "手动处理（通常不需要）"}
           </summary>

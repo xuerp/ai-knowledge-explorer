@@ -8976,14 +8976,33 @@ a.decision-brief__claims {
   gap: 0.375rem;
   cursor: pointer;
 }
+/* Same box as the text Input next to it (h-9, rounded-md, border-input, text-sm
+   from md up, text-base below), so a search field and its select line up. */
 .entry-request-row__entity {
   width: 100%;
-  min-height: 2.75rem;
-  padding: 0.5rem;
-  border: 1px solid var(--color-border);
-  border-radius: 0.375rem;
+  height: 2.25rem;
+  /* Browsers inset the selected option by about 4px; 8px here lines its text
+     up with the 12px padding of the Input. */
+  padding: 0 0.75rem 0 0.5rem;
+  border: 1px solid var(--color-input);
+  border-radius: var(--radius-md);
+  background: transparent;
+  box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+  font-size: 1rem;
+  line-height: 1.5rem;
+}
+@media (min-width: 768px) {
+  .entry-request-row__entity {
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+  }
+}
+.entry-request-row__entity:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 1px var(--color-ring);
+}
+.entry-request-row__entity option {
   background: var(--color-card);
-  font-size: 0.85rem;
 }
 .landing-relations {
   border-top: 1px solid var(--color-border);
