@@ -79,11 +79,6 @@ export function createReviewActions(state: ReviewState) {
     try {
       reason = resolveReviewReason(action, reasons[item.id]);
       reasonCategory = resolveReviewReasonCategory(action, reasonCategories[item.id]);
-      if (action === "approve" && inferredIds.has(item.id) && (reason ?? "").trim().length < 10) {
-        throw new Error(
-          "选了“根据原文推断”，请在审核备注里写明从哪句原文、怎样推出这个结论（至少 10 个字）。",
-        );
-      }
     } catch (failure) {
       const message = failure instanceof Error ? failure.message : "请填写审核理由。";
       setReviewErrors((current) => ({
@@ -104,7 +99,10 @@ export function createReviewActions(state: ReviewState) {
         item.version,
         reason,
         reasonCategory,
-        action === "approve" && inferredIds.has(item.id) ? reason?.trim() : undefined,
+        // The reviewer note doubles as the optional inference reasoning.
+        action === "approve" && inferredIds.has(item.id)
+          ? { note: (reasons[item.id] ?? "").trim() || undefined }
+          : undefined,
       );
       setInferredIds((current) => {
         const next = new Set(current);

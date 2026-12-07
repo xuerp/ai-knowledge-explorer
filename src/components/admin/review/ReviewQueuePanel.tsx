@@ -326,7 +326,7 @@ export function ReviewQueuePanel({ context }: { context: ReviewViewModel }) {
                   aria-label="审核备注"
                   placeholder={
                     inferredIds.has(item.id)
-                      ? "写明从哪句原文、怎样推出这个结论（必填）"
+                      ? "推断说明（选填），例如从哪句原文怎样推出"
                       : "审核备注（可选）"
                   }
                   value={reasons[item.id] ?? ""}

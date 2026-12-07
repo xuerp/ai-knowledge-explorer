@@ -263,12 +263,8 @@ function EntryRequestRow({
   const progress = entryRequestProgress(row);
   async function decide(status: EntryRequestDecision["status"]) {
     if (busy) return;
-    if (note.trim().length < 2 || (status === "resolved" && !entityId.trim())) {
-      setError(
-        note.trim().length < 2
-          ? "请填写核对了哪些资料及处理结论。"
-          : "请选择已收录对象；模型可以点上方“新建模型条目”，其他类型请先在目录编辑器创建。",
-      );
+    if (status === "resolved" && !entityId.trim()) {
+      setError("请选择已收录对象；模型可以点上方“新建模型条目”，其他类型请先在目录编辑器创建。");
       return;
     }
     setBusy(true);
@@ -277,7 +273,7 @@ function EntryRequestRow({
       const result = await adminApi.reviewEntryRequest(token, row.id, {
         status,
         version: row.version,
-        reviewerNote: note.trim(),
+        ...(note.trim() ? { reviewerNote: note.trim() } : {}),
         ...(status === "resolved" ? { entityId: entityId.trim() } : {}),
       });
       clearDraft(row.id);
@@ -291,10 +287,6 @@ function EntryRequestRow({
   async function retry() {
     if (busy) return;
     const url = retryUrl.trim();
-    if (note.trim().length < 2) {
-      setError("请在处理说明里写明为什么重新处理，例如“改用有正文的官方页”。");
-      return;
-    }
     if (url && !url.startsWith("https://")) {
       setError("新的来源地址必须以 https:// 开头。");
       return;
@@ -304,7 +296,7 @@ function EntryRequestRow({
     try {
       const result = await adminApi.retryEntryRequest(token, row.id, {
         version: row.version,
-        reviewerNote: note.trim(),
+        ...(note.trim() ? { reviewerNote: note.trim() } : {}),
         ...(url ? { sourceUrl: url } : {}),
       });
       clearDraft(row.id, ["retryUrl"]);
@@ -391,7 +383,7 @@ function EntryRequestRow({
           </summary>
           <fieldset disabled={busy} className="mt-3 space-y-2">
             <label htmlFor={`note-${row.id}`} className="block text-sm">
-              处理说明
+              处理说明（选填）
             </label>
             <Textarea
               id={`note-${row.id}`}

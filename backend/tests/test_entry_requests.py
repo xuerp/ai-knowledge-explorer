@@ -289,3 +289,14 @@ def test_finished_requests_stay_and_page_five_at_a_time(client):
     assert {row["name"] for row in first.json() + second.json()} == {
         f"分页对象{index}" for index in range(6)
     }
+
+
+def test_the_reviewer_note_is_optional_and_defaults_to_the_action(client):
+    receipt = client.post("/api/v2/entry-requests", json=payload()).json()
+    response = client.patch(
+        f"/api/v2/admin/entry-requests/{receipt['id']}",
+        headers=HEADERS,
+        json={"status": "rejected", "version": 1},
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["reviewerNote"] == "已核对，不收录。"

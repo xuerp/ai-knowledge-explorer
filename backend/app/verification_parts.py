@@ -19,8 +19,6 @@ from .schemas import CamelModel
 
 Verdict = Literal["pending", "stated", "inferred", "contradicted", "unfound"]
 MAX_PARTS = 8
-# Matches the inferred-approval rule in review: say how the conclusion follows.
-MIN_INFERENCE_NOTE = 10
 
 
 class VerificationPart(CamelModel):
@@ -47,12 +45,7 @@ class VerificationPart(CamelModel):
         # The quote is optional: the source address is what lets a reader check it.
         if self.verdict in {"stated", "inferred", "contradicted"} and self.source_url is None:
             raise ValueError("判断为有出处时，要填来源地址。")
-        if self.verdict == "inferred" and len(self.note) < MIN_INFERENCE_NOTE:
-            raise ValueError(
-                f"根据原文推断时，请用至少 {MIN_INFERENCE_NOTE} 个字说明怎么推出来的。"
-            )
-        if self.verdict == "unfound" and len(self.note) < 2:
-            raise ValueError("找不到来源时，请写明查过哪些地方。")
+        # Notes on every verdict are optional; the verdict and address carry the decision.
         return self
 
 

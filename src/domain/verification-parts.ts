@@ -33,10 +33,6 @@ export function partProblem(part: VerificationPart): string | null {
   if (sourced && !part.sourceUrl?.startsWith("https://")) {
     return "有出处的判断要填 https 来源地址。";
   }
-  if (part.verdict === "inferred" && part.note.trim().length < 10) {
-    return "根据原文推断时，用至少 10 个字说明怎么推出来的。";
-  }
-  if (part.verdict === "unfound" && part.note.trim().length < 2) return "写明查过哪些地方。";
   return null;
 }
 
