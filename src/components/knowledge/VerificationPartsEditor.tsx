@@ -196,15 +196,17 @@ function PartRow({
           />
         </>
       )}
-      {part.verdict !== "pending" && part.verdict !== "stated" && (
+      {part.verdict !== "pending" && (
         <Textarea
           aria-label={`第 ${index + 1} 项说明`}
           placeholder={
             part.verdict === "inferred"
-              ? "说明怎么从原文推出这一项（至少 10 个字）"
+              ? "推断说明（选填），例如怎么从原文推出这一项"
               : part.verdict === "unfound"
-                ? "写明查过哪些地方"
-                : "说明来源和这项说法哪里不一致"
+                ? "查过的地方（选填）"
+                : part.verdict === "contradicted"
+                  ? "不一致的地方（选填）"
+                  : "补充说明（选填）"
           }
           value={part.note}
           rows={2}

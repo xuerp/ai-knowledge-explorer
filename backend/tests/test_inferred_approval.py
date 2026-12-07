@@ -44,10 +44,9 @@ def test_a_stated_approval_stays_verified(tmp_path):
         assert published(client, candidate["claim"]["id"])["confidence"] == "verified"
 
 
-def test_an_inferred_approval_needs_reasoning_and_an_excerpt(tmp_path):
+def test_an_inferred_approval_needs_an_excerpt(tmp_path):
     with TestClient(create_app(settings(tmp_path))) as client:
         candidate = create_lifecycle_candidate(client, HEADERS, "no-note", "x")
-        assert approve(client, candidate, approvalBasis="inferred").status_code == 422
         with client.app.state.database.session() as session:
             row = session.get(ReviewJobRecord, candidate["id"])
             row.evidence_json = row.evidence_json.replace('"GPT context-window x."', '""')
@@ -74,3 +73,13 @@ def test_approval_basis_migration_matches_orm_and_rolls_back(tmp_path, monkeypat
     columns = {c["name"] for c in inspect(engine).get_columns("review_jobs")}
     assert not columns & {"approval_basis", "inference_note"}
     engine.dispose()
+
+
+def test_the_inference_note_is_optional(tmp_path):
+    with TestClient(create_app(settings(tmp_path))) as client:
+        candidate = create_lifecycle_candidate(client, HEADERS, "bare", "single-gpu")
+        response = approve(client, candidate, approvalBasis="inferred")
+        assert response.status_code == 200, response.text
+        assert response.json()["approvalBasis"] == "inferred"
+        assert response.json()["inferenceNote"] is None
+        assert published(client, candidate["claim"]["id"])["confidence"] == "inferred"

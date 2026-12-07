@@ -850,7 +850,7 @@ export const adminApi = {
     expectedVersion: number,
     reason: string | undefined,
     reasonCategory?: ReviewReasonCategory,
-    inferenceNote?: string,
+    inferred?: { note?: string },
   ) =>
     request<ReviewQueueItem>(
       `/api/v2/admin/review-queue/${encodeURIComponent(id)}/${action}`,
@@ -861,7 +861,12 @@ export const adminApi = {
           reason,
           reasonNote: reason,
           reasonCategory,
-          ...(inferenceNote ? { approvalBasis: "inferred", inferenceNote } : {}),
+          ...(inferred
+            ? {
+                approvalBasis: "inferred",
+                ...(inferred.note ? { inferenceNote: inferred.note } : {}),
+              }
+            : {}),
         }),
       },
       token,

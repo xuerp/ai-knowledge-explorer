@@ -41,12 +41,12 @@ export type EntryRequestAutoState = "candidates" | "no-evidence" | "failed" | "s
 export interface EntryRequestDecision {
   status: Exclude<EntryRequestStatus, "pending">;
   version: number;
-  reviewerNote: string;
+  reviewerNote?: string;
   entityId?: string;
 }
 export interface EntryRequestRetry {
   version: number;
-  reviewerNote: string;
+  reviewerNote?: string;
   sourceUrl?: string;
 }
 export interface EntryModelDraft {

@@ -58,24 +58,16 @@ def test_parts_are_saved_and_shown_with_the_request(client):
         assert "entry-request.verification-parts" in actions
 
 
-def test_a_verdict_with_a_source_needs_the_quoted_text(client):
+def test_a_sourced_verdict_needs_only_the_address(client):
     no_source = [{"text": "支持 200K 上下文", "verdict": "stated", "quote": "200K context"}]
     assert save(client, no_source).status_code == 422
-    short_inference = [
-        {
-            "text": "权重开源",
-            "verdict": "inferred",
-            "sourceUrl": URL,
-            "quote": "MIT 许可",
-            "note": "许可",
-        }
+    # Quote and notes are optional on every verdict.
+    parts = [
+        {"text": "支持 200K 上下文", "verdict": "stated", "sourceUrl": URL},
+        {"text": "权重开源", "verdict": "inferred", "sourceUrl": URL},
+        {"text": "适合行业黑话", "verdict": "unfound"},
     ]
-    assert save(client, short_inference).status_code == 422
-    unfound = [{"text": "权重开源", "verdict": "unfound"}]
-    assert save(client, unfound).status_code == 422
-    # The quote is optional: an address alone is enough for a sourced verdict.
-    no_quote = [{"text": "支持 200K 上下文", "verdict": "stated", "sourceUrl": URL}]
-    assert save(client, no_quote).status_code == 200
+    assert save(client, parts).status_code == 200
 
 
 def test_the_request_closes_only_after_every_part_is_judged(client):

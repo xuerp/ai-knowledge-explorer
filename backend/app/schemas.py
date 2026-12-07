@@ -375,9 +375,9 @@ class ReviewDecision(CamelModel):
     reason: str | None = Field(default=None, min_length=3, max_length=500)
     reason_note: str | None = Field(default=None, min_length=3, max_length=500)
     reason_category: ReviewReasonCategory | None = None
-    # Approve as derived from the evidence rather than stated by it. Requires the reasoning.
+    # Approve as derived from the evidence rather than stated by it. The reasoning is optional.
     approval_basis: Literal["stated", "inferred"] = "stated"
-    inference_note: str | None = Field(default=None, min_length=10, max_length=1000)
+    inference_note: str | None = Field(default=None, max_length=1000)
 
 
 class ReviewLifecycleDecision(ReviewDecision):

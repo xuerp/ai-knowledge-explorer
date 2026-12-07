@@ -70,7 +70,8 @@ class EntryRequestView(EntryRequestReceipt):
 class EntryRequestDecision(CamelModel):
     status: Literal["in-review", "resolved", "rejected"]
     version: int = Field(ge=1)
-    reviewer_note: str = Field(min_length=2, max_length=2000)
+    # Optional; an empty note is replaced by a default describing the action.
+    reviewer_note: str = Field(default="", max_length=2000)
     entity_id: str | None = Field(default=None, max_length=128)
 
     @field_validator("reviewer_note", mode="before")
@@ -87,7 +88,8 @@ class EntryRequestDecision(CamelModel):
 
 class EntryRequestRetry(CamelModel):
     version: int = Field(ge=1)
-    reviewer_note: str = Field(min_length=2, max_length=2000)
+    # Optional; an empty note is replaced by a default describing the action.
+    reviewer_note: str = Field(default="", max_length=2000)
     # Optional replacement: the official page that actually has readable text.
     source_url: HttpUrl | None = Field(default=None, max_length=2048)
 
@@ -103,6 +105,12 @@ class EntryRequestRetry(CamelModel):
             raise ValueError("请填写不含登录凭据的 HTTPS 官方来源。")
         return value
 
+
+DEFAULT_DECISION_NOTES = {
+    "in-review": "开始处理。",
+    "resolved": "已核对并收录。",
+    "rejected": "已核对，不收录。",
+}
 
 # Automation outcomes a person may send back for another automatic attempt.
 RETRYABLE_AUTO_STATES = {"no-evidence", "failed", "skipped"}
@@ -256,7 +264,7 @@ def decide_entry_request(
         )
         .values(
             status=payload.status,
-            reviewer_note=payload.reviewer_note,
+            reviewer_note=payload.reviewer_note or DEFAULT_DECISION_NOTES[payload.status],
             entity_id=payload.entity_id if payload.status == "resolved" else None,
             reviewed_at=datetime.now(UTC),
             reviewed_by=actor,
@@ -295,7 +303,9 @@ def retry_entry_request(
     row.auto_detail = None
     row.auto_attempts = 0
     row.candidate_ids_json = "[]"
-    row.reviewer_note = payload.reviewer_note
+    row.reviewer_note = payload.reviewer_note or (
+        "已换官方页重新自动处理。" if payload.source_url is not None else "已重新自动处理。"
+    )
     row.reviewed_at = datetime.now(UTC)
     row.reviewed_by = actor
     row.version += 1
