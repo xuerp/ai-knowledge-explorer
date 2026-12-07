@@ -14,6 +14,11 @@ from ..database import (
     ReviewJobRecord,
 )
 from ..entity_linkage import audit_claim_entity_links, classify_unlinked_claim
+from ..model_lifecycle import (
+    RETIRED_MODEL_REASON,
+    is_retired_model_outdated_fact,
+    retired_entity_ids,
+)
 from ..quality import (
     AMBIGUOUS_ENTITY_REASON,
     claim_semantic_fingerprint,
@@ -713,6 +718,52 @@ def batch_reject_invalid_reviews(
                             "entity_unresolved" if not item.entity_id else "unsupported_evidence"
                         ),
                         reason="确定性队列治理：候选缺少可发布实体或直接证据。",
+                    ),
+                    "rejected",
+                    actor,
+                    session,
+                    commit=False,
+                )
+            )
+            if len(rejected) >= limit:
+                break
+        session.commit()
+    except Exception:
+        session.rollback()
+        raise
+    return rejected
+
+
+@router.post(
+    "/api/v2/admin/review-queue/batch-reject-retired",
+    response_model=list[ReviewQueueItem],
+)
+def batch_reject_retired_model_reviews(
+    services: ServicesDependency,
+    actor: ReviewerDependency,
+    session: SessionDependency,
+    limit: Annotated[int, Query(ge=1, le=50)] = 50,
+) -> list[ReviewQueueItem]:
+    """Reject open facts about retired models, keeping their lifecycle facts."""
+    retired_ids = retired_entity_ids(services.get_catalog_snapshot(session).entities)
+    open_rows = session.scalars(
+        select(ReviewJobRecord)
+        .where(ReviewJobRecord.status.in_(OPEN_REVIEW_STATUSES))
+        .order_by(ReviewJobRecord.created_at.asc())
+    ).all()
+    rejected: list[ReviewQueueItem] = []
+    try:
+        for row in open_rows:
+            claim = Claim.model_validate_json(row.claim_json)
+            if not is_retired_model_outdated_fact(row.entity_id, claim.predicate, retired_ids):
+                continue
+            rejected.append(
+                services.decide_review(
+                    row.id,
+                    ReviewDecision(
+                        expected_version=row.version,
+                        reason_category="retired_model",
+                        reason=RETIRED_MODEL_REASON,
                     ),
                     "rejected",
                     actor,

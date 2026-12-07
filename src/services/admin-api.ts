@@ -940,6 +940,13 @@ export const adminApi = {
       token,
     ),
 
+  batchRejectRetired: (token: string, limit = 50) =>
+    request<ReviewQueueItem[]>(
+      `/api/v2/admin/review-queue/batch-reject-retired?limit=${limit}`,
+      { method: "POST" },
+      token,
+    ),
+
   batchVerifyAutomation: (
     token: string,
     items: Array<{ id: string; expectedVersion: number; reason: string }>,

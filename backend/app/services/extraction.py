@@ -25,6 +25,7 @@ from ..extraction import (
     entity_reference_appears,
     extraction_audit_is_current,
 )
+from ..model_lifecycle import is_retired_model_outdated_fact, retired_entity_ids
 from ..new_models import (
     build_new_model,
     is_release_predicate,
@@ -540,6 +541,7 @@ class ExtractionServices:
 
         created: list[ReviewQueueItem] = []
         proposed_entity: dict[str, Entity] = {}
+        retired_ids = retired_entity_ids(public_snapshot.entities)
         duplicates_skipped = 0
         unplaced_releases = 0
         # A release of an unknown model proposes a new entity; its other facts in the
@@ -579,6 +581,17 @@ class ExtractionServices:
                     candidate.claim.predicate,
                     candidate.claim.object_or_value,
                     reason,
+                )
+                continue
+            if is_retired_model_outdated_fact(
+                assessment.resolved_entity_id, candidate.claim.predicate, retired_ids
+            ):
+                # A retired model cannot be called; only its lifecycle record is still useful.
+                self.extraction.record_rejected_fact(
+                    candidate.claim.subject,
+                    candidate.claim.predicate,
+                    candidate.claim.object_or_value,
+                    "retired-model",
                 )
                 continue
             candidate = candidate.model_copy(update={"entity_id": assessment.resolved_entity_id})

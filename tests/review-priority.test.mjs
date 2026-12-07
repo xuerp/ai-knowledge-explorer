@@ -83,7 +83,7 @@ test("审核候选会区分批量安全、新鲜度和高风险", () => {
   );
 });
 
-test("审核队列按七条互斥工作通道分类", () => {
+test("审核队列按八条互斥工作通道分类", () => {
   const now = new Date("2026-08-22T00:00:00Z");
   const approved = item({
     id: "approved",
@@ -176,8 +176,13 @@ test("审核队列按七条互斥工作通道分类", () => {
       "possible-update": 1,
       "high-risk": 1,
       invalid: 1,
+      retired: 0,
       "needs-anchor": 1,
       stale: 0,
     },
   );
+  const retiredStages = new Map([["e-gpt", "retired"]]);
+  assert.equal(classifyReviewLane(safe, [], now, retiredStages), "retired");
+  // Missing evidence is still reported as invalid before the retirement rule applies.
+  assert.equal(classifyReviewLane(invalid, [], now, retiredStages), "invalid");
 });

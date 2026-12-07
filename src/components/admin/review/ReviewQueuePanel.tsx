@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
 import { findClaimLifecycleMatches } from "@/domain/claim-lifecycle";
+import { modelLifecycleLabels } from "@/domain/model-lifecycle";
 import { reviewHistoryTitle, reviewReasonCategoryLabels } from "@/domain/review-decision";
 import { assessReviewItem } from "@/domain/review-priority";
 import { type ReviewLane } from "@/domain/review-lanes";
@@ -21,6 +22,7 @@ export function ReviewQueuePanel({ context }: { context: ReviewViewModel }) {
     batchExtractCandidates,
     batchMergeDeterministicDuplicates,
     batchRejectDeterministicallyInvalid,
+    batchRejectRetiredModelFacts,
     busy,
     changePublicationState,
     decide,
@@ -28,6 +30,7 @@ export function ReviewQueuePanel({ context }: { context: ReviewViewModel }) {
     inferredIds,
     setInferredIds,
     laneCounts,
+    lifecycleStages,
     orderedPendingQueue,
     pendingQueue,
     publicationReasons,
@@ -73,6 +76,7 @@ export function ReviewQueuePanel({ context }: { context: ReviewViewModel }) {
               <option value="possible-update">可能是更新（{laneCounts["possible-update"]}）</option>
               <option value="high-risk">高风险或冲突（{laneCounts["high-risk"]}）</option>
               <option value="invalid">无效（{laneCounts.invalid}）</option>
+              <option value="retired">已退役模型（{laneCounts.retired}）</option>
               <option value="needs-anchor">需核对原文（{laneCounts["needs-anchor"]}）</option>
               <option value="stale">信息过旧（{laneCounts.stale}）</option>
             </select>
@@ -106,6 +110,17 @@ export function ReviewQueuePanel({ context }: { context: ReviewViewModel }) {
                 onClick={batchRejectDeterministicallyInvalid}
               >
                 清理无效（{laneCounts.invalid}）
+              </Button>
+            )}
+            {laneCounts.retired > 0 && (
+              <Button
+                type="button"
+                variant="outline"
+                disabled={busy}
+                onClick={() => batchRejectRetiredModelFacts(laneCounts.retired)}
+                title="只驳回已退役模型的规格、价格等事实；弃用日期、下线日期和替代型号保留"
+              >
+                驳回已退役模型的过时候选（{laneCounts.retired}）
               </Button>
             )}
             {user.role === "admin" && workspace.extractionPlan.length > 0 && (
@@ -155,6 +170,7 @@ export function ReviewQueuePanel({ context }: { context: ReviewViewModel }) {
           const reviewing = reviewingIds.has(item.id);
           const assessment = assessReviewItem(item);
           const lifecycleMatches = findClaimLifecycleMatches(item, reviewHistory);
+          const modelStage = item.entityId ? lifecycleStages.get(item.entityId) : undefined;
           return (
             <article
               key={item.id}
@@ -186,6 +202,17 @@ export function ReviewQueuePanel({ context }: { context: ReviewViewModel }) {
                         ? "较早"
                         : "历史"}
                   </span>
+                  {modelStage && (
+                    <span
+                      className={`h-fit rounded-full px-2.5 py-1 text-xs ${
+                        modelStage === "retired"
+                          ? "bg-muted text-muted-foreground"
+                          : "bg-unverified/10 text-unverified"
+                      }`}
+                    >
+                      {modelLifecycleLabels[modelStage]}
+                    </span>
+                  )}
                   {assessment.batchSafe && (
                     <span className="h-fit rounded-full bg-verified/10 px-2.5 py-1 text-xs text-verified">
                       可批量
