@@ -32,6 +32,12 @@ from ..entry_requests import (
     retry_entry_request,
 )
 from ..entry_requests import view as entry_request_view
+from ..model_placement import (
+    ModelPlacementChange,
+    ModelPlacementOptions,
+    change_placement,
+    placement_options,
+)
 from ..rag import LexicalRagRetriever
 from ..schemas import (
     AuditLogView,
@@ -466,6 +472,48 @@ def entry_request_create_model(
     )
     session.commit()
     return result
+
+
+@router.get("/api/v2/admin/entities/{entity_id}/placement", response_model=ModelPlacementOptions)
+def model_placement_options(
+    services: ServicesDependency,
+    entity_id: str,
+    session: SessionDependency,
+    _: AdminDependency,
+):
+    return placement_options(services.get_catalog_snapshot(session).entities, entity_id)
+
+
+@router.post("/api/v2/admin/entities/{entity_id}/placement", response_model=Entity)
+def change_model_placement(
+    services: ServicesDependency,
+    entity_id: str,
+    payload: ModelPlacementChange,
+    session: SessionDependency,
+    principal: AdminDependency,
+):
+    """Move a model to another family or product line, for new and old entries alike."""
+    entity, detail = change_placement(
+        session,
+        services.repository,
+        services.get_catalog_snapshot(session).entities,
+        entity_id,
+        payload,
+    )
+    services.audit.record(
+        session,
+        principal,
+        "catalog.entity.placement",
+        "entity",
+        entity.id,
+        {**detail, "reason": payload.reason},
+    )
+    session.flush()
+    LexicalRagRetriever(include_derived_knowledge=False).sync_snapshot(
+        session, services.repository.public_snapshot(session)
+    )
+    session.commit()
+    return entity
 
 
 @router.post(
