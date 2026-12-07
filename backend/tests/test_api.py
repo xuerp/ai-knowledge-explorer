@@ -38,7 +38,7 @@ from app.main import (
 )
 from app.release_baseline import render_markdown
 from app.repository import RELATION_PREDICATES
-from app.schemas import CandidateCreate, GraphEdge
+from app.schemas import CandidateCreate, GraphEdge, ModelReleaseMetadata
 
 SEED_PATH = Path(__file__).resolve().parents[1] / "data" / "demo_snapshot.json"
 BACKEND_ROOT = Path(__file__).resolve().parents[1]
@@ -5467,3 +5467,143 @@ def test_a_new_model_waits_for_review_when_the_switch_is_off_or_the_source_is_no
         queue = automatic_client.get("/api/v2/admin/review-queue", headers=admin).json()
         item = next(entry for entry in queue if entry["id"] == "review-manual-release")
         assert item["status"] == "pending"
+
+
+def test_batch_reject_retired_keeps_lifecycle_facts(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+):
+    headers = {"X-Admin-Token": "test-admin-token"}
+    spec = create_lifecycle_candidate(client, headers, "retired-spec", "1M")
+    shutdown = create_lifecycle_candidate(client, headers, "retired-shutdown", "2026-09-01")
+    with client.app.state.database.session() as session:
+        row = session.get(ReviewJobRecord, shutdown["id"])
+        claim = json.loads(row.claim_json)
+        claim["predicate"] = "api-shutdown-record"
+        row.claim_json = json.dumps(claim)
+        session.commit()
+    services = client.app.state.services
+    original = services.get_catalog_snapshot
+
+    def retired_snapshot(session):
+        snapshot = original(session)
+        entities = []
+        for entity in snapshot.entities:
+            if entity.id == "e-gpt":
+                release = ModelReleaseMetadata(
+                    generation="GPT",
+                    variant="GPT",
+                    release_id="gpt",
+                    stage="retired",
+                    last_verified_at="2026-12-07",
+                )
+                entity = entity.model_copy(update={"release": release})
+            entities.append(entity)
+        return snapshot.model_copy(update={"entities": entities})
+
+    monkeypatch.setattr(services, "get_catalog_snapshot", retired_snapshot)
+
+    rejected = client.post("/api/v2/admin/review-queue/batch-reject-retired", headers=headers)
+
+    assert rejected.status_code == 200
+    by_id = {item["id"]: item for item in rejected.json()}
+    assert by_id[spec["id"]]["status"] == "rejected"
+    assert by_id[spec["id"]]["reasonCategory"] == "retired_model"
+    assert shutdown["id"] not in by_id
+
+
+def test_extraction_skips_retired_model_facts_but_keeps_lifecycle(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+):
+    headers = {"X-Admin-Token": "test-admin-token"}
+    assert (
+        client.post(
+            "/api/v2/admin/sources",
+            headers=headers,
+            json={
+                "id": "source-retired-model",
+                "url": "https://example.com/retired-model",
+                "title": "Retired model source",
+                "publisher": "Example",
+            },
+        ).status_code
+        == 201
+    )
+    page = "GPT-5 costs $10 per million output tokens. GPT-5 was deprecated on 2026-09-01."
+    assert (
+        client.post(
+            "/api/v2/admin/sources/source-retired-model/snapshots",
+            headers=headers,
+            json={"content": page},
+        ).status_code
+        == 200
+    )
+
+    def fact(suffix, predicate, value):
+        return CandidateCreate.model_validate(
+            {
+                "id": f"review-retired-{suffix}",
+                "claim": {
+                    "id": f"claim-retired-{suffix}",
+                    "text": {"zh": f"GPT-5 {value}", "en": f"GPT-5 {value}"},
+                    "confidence": "unverified",
+                    "sourceIds": [f"evidence-retired-{suffix}"],
+                    "updatedAt": "2026-12-07",
+                    "subject": "GPT-5",
+                    "predicate": predicate,
+                    "objectOrValue": value,
+                },
+                "evidence": [
+                    {
+                        "id": f"evidence-retired-{suffix}",
+                        "title": {"zh": "官方页", "en": "Official page"},
+                        "url": "https://example.com/retired-model",
+                        "publisher": "Example",
+                        "publishedAt": "2026-12-07",
+                        "collectedAt": "2026-12-07",
+                        "sourceExcerpt": page,
+                        "type": "official",
+                    }
+                ],
+            }
+        )
+
+    monkeypatch.setattr(
+        StructuredExtractionService,
+        "extract",
+        lambda *args, **kwargs: [
+            fact("price", "output-price", "$10 per million tokens"),
+            fact("deprecated", "deprecated-on", "2026-09-01"),
+        ],
+    )
+    services = client.app.state.services
+    original = services.get_catalog_snapshot
+
+    def retired_snapshot(session):
+        snapshot = original(session)
+        entities = [
+            entity.model_copy(
+                update={
+                    "release": ModelReleaseMetadata(
+                        generation="GPT-5",
+                        variant="GPT-5",
+                        release_id="gpt-5",
+                        stage="retired",
+                        last_verified_at="2026-12-07",
+                    )
+                }
+            )
+            if entity.id == "e-gpt-5"
+            else entity
+            for entity in snapshot.entities
+        ]
+        return snapshot.model_copy(update={"entities": entities})
+
+    monkeypatch.setattr(services, "get_catalog_snapshot", retired_snapshot)
+    result = client.post(
+        "/api/v2/admin/sources/source-retired-model/extract",
+        headers=headers,
+        json={"maxCandidates": 5},
+    )
+
+    assert result.status_code == 200, result.text
+    assert [item["id"] for item in result.json()] == ["review-retired-deprecated"]

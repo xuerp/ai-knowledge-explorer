@@ -11,6 +11,7 @@ import {
   type ReviewReasonCategory,
 } from "@/domain/review-decision";
 
+import { modelLifecycleStages } from "@/domain/model-lifecycle";
 import { classifyReviewLane } from "@/domain/review-lanes";
 
 import { adminApi, type ReviewQueueItem } from "@/services/admin-api";
@@ -238,12 +239,13 @@ export function createReviewActions(state: ReviewState) {
   const batchApproveCandidates = async (requestedCandidateIds: string[]) => {
     if (!workspace) return;
     const approvedHistory = workspace.queue.filter((item) => item.status === "approved");
+    const lifecycleStages = modelLifecycleStages(workspace.entities);
     const freshSafeIds = new Set(
       workspace.queue
         .filter(
           (item) =>
             requestedCandidateIds.includes(item.id) &&
-            classifyReviewLane(item, approvedHistory) === "fresh-safe",
+            classifyReviewLane(item, approvedHistory, new Date(), lifecycleStages) === "fresh-safe",
         )
         .map((item) => item.id),
     );
@@ -386,6 +388,38 @@ export function createReviewActions(state: ReviewState) {
     }
   };
 
+  const batchRejectRetiredModelFacts = async (count: number) => {
+    if (
+      !(await askConfirm(
+        `确认驳回 ${count} 条已退役模型的过时候选？弃用日期、下线日期和替代型号不会被驳回，驳回记录保留在审核历史中。`,
+        { title: "驳回已退役模型的过时候选", confirmLabel: `驳回 ${count} 条`, destructive: true },
+      ))
+    ) {
+      return;
+    }
+    setBusy(true);
+    setError("");
+    try {
+      let total = 0;
+      // The endpoint handles 50 per call; repeat until nothing is left.
+      for (;;) {
+        const rejected = await adminApi.batchRejectRetired(token, 50);
+        total += rejected.length;
+        if (rejected.length < 50) break;
+      }
+      setOperationMessage(
+        total > 0
+          ? `已驳回 ${total} 条已退役模型的过时候选，原因记为「模型已退役」。`
+          : "没有找到已退役模型的过时候选。",
+      );
+      await refresh(token);
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : "批量驳回已退役模型候选失败。");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const verifyAutomationApprovals = async () => {
     if (!workspace) return;
     const candidates = workspace.queue.filter(
@@ -459,6 +493,7 @@ export function createReviewActions(state: ReviewState) {
     batchApproveRecentCandidates,
     batchMergeDeterministicDuplicates,
     batchRejectDeterministicallyInvalid,
+    batchRejectRetiredModelFacts,
     verifyAutomationApprovals,
   };
 }

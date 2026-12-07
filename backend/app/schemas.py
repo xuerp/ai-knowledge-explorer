@@ -367,6 +367,8 @@ ReviewReasonCategory = Literal[
     "entity_unresolved",
     # True but not worth publishing: doc outlines, single benchmark tasks, generic labels.
     "low_value",
+    # The model is retired; only its lifecycle facts are collected.
+    "retired_model",
 ]
 
 

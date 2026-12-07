@@ -1,4 +1,5 @@
 import { findClaimLifecycleMatches } from "@/domain/claim-lifecycle";
+import { isRetiredModelOutdatedFact, type ModelLifecycleStage } from "@/domain/model-lifecycle";
 import { assessReviewItem } from "@/domain/review-priority";
 import type { ReviewQueueItem } from "@/services/admin-api";
 
@@ -8,6 +9,7 @@ export type ReviewLane =
   | "possible-update"
   | "high-risk"
   | "invalid"
+  | "retired"
   | "needs-anchor"
   | "stale";
 
@@ -32,10 +34,14 @@ export function classifyReviewLane(
   item: ReviewQueueItem,
   history: readonly ReviewQueueItem[],
   now: Date = new Date(),
+  stages: ReadonlyMap<string, ModelLifecycleStage> = new Map(),
 ): ReviewLane {
   const assessment = assessReviewItem(item, now);
   if (!item.entityId || item.evidenceItems.length === 0) {
     return "invalid";
+  }
+  if (isRetiredModelOutdatedFact(item, stages)) {
+    return "retired";
   }
   if (!hasAnchoredExcerpt(item)) {
     return "needs-anchor";
@@ -61,6 +67,7 @@ export function reviewLaneCounts(
   items: readonly ReviewQueueItem[],
   history: readonly ReviewQueueItem[],
   now: Date = new Date(),
+  stages: ReadonlyMap<string, ModelLifecycleStage> = new Map(),
 ): Record<ReviewLane, number> {
   const counts: Record<ReviewLane, number> = {
     "fresh-safe": 0,
@@ -68,11 +75,12 @@ export function reviewLaneCounts(
     "possible-update": 0,
     "high-risk": 0,
     invalid: 0,
+    retired: 0,
     "needs-anchor": 0,
     stale: 0,
   };
   for (const item of items) {
-    counts[classifyReviewLane(item, history, now)] += 1;
+    counts[classifyReviewLane(item, history, now, stages)] += 1;
   }
   return counts;
 }
