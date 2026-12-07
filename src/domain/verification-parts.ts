@@ -30,8 +30,8 @@ export function splitClaim(claim: string): VerificationPart[] {
 export function partProblem(part: VerificationPart): string | null {
   if (part.text.trim().length < 2) return "每一项至少写 2 个字。";
   const sourced = ["stated", "inferred", "contradicted"].includes(part.verdict);
-  if (sourced && (!part.sourceUrl?.startsWith("https://") || part.quote.trim().length < 2)) {
-    return "有出处的判断要填 https 来源地址并摘录原文。";
+  if (sourced && !part.sourceUrl?.startsWith("https://")) {
+    return "有出处的判断要填 https 来源地址。";
   }
   if (part.verdict === "inferred" && part.note.trim().length < 10) {
     return "根据原文推断时，用至少 10 个字说明怎么推出来的。";

@@ -6,7 +6,7 @@ entry; everything else, and every published fact, stays as it is.
 """
 
 from fastapi import HTTPException
-from pydantic import Field
+from pydantic import Field, field_validator
 from sqlalchemy.orm import Session
 
 from .database import KnowledgeEntityRecord
@@ -27,7 +27,13 @@ class ModelPlacementChange(CamelModel):
     # An id from the family's existing lines, or None to leave it without a line.
     product_line_id: str | None = Field(default=None, max_length=128)
     new_product_line_name: str | None = Field(default=None, min_length=2, max_length=60)
-    reason: str = Field(min_length=4, max_length=500)
+    # Optional: the audit log records who changed what either way.
+    reason: str = Field(default="", max_length=500)
+
+    @field_validator("reason", mode="before")
+    @classmethod
+    def trim_reason(cls, value):
+        return value.strip() if isinstance(value, str) else value
 
 
 def _lines(entities: list[Entity]) -> dict[str, dict[str, ModelProductLine]]:

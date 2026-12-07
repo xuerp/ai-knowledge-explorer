@@ -27,9 +27,11 @@ test("核验请求只取用户要核验的那句话，并按标点拆成几项",
   );
 });
 
-test("有出处的判断必须摘录原文，推断必须写明理由", () => {
+test("有出处的判断必须填地址，摘录选填，推断必须写明理由", () => {
   const part = { text: "权重开源", verdict: "stated", sourceUrl: null, quote: "", note: "" };
-  assert.match(partProblem(part), /摘录原文/);
+  assert.match(partProblem(part), /来源地址/);
+  // The quote is optional once the address is there.
+  assert.equal(partProblem({ ...part, sourceUrl: "https://z.ai/glm" }), null);
   const sourced = { ...part, sourceUrl: "https://z.ai/glm", quote: "MIT license" };
   assert.equal(partProblem(sourced), null);
   assert.match(partProblem({ ...sourced, verdict: "inferred", note: "许可" }), /10 个字/);

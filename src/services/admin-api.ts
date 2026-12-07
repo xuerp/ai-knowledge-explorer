@@ -1086,7 +1086,7 @@ export const adminApi = {
       familyId: string;
       productLineId?: string;
       newProductLineName?: string;
-      reason: string;
+      reason?: string;
     },
   ) =>
     request<Entity>(

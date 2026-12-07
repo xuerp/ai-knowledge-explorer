@@ -15,6 +15,7 @@ import {
   verdictLabels,
   verificationClaim,
 } from "@/domain/verification-parts";
+import { useDraft } from "@/hooks/use-entry-request-draft";
 
 const blank = (): VerificationPart => ({
   text: "",
@@ -36,10 +37,11 @@ export function VerificationPartsEditor({
   onSaved: (row: EntryRequestView) => void;
   onUseNote: (note: string) => void;
 }) {
-  const [parts, setParts] = useState<VerificationPart[]>(row.verificationParts);
+  // Unsaved parts survive paging and list reloads; saved parts come from the server.
+  const [parts, setParts] = useDraft<VerificationPart[]>(row.id, "parts", row.verificationParts);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [saved, setSaved] = useState(row.verificationParts.length > 0);
+  const [saved, setSaved] = useDraft(row.id, "partsSaved", row.verificationParts.length > 0);
   const claim = verificationClaim(row.reason);
   function change(index: number, patch: Partial<VerificationPart>) {
     setSaved(false);
@@ -186,7 +188,7 @@ function PartRow({
           />
           <Textarea
             aria-label={`第 ${index + 1} 项原文摘录`}
-            placeholder="摘录来源里的原句"
+            placeholder="原文摘录（选填），复制页面里支持这一项的那句话"
             value={part.quote}
             rows={2}
             maxLength={1000}
