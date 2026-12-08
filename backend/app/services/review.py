@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from ..application_rules import review_decision_note, review_item_has_anchored_excerpt
 from ..auth import Principal
+from ..claim_normalization import canonical_predicate, canonical_value
 from ..database import (
     AuditLogRecord,
     EntityAliasRecord,
@@ -558,8 +559,8 @@ class ReviewServices:
         target_claim = self.repository.approved_claim(target)
         candidate_subject = " ".join((candidate_claim.subject or "").casefold().split())
         target_subject = " ".join((target_claim.subject or "").casefold().split())
-        candidate_predicate = " ".join((candidate_claim.predicate or "").casefold().split())
-        target_predicate = " ".join((target_claim.predicate or "").casefold().split())
+        candidate_predicate = canonical_predicate(candidate_claim.predicate)
+        target_predicate = canonical_predicate(target_claim.predicate)
         # A reviewed correction can qualify the same number (for example adding
         # benchmark conditions). IDs, evidence additions and collection times alone
         # do not constitute a replacement; identical facts should merge evidence.
@@ -573,7 +574,9 @@ class ReviewServices:
             )
             or candidate_claim.text.technical != target_claim.text.technical
         )
-        value_changed = candidate_claim.object_or_value != target_claim.object_or_value
+        value_changed = canonical_value(
+            candidate_claim.predicate, candidate_claim.object_or_value
+        ) != canonical_value(target_claim.predicate, target_claim.object_or_value)
         validity_changed = (
             candidate_claim.valid_from != target_claim.valid_from
             or candidate_claim.valid_to != target_claim.valid_to

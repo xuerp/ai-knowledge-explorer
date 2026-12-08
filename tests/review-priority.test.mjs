@@ -91,19 +91,33 @@ test("审核队列按八条互斥工作通道分类", () => {
     lifecycleStatus: "current",
     publicationAction: "new",
   });
+  const approvedContext = item({
+    id: "approved-context",
+    status: "approved",
+    lifecycleStatus: "current",
+    publicationAction: "new",
+    claim: { ...item().claim, predicate: "context-window", objectOrValue: "1M" },
+  });
   const duplicate = item({ id: "duplicate" });
   const update = item({
     id: "update",
     claim: {
       ...item().claim,
+      predicate: "context-window",
       objectOrValue: "2M",
     },
     evidenceItems: [
       {
         ...item().evidenceItems[0],
-        sourceExcerpt: "GPT uses MCP with 2M.",
+        sourceExcerpt: "GPT context window 2M.",
       },
     ],
+  });
+  // Another capability of the same product is not an update of the first one.
+  const otherCapability = item({
+    id: "other-capability",
+    claim: { ...item().claim, objectOrValue: "checkpoints" },
+    evidenceItems: [{ ...item().evidenceItems[0], sourceExcerpt: "GPT adds checkpoints." }],
   });
   const highRisk = item({
     id: "high-risk",
@@ -153,7 +167,8 @@ test("审核队列按八条互斥工作通道分类", () => {
   });
 
   assert.equal(classifyReviewLane(duplicate, [approved], now), "duplicate");
-  assert.equal(classifyReviewLane(update, [approved], now), "possible-update");
+  assert.equal(classifyReviewLane(update, [approved, approvedContext], now), "possible-update");
+  assert.equal(classifyReviewLane(otherCapability, [approved], now), "fresh-safe");
   assert.equal(classifyReviewLane(highRisk, [], now), "high-risk");
   assert.equal(classifyReviewLane(invalid, [], now), "invalid");
   assert.equal(classifyReviewLane(invalidHighRisk, [], now), "invalid");
@@ -169,7 +184,11 @@ test("审核队列按八条互斥工作通道分类", () => {
   });
   assert.equal(classifyReviewLane(anchorGap, [], now), "needs-anchor");
   assert.deepEqual(
-    reviewLaneCounts([duplicate, update, highRisk, invalid, safe, anchorGap], [approved], now),
+    reviewLaneCounts(
+      [duplicate, update, highRisk, invalid, safe, anchorGap],
+      [approved, approvedContext],
+      now,
+    ),
     {
       "fresh-safe": 1,
       duplicate: 1,
@@ -185,4 +204,35 @@ test("审核队列按八条互斥工作通道分类", () => {
   assert.equal(classifyReviewLane(safe, [], now, retiredStages), "retired");
   // Missing evidence is still reported as invalid before the retirement rule applies.
   assert.equal(classifyReviewLane(invalid, [], now, retiredStages), "invalid");
+});
+
+test("新鲜度按事实生效日期算，不按采集日期", () => {
+  const now = new Date("2026-12-07T00:00:00Z");
+  const evidence = {
+    ...item().evidenceItems[0],
+    publishedAt: "",
+    collectedAt: "2026-12-05",
+  };
+  // A page collected this week can restate a 2025 launch.
+  const oldLaunch = item({
+    claim: { ...item().claim, predicate: "released-on", validFrom: "2025-11-24" },
+    evidenceItems: [evidence],
+  });
+  assert.equal(assessReviewItem(oldLaunch, now).freshness, "stale");
+  const undatedLaunch = item({
+    claim: { ...item().claim, predicate: "released-on" },
+    evidenceItems: [{ ...evidence, publishedAt: "2026-12-01" }],
+  });
+  // A dated event without its own date is not dated by the page it was read on.
+  assert.equal(assessReviewItem(undatedLaunch, now).freshness, "undated");
+  const undatedPrice = item({
+    claim: { ...item().claim, predicate: "output-price" },
+    evidenceItems: [evidence],
+  });
+  assert.equal(assessReviewItem(undatedPrice, now).freshness, "undated");
+  const publishedPrice = item({
+    claim: { ...item().claim, predicate: "output-price" },
+    evidenceItems: [{ ...evidence, publishedAt: "2026-11-30" }],
+  });
+  assert.equal(assessReviewItem(publishedPrice, now).freshness, "fresh");
 });

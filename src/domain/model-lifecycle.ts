@@ -35,5 +35,5 @@ export function isRetiredModelOutdatedFact(
 
 export const modelLifecycleLabels: Record<ModelLifecycleStage, string> = {
   retired: "已退役",
-  deprecated: "即将下线",
+  deprecated: "已弃用",
 };

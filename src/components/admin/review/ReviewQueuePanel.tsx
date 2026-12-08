@@ -7,7 +7,11 @@ import { Input } from "@/components/ui/input";
 import { findClaimLifecycleMatches } from "@/domain/claim-lifecycle";
 import { modelLifecycleLabels } from "@/domain/model-lifecycle";
 import { reviewHistoryTitle, reviewReasonCategoryLabels } from "@/domain/review-decision";
-import { assessReviewItem } from "@/domain/review-priority";
+import {
+  assessReviewItem,
+  reviewFreshnessHints,
+  reviewFreshnessLabels,
+} from "@/domain/review-priority";
 import { type ReviewLane } from "@/domain/review-lanes";
 
 import { reviewStatusLabel } from "./review-status";
@@ -74,7 +78,7 @@ export function ReviewQueuePanel({ context }: { context: ReviewViewModel }) {
               <option value="fresh-safe">可直接批准（{laneCounts["fresh-safe"]}）</option>
               <option value="duplicate">重复（{laneCounts.duplicate}）</option>
               <option value="possible-update">可能是更新（{laneCounts["possible-update"]}）</option>
-              <option value="high-risk">高风险或冲突（{laneCounts["high-risk"]}）</option>
+              <option value="high-risk">需逐条核对（{laneCounts["high-risk"]}）</option>
               <option value="invalid">无效（{laneCounts.invalid}）</option>
               <option value="retired">已退役模型（{laneCounts.retired}）</option>
               <option value="needs-anchor">需核对原文（{laneCounts["needs-anchor"]}）</option>
@@ -183,24 +187,28 @@ export function ReviewQueuePanel({ context }: { context: ReviewViewModel }) {
                   <p className="mt-1 text-sm text-muted-foreground">{item.claim.text.en}</p>
                 </div>
                 <div className="flex flex-wrap justify-end gap-1.5">
-                  <span className="h-fit rounded-full border border-border px-2.5 py-1 text-xs">
-                    {recentCandidateIds.has(item.id) ? "本次抽取" : reviewStatusLabel(item.status)}
-                  </span>
+                  {/* Every card here is pending, so only a status that differs is shown. */}
+                  {(recentCandidateIds.has(item.id) || item.status !== "pending") && (
+                    <span className="h-fit rounded-full border border-border px-2.5 py-1 text-xs">
+                      {recentCandidateIds.has(item.id)
+                        ? "本次抽取"
+                        : reviewStatusLabel(item.status)}
+                    </span>
+                  )}
+                  {item.conflictClaimIds.length > 0 && (
+                    <span className="h-fit rounded-full bg-conflict/10 px-2.5 py-1 text-xs text-conflict">
+                      与已发布不一致
+                    </span>
+                  )}
                   <span
                     className={`h-fit rounded-full px-2.5 py-1 text-xs ${
-                      assessment.risk === "high"
-                        ? "bg-conflict/10 text-conflict"
-                        : "bg-muted text-muted-foreground"
+                      assessment.freshness === "undated"
+                        ? "bg-unverified/10 text-unverified"
+                        : "bg-signal/10 text-signal"
                     }`}
+                    title={reviewFreshnessHints[assessment.freshness]}
                   >
-                    {assessment.risk === "high" ? "高风险" : "标准审核"}
-                  </span>
-                  <span className="h-fit rounded-full bg-signal/10 px-2.5 py-1 text-xs text-signal">
-                    {assessment.freshness === "fresh"
-                      ? "近期"
-                      : assessment.freshness === "aging"
-                        ? "较早"
-                        : "历史"}
+                    {reviewFreshnessLabels[assessment.freshness]}
                   </span>
                   {modelStage && (
                     <span
@@ -215,7 +223,7 @@ export function ReviewQueuePanel({ context }: { context: ReviewViewModel }) {
                   )}
                   {assessment.batchSafe && (
                     <span className="h-fit rounded-full bg-verified/10 px-2.5 py-1 text-xs text-verified">
-                      可批量
+                      可直接批准
                     </span>
                   )}
                 </div>

@@ -1,3 +1,4 @@
+import { canonicalPredicate, isSingleValuedPredicate } from "@/domain/claim-normalization";
 import type { ReviewQueueItem } from "@/services/admin-api";
 
 export type ClaimLifecycleMatch = {
@@ -14,8 +15,11 @@ export function findClaimLifecycleMatches(
   history: readonly ReviewQueueItem[],
 ): ClaimLifecycleMatch[] {
   const subject = normalize(candidate.claim.subject);
-  const predicate = normalize(candidate.claim.predicate);
+  const predicate = canonicalPredicate(candidate.claim.predicate);
   if (!candidate.entityId || !subject || !predicate) return [];
+  // Only a single-valued fact (a price, a limit, a date) can replace another.
+  // "Added checkpoints" and "raised the default effort" are separate true facts.
+  const replaceable = isSingleValuedPredicate(predicate);
 
   return history
     .filter(
@@ -25,7 +29,7 @@ export function findClaimLifecycleMatches(
         target.publicationAction !== "merged-evidence" &&
         target.entityId === candidate.entityId &&
         normalize(target.claim.subject) === subject &&
-        normalize(target.claim.predicate) === predicate,
+        canonicalPredicate(target.claim.predicate) === predicate,
     )
     .map((target) => ({
       target,
@@ -43,6 +47,7 @@ export function findClaimLifecycleMatches(
           ? ("duplicate" as const)
           : ("update" as const),
     }))
+    .filter((match) => replaceable || match.relationship === "duplicate")
     .sort(
       (left, right) =>
         Number(left.relationship === "update") - Number(right.relationship === "update"),

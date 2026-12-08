@@ -22,6 +22,7 @@ from pydantic import (
     model_validator,
 )
 
+from .claim_normalization import canonical_predicate, canonical_value
 from .database import DocumentSnapshotRecord, SourceRecord
 from .generation_runtime import BudgetedAnswerGenerator
 from .model_budget import ModelBudgetUnavailable
@@ -1047,8 +1048,8 @@ class StructuredExtractionService:
                     " ".join((value or "").casefold().split())
                     for value in (
                         claim.subject,
-                        claim.predicate,
-                        claim.object_or_value,
+                        canonical_predicate(claim.predicate),
+                        canonical_value(claim.predicate, claim.object_or_value),
                         claim.valid_from,
                         claim.valid_to,
                     )

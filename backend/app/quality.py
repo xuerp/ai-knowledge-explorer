@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from urllib.parse import urlparse
 
+from .claim_normalization import canonical_predicate, canonical_value
 from .schemas import (
     CandidateAssessment,
     CandidateCreate,
@@ -104,10 +105,12 @@ def claim_semantic_fingerprint(
     entity_id: str | None = None,
     object_entity_id: str | None = None,
 ) -> tuple[str, str, str, str, str]:
+    # Spec facts compare by canonical name and amount: "base-output-price: US$25"
+    # repeats "output-price: $25 per million tokens".
     return relation_semantic_fingerprint(
         entity_id or claim.entity_id or claim.subject or "",
-        claim.predicate,
-        object_entity_id or claim.object_or_value or "",
+        canonical_predicate(claim.predicate),
+        object_entity_id or canonical_value(claim.predicate, claim.object_or_value),
         claim.valid_from or "",
         claim.valid_to or "",
     )
@@ -266,17 +269,17 @@ class KnowledgeQualityGate:
         )
         claim = candidate.claim
         subject = _key(claim.subject)
-        predicate = _key(claim.predicate)
-        value = _key(claim.object_or_value)
+        predicate = canonical_predicate(claim.predicate)
+        value = canonical_value(claim.predicate, claim.object_or_value)
         conflicts: list[str] = []
         if subject and predicate in SINGLE_VALUED_PREDICATES and value:
             for existing in snapshot.claims:
                 if (
                     existing.id != claim.id
                     and _key(existing.subject) == subject
-                    and _key(existing.predicate) == predicate
+                    and canonical_predicate(existing.predicate) == predicate
                     and _key(existing.object_or_value)
-                    and _key(existing.object_or_value) != value
+                    and canonical_value(existing.predicate, existing.object_or_value) != value
                     and _periods_overlap(
                         claim.valid_from,
                         claim.valid_to,
