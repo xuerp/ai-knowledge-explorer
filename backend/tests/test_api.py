@@ -5607,3 +5607,80 @@ def test_extraction_skips_retired_model_facts_but_keeps_lifecycle(
 
     assert result.status_code == 200, result.text
     assert [item["id"] for item in result.json()] == ["review-retired-deprecated"]
+
+
+def test_model_page_skips_prices_of_models_in_its_comparison_table(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+):
+    headers = {"X-Admin-Token": "test-admin-token"}
+    source_id = "s-specs-e-gpt-5"
+    page = "| Model | Price |\n| GPT-5 (this model) | $10 |\n| GPT | $30 |"
+    assert (
+        client.post(
+            "/api/v2/admin/sources",
+            headers=headers,
+            json={
+                "id": source_id,
+                "url": "https://example.com/gpt-5-overview",
+                "title": "GPT-5 overview",
+                "publisher": "Example",
+            },
+        ).status_code
+        == 201
+    )
+    assert (
+        client.post(
+            f"/api/v2/admin/sources/{source_id}/snapshots",
+            headers=headers,
+            json={"content": page},
+        ).status_code
+        == 200
+    )
+
+    def price(suffix, subject, value):
+        return CandidateCreate.model_validate(
+            {
+                "id": f"review-table-{suffix}",
+                "claim": {
+                    "id": f"claim-table-{suffix}",
+                    "text": {"zh": f"{subject} {value}", "en": f"{subject} {value}"},
+                    "confidence": "unverified",
+                    "sourceIds": [f"evidence-table-{suffix}"],
+                    "updatedAt": "2026-12-07",
+                    "subject": subject,
+                    "predicate": "base-output-price",
+                    "objectOrValue": value,
+                },
+                "evidence": [
+                    {
+                        "id": f"evidence-table-{suffix}",
+                        "title": {"zh": "官方页", "en": "Official page"},
+                        "url": "https://example.com/gpt-5-overview",
+                        "publisher": "Example",
+                        "publishedAt": "2026-12-07",
+                        "collectedAt": "2026-12-07",
+                        "sourceExcerpt": page,
+                        "type": "official",
+                    }
+                ],
+            }
+        )
+
+    monkeypatch.setattr(
+        StructuredExtractionService,
+        "extract",
+        lambda *args, **kwargs: [
+            price("own", "GPT-5", "$10"),
+            price("neighbour", "GPT", "$30"),
+            # The same price spelled differently is one fact, not two.
+            price("own-repeat", "GPT-5", "US$10 per million tokens"),
+        ],
+    )
+    result = client.post(
+        f"/api/v2/admin/sources/{source_id}/extract",
+        headers=headers,
+        json={"maxCandidates": 5},
+    )
+
+    assert result.status_code == 200, result.text
+    assert [item["id"] for item in result.json()] == ["review-table-own"]

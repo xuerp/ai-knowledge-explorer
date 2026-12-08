@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from ..application_rules import RELATION_CLAIM_PREDICATES, RELATION_PREDICATE_ANCHORS
 from ..auth import Principal
+from ..claim_normalization import is_other_model_spec, page_owner_entity_id
 from ..database import (
     AuditLogRecord,
     DocumentSnapshotRecord,
@@ -542,6 +543,7 @@ class ExtractionServices:
         created: list[ReviewQueueItem] = []
         proposed_entity: dict[str, Entity] = {}
         retired_ids = retired_entity_ids(public_snapshot.entities)
+        page_owner = page_owner_entity_id(source.id, source.url, public_snapshot.entities)
         duplicates_skipped = 0
         unplaced_releases = 0
         # A release of an unknown model proposes a new entity; its other facts in the
@@ -592,6 +594,17 @@ class ExtractionServices:
                     candidate.claim.predicate,
                     candidate.claim.object_or_value,
                     "retired-model",
+                )
+                continue
+            if is_other_model_spec(
+                candidate.claim.predicate, assessment.resolved_entity_id, page_owner
+            ):
+                # That model has its own page; this copy only repeats its price or limit.
+                self.extraction.record_rejected_fact(
+                    candidate.claim.subject,
+                    candidate.claim.predicate,
+                    candidate.claim.object_or_value,
+                    "other-model-spec",
                 )
                 continue
             candidate = candidate.model_copy(update={"entity_id": assessment.resolved_entity_id})
