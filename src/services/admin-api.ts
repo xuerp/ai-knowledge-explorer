@@ -444,6 +444,7 @@ export interface IntegrationStatus {
     protocol: string;
     budgetId: string;
     budgetMonth: string;
+    currency?: string;
     sourceIds: string[];
     limitCalls: number;
     usedCalls: number;

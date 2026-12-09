@@ -143,6 +143,13 @@ export interface ModelReleaseMetadata {
   retirementNotBefore?: string;
   lastVerifiedAt: string;
   accessChannels: ModelAccessChannel[];
+  /** Set when an approved official lifecycle fact changed the stage or shutdown date. */
+  lifecycleUpdate?: {
+    claimId?: string | null;
+    sourceUrl?: string | null;
+    appliedAt: string;
+    replacementId?: string | null;
+  };
 }
 
 export interface EntityDetail extends EntitySummary {

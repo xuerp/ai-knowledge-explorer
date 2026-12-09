@@ -161,6 +161,18 @@ class ModelProductLine(CamelModel):
     positioning: LocalizedText
 
 
+class ModelLifecycleUpdate(CamelModel):
+    """Where an automatic stage change came from, and what it replaced (for undo)."""
+
+    claim_id: str | None = None
+    source_url: str | None = None
+    applied_at: str
+    replacement_id: str | None = None
+    previous_stage: Literal["stable", "preview", "pending", "deprecated", "retired"]
+    previous_retirement_not_before: str | None = None
+    previous_status: Literal["active", "deprecated", "preview", "rumor"]
+
+
 class ModelReleaseMetadata(CamelModel):
     generation: str
     variant: str
@@ -174,6 +186,10 @@ class ModelReleaseMetadata(CamelModel):
     retirement_not_before: str | None = None
     last_verified_at: str
     access_channels: list[ModelAccessChannel] = Field(default_factory=list)
+    # Written when an approved official lifecycle fact changed the stage or date.
+    lifecycle_update: ModelLifecycleUpdate | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
 
 
 class Entity(CamelModel):
@@ -545,6 +561,7 @@ class ExtractionBudgetStatus(CamelModel):
     protocol: str
     budget_id: str
     budget_month: str
+    currency: str = ""
     source_ids: list[str]
     limit_calls: int
     used_calls: int

@@ -132,6 +132,7 @@ class SystemServices:
             protocol=cfg.protocol,
             budget_id=cfg.budget_id,
             budget_month=cfg.month,
+            currency=cfg.currency,
             source_ids=list(self.app_settings.extraction_source_ids),
             limit_calls=cfg.max_calls,
             used_calls=row.used_calls if row else 0,

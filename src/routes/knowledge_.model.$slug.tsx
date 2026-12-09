@@ -25,6 +25,7 @@ import { ENTITY_TYPE_LABELS } from "@/domain/labels";
 import { modelSpecChinese } from "@/domain/model-spec";
 import { specBasis, type SpecBasis } from "@/domain/spec-fields";
 import { uniqueSourceLinks } from "@/domain/source-links";
+import { modelAvailability, type ModelAvailability } from "@/domain/model-availability";
 import { familyEvolutionEvents, latestFamilyChange } from "@/domain/family-evolution";
 import {
   getEntitySectionPresentation,
@@ -1078,6 +1079,7 @@ function ModelVersionDetail({ entity, page }: { entity: Entity; page: ModelPageD
     .sort()
     .at(-1);
   const isPendingRelease = release?.stage === "pending";
+  const availability = modelAvailability(entity, page.entities, page.claims, page.evidence);
   const specValue = (value?: string) => localizeModelSpec(value, lang);
   const specCards = [
     {
@@ -1245,6 +1247,7 @@ function ModelVersionDetail({ entity, page }: { entity: Entity; page: ModelPageD
             <div className={`model-version__layout${showVersionAside ? "" : " is-compact"}`}>
               <div className="model-version__main">
                 <TabsContent value="overview">
+                  {availability && <AvailabilityPanel availability={availability} />}
                   {knowledge.useCases.length > 0 && (
                     <section className="model-version__panel">
                       <h2>{t("可以怎么用", "What to try")}</h2>
@@ -1889,6 +1892,68 @@ function statusLabel(status: Entity["status"], t: (zh: string, en: string) => st
     rumor: ["待核实", "Unverified"],
   };
   return t(labels[status][0], labels[status][1]);
+}
+
+function AvailabilityPanel({ availability }: { availability: ModelAvailability }) {
+  const { t, lang } = useApp();
+  const { stage, usableUntil, daysLeft, replacement, sourceUrl, verifiedAt } = availability;
+  const passed = daysLeft !== undefined && daysLeft < 0;
+  const status =
+    stage === "retired" || passed
+      ? t("已下线，不能再调用", "Shut down; it can no longer be called")
+      : t("仍可调用，但官方已不推荐", "Still callable, but no longer recommended");
+  return (
+    <section className={`model-version__panel model-availability is-${stage}`}>
+      <h2>{t("可用状态", "Availability")}</h2>
+      <dl className="model-availability__list">
+        <div>
+          <dt>{t("当前状态", "Status")}</dt>
+          <dd>{status}</dd>
+        </div>
+        <div>
+          <dt>
+            {stage === "retired" || passed
+              ? t("下线日期", "Shut down on")
+              : t("能用到", "Usable until")}
+          </dt>
+          <dd>
+            {usableUntil
+              ? `${usableUntil}${
+                  daysLeft !== undefined && daysLeft >= 0
+                    ? t(`（还剩 ${daysLeft} 天）`, ` (${daysLeft} days left)`)
+                    : ""
+                }`
+              : t("官方尚未公布下线日期", "No shutdown date published")}
+          </dd>
+        </div>
+        <div>
+          <dt>{t("替代型号", "Replacement")}</dt>
+          <dd>
+            {replacement ? (
+              <Link to="/knowledge/model/$slug" params={{ slug: replacement.slug }}>
+                {modelDisplayName(replacement, lang)}
+              </Link>
+            ) : (
+              t("官方未指定", "Not specified")
+            )}
+          </dd>
+        </div>
+        <div>
+          <dt>{t("来源", "Source")}</dt>
+          <dd>
+            {sourceUrl ? (
+              <a href={sourceUrl} target="_blank" rel="noreferrer">
+                {t("官方公告", "Official notice")}
+              </a>
+            ) : (
+              t("收录时的官方目录", "Official catalog at collection")
+            )}
+            {verifiedAt && ` · ${t("核实于", "verified")} ${verifiedAt}`}
+          </dd>
+        </div>
+      </dl>
+    </section>
+  );
 }
 
 function releaseStageLabel(
