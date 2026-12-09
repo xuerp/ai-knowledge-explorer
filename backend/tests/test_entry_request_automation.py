@@ -471,3 +471,66 @@ def test_staff_can_send_a_no_evidence_request_back_on_a_readable_page(
         with database.session() as session:
             audit = session.scalars(select_audit("entry-request.retry", "entry-request")).one()
             assert readable in audit.detail_json and shell in audit.detail_json
+
+
+def test_budget_refusal_names_the_limit_and_marks_waiting_requests(tmp_path):
+    """A paused cycle says which budget limit refused it, and requests say they wait."""
+    from types import SimpleNamespace
+
+    from app.entry_request_automation import mark_budget_wait
+    from app.model_budget import budget_refusal_reason
+
+    cfg = SimpleNamespace(month="2026-11", max_calls=5, effective_limit_units=100)
+    row = SimpleNamespace(
+        profile_sha256="p",
+        blocked=False,
+        used_calls=0,
+        charged_units=0,
+        limit_units=100,
+        active_attempt_id=None,
+    )
+    december = datetime(2026, 12, 9, tzinfo=UTC)
+    assert budget_refusal_reason(cfg, row, "p", now=december) == "budget-month-expired"
+    cfg.month = "2026-12"
+    assert budget_refusal_reason(cfg, row, "p", now=december) is None
+    assert budget_refusal_reason(cfg, None, "p", now=december) is None
+    assert budget_refusal_reason(cfg, row, "other", now=december) == "budget-changed"
+    row.used_calls = 5
+    assert budget_refusal_reason(cfg, row, "p", now=december) == "budget-calls-exhausted"
+    row.used_calls, row.charged_units = 1, 100
+    assert budget_refusal_reason(cfg, row, "p", now=december) == "budget-amount-exhausted"
+    row.charged_units, row.blocked = 0, True
+    assert budget_refusal_reason(cfg, row, "p", now=december) == "budget-locked"
+
+    app = create_app(
+        Settings(
+            database_url=f"sqlite:///{(tmp_path / 'budget-wait.db').as_posix()}",
+            seed_snapshot_path=SEED_PATH,
+            admin_token="test-admin-token",
+            cors_origins=(),
+            automation_token="test-automation-token-with-at-least-32-characters",
+            environment="test",
+            jwt_secret="test-jwt-secret-that-is-long-enough-for-hs256",
+        )
+    )
+    with TestClient(app), app.state.services.database.session() as session:
+        session.add(
+            EntryRequestRecord(
+                id="visitor-waiting",
+                name="OpenCode",
+                entity_type="tool",
+                source_url="https://example.com/docs",
+                reason="访客建议",
+                status="pending",
+                created_at=datetime.now(UTC),
+                version=1,
+            )
+        )
+        session.commit()
+        assert mark_budget_wait(session, "budget-month-expired") == 1
+        # Marking again with the same reason does not bump the version.
+        assert mark_budget_wait(session, "budget-month-expired") == 0
+        session.commit()
+        row = session.get(EntryRequestRecord, "visitor-waiting")
+        assert row.auto_state is None
+        assert row.auto_detail == "因模型预算暂停而等待：抽取预算的月份已过期。"

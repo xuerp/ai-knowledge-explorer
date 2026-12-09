@@ -10,6 +10,7 @@ const vite = await createServer({
 });
 const {
   entryRequestNextStep,
+  isBudgetWait,
   entryRequestProgress,
   hasOfficialPage,
   needsPerson,
@@ -72,6 +73,20 @@ test("收录请求不重复显示自动处理说明，也不把后台占位地�
     "自动建条目没有接手。展开下方，点“新建模型条目”，核对名称和系列后一键建好。",
   );
   assert.equal(entryRequestNextStep(row()), null);
+});
+
+test("收录请求说明真实的跳过原因和预算等待", () => {
+  const skipped = row({
+    autoState: "skipped",
+    autoDetail: "官方页面所在域名 opencode.ai 不在采集允许名单里，需要先把它加入名单。",
+  });
+  assert.match(entryRequestNextStep(skipped), /opencode\.ai 不在采集允许名单里/);
+  assert.match(entryRequestNextStep(skipped), /下一轮会自动重新处理/);
+  const waiting = row({ autoDetail: "因模型预算暂停而等待：抽取预算的月份已过期。" });
+  assert.equal(isBudgetWait(waiting), true);
+  assert.equal(entryRequestProgress(waiting).label, "因模型预算暂停而等待");
+  assert.equal(needsPerson(waiting), false);
+  assert.equal(isBudgetWait(row()), false);
 });
 
 test("核验请求的结束状态用核验的说法", () => {

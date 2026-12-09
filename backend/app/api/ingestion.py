@@ -161,6 +161,39 @@ def probe_source(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=f"Source preflight failed: {error}",
         ) from error
+    final_url = normalize_source_url(document.final_url or probed_url)
+    owner = next(
+        (
+            other
+            for other in session.scalars(select(SourceRecord).where(SourceRecord.id != source.id))
+            if normalize_source_url(other.url) == final_url
+        ),
+        None,
+    )
+    if owner is not None:
+        # The page now redirects to a page another source already collects, e.g. a
+        # retired model's spec page moving to the deprecations list. Adopting the
+        # address would break the unique URL; report the duplicate instead.
+        message = f"Redirected to {final_url}, which source {owner.id} already collects."
+        source.last_probe_at = datetime.now(UTC)
+        source.last_probe_status = "failed"
+        source.last_probe_error = message
+        source.failure_kind = "redirect"
+        source.last_probe_content_type = None
+        source.last_probe_readable_characters = None
+        services.audit.record(
+            session,
+            principal,
+            "source.probe.failed",
+            "source",
+            source.id,
+            {"errorType": "DuplicateSourceRedirect", "duplicateOf": owner.id},
+        )
+        session.commit()
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=f"Source preflight failed: {message}",
+        )
     source.last_probe_at = datetime.now(UTC)
     source.last_probe_status = "passed"
     source.last_probe_error = None
@@ -176,7 +209,6 @@ def probe_source(
     source.next_fetch_at = None
     source.fetch_lease_token = None
     source.fetch_lease_expires_at = None
-    final_url = normalize_source_url(document.final_url or probed_url)
     if final_url != probed_url:
         previous_url = probed_url
         if normalize_source_url(probed_url) == normalize_source_url(source.url):

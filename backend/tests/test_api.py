@@ -1214,6 +1214,7 @@ def test_a_locked_extraction_budget_pauses_without_spending_daily_slots(tmp_path
         assert response.is_success, response.text
         extraction = response.json()["result"]["extraction"]
         assert extraction["pausedReason"] == "monetary-budget-unavailable"
+        assert extraction["budgetReason"] == "budget-locked"
         assert extraction["planned"] == 0
         with services.database.session() as session:
             reserved = session.scalar(
@@ -4152,6 +4153,45 @@ def test_source_probe_is_admin_only_read_only_and_audited(
     )
 
 
+def test_preflight_redirecting_to_another_sources_page_fails_without_a_500(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+):
+    # A retired model's spec page now redirects to the deprecations list, which
+    # another source already collects. Adopting that URL broke the unique key.
+    headers = {"X-Admin-Token": "test-admin-token"}
+    for source_id, url in (
+        ("s-spec-page", "https://example.com/models/old/overview.md"),
+        ("s-deprecations", "https://example.com/deprecations"),
+    ):
+        created = client.post(
+            "/api/v2/admin/sources",
+            headers=headers,
+            json={"id": source_id, "url": url, "title": source_id, "publisher": "Example"},
+        )
+        assert created.status_code == 201
+    monkeypatch.setattr(
+        SafeHttpFetcher,
+        "fetch",
+        lambda self, url: FetchedDocument(
+            content="Deprecated models and retirement dates. " * 4,
+            content_type="text/markdown",
+            etag=None,
+            last_modified=None,
+            final_url="https://example.com/deprecations",
+        ),
+    )
+    probe = client.post("/api/v2/admin/sources/s-spec-page/probe", headers=headers)
+    assert probe.status_code == 422, probe.text
+    assert "s-deprecations already collects" in probe.json()["detail"]
+    source = next(
+        item
+        for item in client.get("/api/v2/admin/sources", headers=headers).json()
+        if item["id"] == "s-spec-page"
+    )
+    assert source["lastProbeStatus"] == "failed"
+    assert source["url"] == "https://example.com/models/old/overview.md"
+
+
 def test_passed_preflight_clears_a_stale_allowlist_circuit_breaker(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ):
@@ -4751,6 +4791,7 @@ def test_integration_status_describes_budgeted_extraction_without_secrets(tmp_pa
         "limitUnits": 5_000_000,
         "blocked": False,
         "inFlight": False,
+        "refusalReason": None,
     }
 
 

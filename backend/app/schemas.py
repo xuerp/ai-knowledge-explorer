@@ -552,6 +552,8 @@ class ExtractionBudgetStatus(CamelModel):
     limit_units: int
     blocked: bool
     in_flight: bool
+    # Why the next call would be refused, e.g. budget-month-expired; None when it can run.
+    refusal_reason: str | None = None
 
 
 class IntegrationStatus(CamelModel):

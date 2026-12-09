@@ -92,7 +92,7 @@ export function SourcesPanel({ context }: { context: ReviewViewModel }) {
           </div>
           <p className="mt-2 text-xs text-muted-foreground">
             括号里是本次处理数 /
-            总数。批量预检只检查白名单内还没通过的信源，通过后不会自动开启。批量接入只处理已经标成自动采集、但还没启用的入口。不在白名单的域名请先同步采集名单，不要在这里反复预检。
+            总数。批量预检只检查白名单内还没预检过的信源，通过后不会自动开启；预检失败的不会再批量重试，在“预检失败”里逐条换地址或单独重新预检。批量接入只处理已经标成自动采集、但还没启用的入口。不在白名单的域名请先同步采集名单，不要在这里反复预检。
           </p>
           <details className="mt-4 rounded-lg border border-dashed border-border p-3">
             <summary className="cursor-pointer text-sm font-medium">新增官方信源</summary>
@@ -144,6 +144,7 @@ export function SourcesPanel({ context }: { context: ReviewViewModel }) {
               <option value="all">全部信源（{sourceCounts.all}）</option>
               <option value="needs-action">待处理熔断（{sourceCounts["needs-action"]}）</option>
               <option value="needs-probe">待预检（{sourceCounts["needs-probe"]}）</option>
+              <option value="probe-failed">预检失败（{sourceCounts["probe-failed"]}）</option>
               <option value="recent">本次新增的模型信源（{sourceCounts.recent}）</option>
               <option value="manual">手动证据（{sourceCounts.manual}）</option>
               <option value="allowlisted">白名单内（{sourceCounts.allowlisted}）</option>

@@ -12,6 +12,7 @@ from ..database import ModelBudgetRecord
 from ..extraction import (
     EXTRACTION_PIPELINE_VERSION,
 )
+from ..model_budget import budget_refusal_reason
 from ..production_readiness import ProductionReadinessInputs, build_production_readiness
 from ..schemas import (
     ExtractionBudgetStatus,
@@ -120,6 +121,7 @@ class SystemServices:
             else None
         )
         changed = bool(row and budget and row.profile_sha256 != budget.profile)
+        refusal = budget_refusal_reason(cfg, row, budget.profile) if budget else None
         return ExtractionBudgetStatus(
             endpoint_host=endpoint.hostname,
             endpoint_path=endpoint.path or "/",
@@ -137,6 +139,7 @@ class SystemServices:
             limit_units=cfg.effective_limit_units,
             blocked=bool(row and row.blocked) or changed,
             in_flight=bool(row and row.active_attempt_id),
+            refusal_reason=refusal,
         )
 
     def production_readiness(

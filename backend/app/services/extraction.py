@@ -18,6 +18,7 @@ from ..database import (
 )
 from ..document_delta import DocumentDelta, changed_text
 from ..entity_aliases import normalize_entity_alias
+from ..entry_request_automation import mark_budget_wait
 from ..extraction import (
     AUTOMATIC_EXTRACTION_EXCLUDED_SOURCE_IDS,
     EXTRACTION_PIPELINE_VERSION,
@@ -798,10 +799,17 @@ class ExtractionServices:
                 summary["pausedReason"] = "monetary-budget-not-configured"
             return summary
         budget_status = self.extraction_budget_status(session)
-        if budget_status is not None and budget_status.blocked:
-            # A closed allocation would refuse every call; do not spend daily
-            # slots on reservations that cannot reach the provider.
+        refusal = budget_status.refusal_reason if budget_status is not None else None
+        if budget_status is not None and (
+            budget_status.blocked or refusal not in (None, "budget-busy")
+        ):
+            # A closed, expired or spent allocation would refuse every call; do not
+            # spend daily slots on reservations that cannot reach the provider.
             summary["pausedReason"] = "monetary-budget-unavailable"
+            summary["budgetReason"] = refusal or "budget-locked"
+            # Requests would otherwise look as if nobody needed to act.
+            mark_budget_wait(session, summary["budgetReason"])
+            session.commit()
             return summary
         day_start = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
         attempted = (
@@ -972,6 +980,7 @@ class ExtractionServices:
                 errors.append({"sourceId": source.id, "error": str(error)[:500]})
                 if isinstance(error, ExtractionBudgetUnavailable):
                     summary["pausedReason"] = "monetary-budget-unavailable"
+                    summary["budgetReason"] = error.reason
                     break
         if errors:
             summary["errors"] = errors
@@ -995,6 +1004,8 @@ class ExtractionServices:
             )
             if requests.get("pausedReason"):
                 summary["pausedReason"] = requests["pausedReason"]
+                if requests.get("budgetReason"):
+                    summary["budgetReason"] = requests["budgetReason"]
         if self.app_settings.relation_backfill_batch_id:
             summary["relationBackfillAttemptsRemaining"] = max(
                 0,

@@ -6,7 +6,9 @@ from ..auth import Principal
 from ..database import DocumentSnapshotRecord, EntryRequestRecord
 from ..entry_request_automation import (
     automation_candidates,
+    clear_budget_wait,
     close_reviewed_requests,
+    mark_budget_wait,
     record_outcome,
     reopen_allowed_skips,
     request_kind,
@@ -39,6 +41,7 @@ class EntryRequestServices:
             "closed": close_reviewed_requests(session, current),
         }
         allowed = self.fetcher.allowed_hosts
+        clear_budget_wait(session)
         for row in reopen_allowed_skips(session, allowed):
             # The host was added to the allow-list after the skip: retry now.
             row.auto_state = None
@@ -97,6 +100,7 @@ class EntryRequestServices:
             session.rollback()
             summary["attempted"] = int(summary["attempted"]) - 1
             summary["pausedReason"] = "monetary-budget-unavailable"
+            summary["budgetReason"] = error.reason
             self.audit.record(
                 session,
                 AUTOMATION,
@@ -105,6 +109,7 @@ class EntryRequestServices:
                 request_id,
                 {"kind": kind, "error": str(error)[:300]},
             )
+            mark_budget_wait(session, error.reason)
             session.commit()
             return False
         except Exception as error:  # noqa: BLE001 - keep the request for a later retry

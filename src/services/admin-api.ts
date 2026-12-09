@@ -451,6 +451,7 @@ export interface IntegrationStatus {
     limitUnits: number;
     blocked: boolean;
     inFlight: boolean;
+    refusalReason?: string | null;
   } | null;
 }
 
