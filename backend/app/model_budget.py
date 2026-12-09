@@ -29,11 +29,44 @@ MISSING_USAGE_LOCK_STREAK = 3
 
 
 class ModelBudgetUnavailable(ValueError):
-    pass
+    """A refused reservation. ``reason`` says which limit refused it, for operators."""
+
+    def __init__(self, message: str, reason: str = "budget-unavailable"):
+        super().__init__(message)
+        self.reason = reason
 
 
 class ModelBudgetBusy(ModelBudgetUnavailable):
     """Another call on this budget is still running; not an exhausted allowance."""
+
+    def __init__(self, message: str):
+        super().__init__(message, "budget-busy")
+
+
+def budget_refusal_reason(cfg, row, profile: str, cost: int = 0, now=None) -> str | None:
+    """Which configured limit refuses the next call, or None when a call can start.
+
+    The budget profile includes the month and caps, so changing any of them on an
+    existing budget ID reads as a changed budget: a new month or cap needs a new ID.
+    """
+    current = now or datetime.now(UTC)
+    if current.strftime("%Y-%m") != cfg.month:
+        return "budget-month-expired"
+    if row is None:
+        return None
+    if row.profile_sha256 != profile:
+        return "budget-changed"
+    if row.blocked:
+        return "budget-locked"
+    if row.used_calls >= cfg.max_calls:
+        return "budget-calls-exhausted"
+    if row.charged_units + cost > min(row.limit_units, cfg.effective_limit_units) or (
+        row.charged_units >= cfg.effective_limit_units
+    ):
+        return "budget-amount-exhausted"
+    if row.active_attempt_id is not None:
+        return "budget-busy"
+    return None
 
 
 class ModelBudget:
@@ -48,7 +81,8 @@ class ModelBudget:
         now = datetime.now(UTC)
         if user_id not in cfg.user_ids or now.strftime("%Y-%m") != cfg.month:
             raise ModelBudgetUnavailable(
-                "Model access is outside the approved account/month scope."
+                "Model access is outside the approved account/month scope.",
+                "budget-month-expired" if user_id in cfg.user_ids else "budget-scope",
             )
         cost = self.cost(input_bound, output_bound)
         attempt_id = str(uuid4())
@@ -95,7 +129,9 @@ class ModelBudget:
                     # user their allowance is spent would be wrong.
                     raise ModelBudgetBusy("Another model call on this budget is in progress.")
                 raise ModelBudgetUnavailable(
-                    "Model budget is closed, exhausted, changed or in use."
+                    "Model budget is closed, exhausted, changed or in use.",
+                    budget_refusal_reason(cfg, row, self.profile, cost, now)
+                    or "budget-unavailable",
                 )
             daily = session.scalar(
                 select(func.count())
@@ -107,7 +143,9 @@ class ModelBudget:
                 )
             )
             if daily >= cfg.user_daily_calls:
-                raise ModelBudgetUnavailable("Daily model allowance is exhausted.")
+                raise ModelBudgetUnavailable(
+                    "Daily model allowance is exhausted.", "budget-daily-exhausted"
+                )
             session.add(
                 Call(
                     id=attempt_id,

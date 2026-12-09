@@ -45,6 +45,52 @@ def request_kind(row: EntryRequestRecord) -> EntryRequestKind:
     return "visitor"
 
 
+# Shown on waiting requests while the model budget refuses calls. Kept short: the
+# operations panel says which setting to change.
+BUDGET_WAIT_DETAILS = {
+    "budget-month-expired": "抽取预算的月份已过期",
+    "budget-calls-exhausted": "抽取预算的调用次数已用完",
+    "budget-amount-exhausted": "抽取预算的金额已用完",
+    "budget-daily-exhausted": "抽取预算今天的次数已用完",
+    "budget-changed": "抽取预算的配置改过，需要换一个预算 ID",
+    "budget-locked": "抽取预算因用量对不上账已锁定",
+}
+BUDGET_WAIT_PREFIX = "因模型预算暂停而等待："
+
+
+def mark_budget_wait(session: Session, reason: str | None) -> int:
+    """Say on every untried open request that it waits for the budget, not a person.
+
+    The state stays untried, so the next cycle with a usable budget picks it up.
+    """
+    detail = BUDGET_WAIT_PREFIX + BUDGET_WAIT_DETAILS.get(reason or "", "抽取预算暂时不可用") + "。"
+    rows = session.scalars(
+        select(EntryRequestRecord).where(
+            EntryRequestRecord.status.in_(("pending", "in-review")),
+            EntryRequestRecord.auto_state.is_(None),
+        )
+    ).all()
+    changed = 0
+    for row in rows:
+        if row.auto_detail != detail:
+            row.auto_detail = detail
+            row.version += 1
+            changed += 1
+    return changed
+
+
+def clear_budget_wait(session: Session) -> None:
+    """Drop the budget note once a cycle reaches requests again; a refusal re-marks it."""
+    for row in session.scalars(
+        select(EntryRequestRecord).where(
+            EntryRequestRecord.auto_state.is_(None),
+            EntryRequestRecord.auto_detail.startswith(BUDGET_WAIT_PREFIX),
+        )
+    ):
+        row.auto_detail = None
+        row.version += 1
+
+
 def request_source_id(row: EntryRequestRecord) -> str:
     digest = hashlib.sha256(normalize_source_url(row.source_url).encode()).hexdigest()[:16]
     return f"{REQUEST_SOURCE_PREFIX}{digest}"

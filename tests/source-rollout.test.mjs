@@ -11,6 +11,7 @@ const vite = await createServer({
 const {
   describeProbeFailure,
   describeSourceAction,
+  failedPreflight,
   extractionFailureMessage,
   formatRolloutSummary,
   isAllowlistedSource,
@@ -231,8 +232,27 @@ test("待预检只列出允许名单内、尚未采集也没预检通过的信�
     false,
   );
   assert.equal(needsPreflight(source("elsewhere", "https://example.org/x"), hosts), false);
-  // A failed preflight stays on the list until it passes.
-  assert.equal(needsPreflight(source("failed", url, { lastProbeStatus: "failed" }), hosts), true);
+  // A failed preflight is not retried in bulk; it moves to the "probe failed" list.
+  const failed = source("failed", url, { lastProbeStatus: "failed" });
+  assert.equal(needsPreflight(failed, hosts), false);
+  assert.equal(failedPreflight(failed), true);
+  assert.equal(countSourcesByFilter([failed], hosts)["probe-failed"], 1);
+  assert.deepEqual(selectPreflightSources([failed], hosts), []);
+  // Changing the address clears the result, so the source is pending again.
+  assert.equal(needsPreflight({ ...failed, lastProbeStatus: undefined }, hosts), true);
+});
+
+test("预检失败原因说清要换什么入口", () => {
+  assert.match(
+    describeProbeFailure("Source document contains too little readable text."),
+    /几乎没有可读正文/,
+  );
+  assert.equal(
+    describeProbeFailure(
+      "Redirected to https://example.com/deprecations, which source s-dep already collects.",
+    ),
+    "页面已跳转到 https://example.com/deprecations，这个地址已由信源 s-dep 采集。可以停用这条，或换一个入口。",
+  );
 });
 
 test("批量预检每次只取上限，总数仍可单独数出", () => {

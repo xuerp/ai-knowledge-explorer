@@ -84,14 +84,16 @@ export const RECENTLY_ADDED_SOURCE_IDS = [
 ];
 
 /**
- * Allow-listed sources not collected yet and never successfully probed, e.g. a
- * source added by a release. These are the ones an admin has to preflight next.
+ * Allow-listed sources not collected yet and never probed, e.g. a source added by
+ * a release. A failed probe is not retried in bulk: it is listed under "probe
+ * failed" until its address is changed (which clears the result) or it is
+ * probed again on its own card.
  */
 export function needsPreflight(source: SourceView, allowedHosts: string[]): boolean {
   return (
     source.active &&
     !source.fetchEnabled &&
-    source.lastProbeStatus !== "passed" &&
+    !source.lastProbeStatus &&
     source.collectionStrategy !== "manual" &&
     isAllowlistedSource(source, allowedHosts)
   );
@@ -99,6 +101,16 @@ export function needsPreflight(source: SourceView, allowedHosts: string[]): bool
 
 /** How many sources one click probes. A larger click would hold the only API instance too long. */
 export const SOURCE_ACTION_BATCH_LIMIT = 10;
+
+/** Uncollected sources whose last preflight failed; each needs a new address or a manual retry. */
+export function failedPreflight(source: SourceView): boolean {
+  return (
+    source.active &&
+    !source.fetchEnabled &&
+    source.lastProbeStatus === "failed" &&
+    source.collectionStrategy !== "manual"
+  );
+}
 
 export function selectRolloutSources(
   sources: SourceView[],
@@ -139,6 +151,7 @@ export type SourceListFilter =
   | "all"
   | "needs-action"
   | "needs-probe"
+  | "probe-failed"
   | "recent"
   | "manual"
   | "allowlisted"
@@ -158,6 +171,8 @@ export function sourceMatchesFilter(
       return source.healthState === "paused";
     case "needs-probe":
       return needsPreflight(source, allowedHosts);
+    case "probe-failed":
+      return failedPreflight(source);
     case "recent":
       return RECENTLY_ADDED_SOURCE_IDS.includes(source.id);
     case "manual":
@@ -181,6 +196,7 @@ export function countSourcesByFilter(
     "all",
     "needs-action",
     "needs-probe",
+    "probe-failed",
     "recent",
     "manual",
     "allowlisted",
@@ -211,6 +227,13 @@ export function describeProbeFailure(message: string | undefined): string {
   }
   if (/404/.test(detail)) {
     return "官方地址返回 404，页面已不存在。请更换入口后再预检。";
+  }
+  if (/too little readable text/i.test(detail)) {
+    return "页面几乎没有可读正文，可能要靠脚本渲染。请换成官方 Markdown、文档页或 RSS 地址。";
+  }
+  const duplicate = /Redirected to (\S+), which source (\S+) already collects/.exec(detail);
+  if (duplicate) {
+    return `页面已跳转到 ${duplicate[1].replace(/\.$/, "")}，这个地址已由信源 ${duplicate[2].replace(/\.$/, "")} 采集。可以停用这条，或换一个入口。`;
   }
   if (/redirect/i.test(detail)) {
     return "目标地址发生了未通过安全校验的跳转，需登记规范网址。";

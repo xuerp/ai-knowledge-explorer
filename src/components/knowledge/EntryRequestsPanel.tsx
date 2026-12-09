@@ -13,6 +13,7 @@ import {
   entryRequestNextStep,
   entryRequestProgress,
   hasOfficialPage,
+  isBudgetWait,
   needsPerson,
 } from "@/domain/entry-request-progress";
 import { visiblePageNumbers } from "@/domain/change-navigation";
@@ -333,6 +334,12 @@ function EntryRequestRow({
         <span className="font-medium">{progress.label}</span>
       </p>
       {entryRequestNextStep(row) && <p className="mt-2 text-sm">{entryRequestNextStep(row)}</p>}
+      {isBudgetWait(row) && (
+        <p className="mt-2 text-sm">
+          {(row.autoDetail ?? "").replace(/^因模型预算暂停而等待：/, "")}
+          预算恢复后会自动处理，不需要你操作。
+        </p>
+      )}
       <p className="mt-2 whitespace-pre-wrap break-words text-sm text-muted-foreground">
         {tidyReason(row.reason)}
       </p>
@@ -385,7 +392,11 @@ function EntryRequestRow({
           onToggle={(event) => setOpen(event.currentTarget.open)}
         >
           <summary className="cursor-pointer text-sm font-medium">
-            {needsPerson(row) ? "处理这条请求" : "手动处理（通常不需要）"}
+            {needsPerson(row)
+              ? "处理这条请求"
+              : isBudgetWait(row)
+                ? "手动处理（预算恢复后会自动处理）"
+                : "手动处理（通常不需要）"}
           </summary>
           <fieldset disabled={busy} className="mt-3 space-y-2">
             <label htmlFor={`note-${row.id}`} className="block text-sm">

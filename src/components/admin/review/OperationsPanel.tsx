@@ -266,7 +266,20 @@ const EXTRACTION_PAUSE_LABELS: Record<string, string> = {
   "daily-limit": "今日名额已用完",
   "review-backlog": "待审积压已满",
   "monetary-budget-not-configured": "未配置模型费用预算",
-  "monetary-budget-unavailable": "模型费用预算已锁定，需更换预算 ID",
+  "monetary-budget-unavailable": "模型费用预算不可用",
+};
+
+/** Which budget limit refused the call, and the setting that fixes it. */
+const BUDGET_REASON_LABELS: Record<string, string> = {
+  "budget-month-expired":
+    "预算月份已过期。请换一个新的 AI_RADAR_EXTRACTION_BUDGET_BUDGET_ID，并把 BUDGET_MONTH 改成本月",
+  "budget-calls-exhausted": "总调用次数已用完。请换一个新的 BUDGET_ID，并按需要调整 MAX_CALLS",
+  "budget-amount-exhausted":
+    "预算金额已用完。SPEND_CAP 低于 LIMIT_UNITS 时可直接调高 SPEND_CAP；否则换一个新的 BUDGET_ID 并调整 LIMIT_UNITS",
+  "budget-daily-exhausted": "今天的调用次数已用完，北京时间 08:00 后自动恢复",
+  "budget-changed": "预算配置改过，同一个预算 ID 不能沿用。请换一个新的 BUDGET_ID",
+  "budget-locked": "有一次调用的用量对不上账，预算已锁定。请换一个新的 BUDGET_ID",
+  "budget-scope": "调用账号不在预算允许范围内",
 };
 
 /** Daily slots reset at 00:00 UTC (08:00 Beijing); older cycles did not record them. */
@@ -276,7 +289,12 @@ function describeExtractionQuota(extraction: Record<string, unknown> | null): st
   if (typeof remaining === "number") parts.push(`今日剩余名额 ${remaining}（北京时间 08:00 重置）`);
   const reason = extraction?.pausedReason;
   if (typeof reason === "string" && reason) {
-    parts.push(`已暂停：${EXTRACTION_PAUSE_LABELS[reason] ?? reason}`);
+    const budget = extraction?.budgetReason;
+    const detail =
+      reason === "monetary-budget-unavailable" && typeof budget === "string"
+        ? BUDGET_REASON_LABELS[budget]
+        : undefined;
+    parts.push(`已暂停：${detail ?? EXTRACTION_PAUSE_LABELS[reason] ?? reason}`);
   }
   return parts.join(" · ");
 }

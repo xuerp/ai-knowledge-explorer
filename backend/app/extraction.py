@@ -50,7 +50,11 @@ class ExtractionUnavailableError(RuntimeError):
 
 
 class ExtractionBudgetUnavailable(ExtractionUnavailableError):
-    pass
+    """The model budget refused the call; ``reason`` is the budget's refusal code."""
+
+    def __init__(self, message: str, reason: str = "budget-unavailable"):
+        super().__init__(message)
+        self.reason = reason
 
 
 class _ProviderCapabilityError(ValueError):
@@ -866,7 +870,7 @@ class StructuredExtractionService:
             )
         except ModelBudgetUnavailable as error:
             metadata["blockedBy"] = "model-budget"
-            raise ExtractionBudgetUnavailable(str(error)) from error
+            raise ExtractionBudgetUnavailable(str(error), error.reason) from error
         except Exception as error:
             # The budget module reports any unreconciled receipt as ValueError, which
             # would otherwise surface as an invalid structured response and hide an
