@@ -7366,6 +7366,52 @@ a.decision-brief__claims {
   margin-bottom: 0.85rem;
 }
 
+.model-availability {
+  border-left: 3px solid #d9b98c;
+}
+
+.model-availability.is-retired {
+  border-left-color: var(--color-conflict);
+}
+
+.model-availability__list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.7rem 1.2rem;
+  margin: 0;
+}
+
+.model-availability__list dt {
+  color: var(--color-muted-foreground);
+  font-size: 0.72rem;
+}
+
+.model-availability__list dd {
+  margin: 0.15rem 0 0;
+  color: var(--color-foreground);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.model-availability__list a {
+  color: var(--color-signal);
+  text-decoration: underline;
+}
+
+.dark .model-availability {
+  border-left-color: #755934;
+}
+
+.dark .model-availability.is-retired {
+  border-left-color: var(--color-conflict);
+}
+
+@media (max-width: 640px) {
+  .model-availability__list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 .model-version__spec-grid,
 .model-version__price-grid {
   display: grid;

@@ -20,6 +20,7 @@ from ..database import (
     PublicationRecordRow,
     ReviewJobRecord,
 )
+from ..lifecycle_sync import apply_lifecycle_fact
 from ..quality import (
     AMBIGUOUS_ENTITY_REASON,
     CONFLICT_REASON_PREFIX,
@@ -433,6 +434,14 @@ class ReviewServices:
         if action == "approved":
             self.repository.persist_approved_verification(row)
             queue_item = self.repository.to_queue_item(row)
+            apply_lifecycle_fact(
+                session,
+                row,
+                queue_item.claim,
+                queue_item.evidence_items,
+                self.audit,
+                actor,
+            )
             published_relation = self.repository.relation_from_approved_claim(session, row)
             if published_relation:
                 self.repository.upsert_relation(session, published_relation)
@@ -674,6 +683,14 @@ class ReviewServices:
             target.claim_json = target_claim.model_dump_json(by_alias=True)
             self.repository.persist_approved_verification(target)
             self.repository.persist_approved_verification(row)
+            apply_lifecycle_fact(
+                session,
+                row,
+                self.repository.approved_claim(row),
+                self.repository.approved_evidence(row),
+                self.audit,
+                actor,
+            )
             published_relation = self.repository.relation_from_approved_claim(session, row)
             if published_relation:
                 self.repository.upsert_relation(session, published_relation)

@@ -4784,6 +4784,7 @@ def test_integration_status_describes_budgeted_extraction_without_secrets(tmp_pa
         "protocol": "openai-chat",
         "budgetId": "extraction-2026-11-b",
         "budgetMonth": datetime.now(UTC).strftime("%Y-%m"),
+        "currency": "CNY",
         "sourceIds": ["s-openai-api-changelog"],
         "limitCalls": 100,
         "usedCalls": 0,

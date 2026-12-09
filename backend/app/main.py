@@ -28,6 +28,7 @@ from .application_rules import (
 )
 from .config import Settings
 from .entry_request_automation import rewrite_legacy_release_reasons
+from .lifecycle_sync import backfill_lifecycle
 from .runtime import create_services
 
 __all__ = [
@@ -48,6 +49,9 @@ def create_app(settings: Settings | None = None, *, task_interpreter=None) -> Fa
         with services.database.session() as session:
             services.repository.seed_catalog(session)
             services.repository.seed_review_jobs(session)
+            # Facts approved before lifecycle write-back still update their model once.
+            backfill_lifecycle(session, services.repository, services.audit)
+            session.commit()
             services.ingestion.reconcile_historical_permanent_failures(session)
             services.ingestion.reconcile_misclassified_not_modified_failures(session)
             services.ingestion.reconcile_source_portfolio(session)

@@ -1,5 +1,6 @@
 import { Button } from "@/components/ui/button";
 
+import { describeExtractionBudget } from "./extraction-budget";
 import { IntegrationCard } from "./shared";
 
 import type { ReviewViewModel } from "./review-view-model";
@@ -30,6 +31,10 @@ export function IntegrationsPanel({ context }: { context: ReviewViewModel }) {
                       workspace.integrations.automaticExtractionEnabled
                         ? `管线 ${workspace.integrations.extractionPipelineVersion}；自动抽取每轮最多 ${workspace.integrations.automaticExtractionMaxSnapshotsPerCycle} 个快照、每个最多 ${workspace.integrations.automaticExtractionMaxCandidatesPerSnapshot} 条候选；失败后 ${workspace.integrations.automaticExtractionRetryMinutes} 分钟再试；严格关系自动批准${workspace.integrations.automaticRelationApprovalEnabled ? "已开启" : "未开启"}`
                         : "自动抽取未启用"
+                    }${
+                      workspace.integrations.extractionBudget
+                        ? `。${describeExtractionBudget(workspace.integrations.extractionBudget)}`
+                        : ""
                     }`
                   : "未配置 API 地址、密钥或模型"
               }

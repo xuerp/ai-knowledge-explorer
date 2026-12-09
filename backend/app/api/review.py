@@ -14,6 +14,7 @@ from ..database import (
     ReviewJobRecord,
 )
 from ..entity_linkage import audit_claim_entity_links, classify_unlinked_claim
+from ..lifecycle_sync import revert_lifecycle_update
 from ..model_lifecycle import (
     RETIRED_MODEL_REASON,
     is_retired_model_outdated_fact,
@@ -1021,6 +1022,24 @@ def withdraw_review_created_entity(
     )
     session.commit()
     return counts
+
+
+@router.post("/api/v2/admin/entities/{entity_id}/lifecycle/revert", response_model=Entity)
+def revert_entity_lifecycle(
+    services: ServicesDependency,
+    entity_id: str,
+    actor: AdminDependency,
+    session: SessionDependency,
+) -> Entity:
+    """Undo the stage and shutdown date an approved lifecycle fact wrote to a model."""
+    try:
+        entity = revert_lifecycle_update(session, entity_id, services.audit, actor)
+    except LookupError as error:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(error)) from error
+    except ValueError as error:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(error)) from error
+    session.commit()
+    return entity
 
 
 @router.post(
