@@ -6,12 +6,18 @@ from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import select
 
 from app.config import Settings
-from app.database import KnowledgeEntityRecord, ReviewJobRecord
-from app.lifecycle_sync import backfill_lifecycle, shutdown_date
+from app.database import AuditLogRecord, KnowledgeEntityRecord, ReviewJobRecord
+from app.lifecycle_sync import (
+    WITHDRAWN_ACTION,
+    backfill_lifecycle,
+    shutdown_date,
+    withdraw_invalid_updates,
+)
 from app.main import create_app
-from app.schemas import Entity
+from app.schemas import Entity, ModelLifecycleUpdate
 
 SEED_PATH = Path(__file__).resolve().parents[1] / "data" / "demo_snapshot.json"
 ADMIN = {"X-Admin-Token": "test-admin-token"}
@@ -186,3 +192,97 @@ def test_a_retired_model_is_not_moved_back_to_deprecated(client):
     after = _entity(client, "e-claude-haiku-3")
     assert after.release.stage == "retired"
     assert after.release.retirement_not_before == "2026-04-20"
+
+
+FAST_MODE = "We've deprecated fast mode for Claude Opus 4.8, with removal on November 30, 2026."
+EU_TIER = (
+    "| **Jan 11, 2027** | GPT-5.2, GPT-5.4, and GPT-5.4 mini with EU data residency and "
+    "`service_tier: fast` or `priority` | Deprecated | The same models with EU data residency "
+    "and Standard processing"
+)
+
+
+def test_a_feature_or_conditional_deprecation_does_not_deprecate_the_model(client):
+    # Live 2026-12-09: these four were wrongly marked deprecated by #84.
+    _approve(
+        client,
+        _job(
+            "r-fast-mode",
+            "e-claude-opus-48",
+            "feature-deprecated",
+            "fast mode",
+            FAST_MODE,
+            subject="Claude Opus 4.8",
+        ),
+    )
+    # The claim text dropped the condition; the official excerpt still has it.
+    job = _job("r-eu-tier", "e-gpt-52", "deprecated-on", "Jan 11, 2027", "GPT-5.2 deprecated.")
+    evidence = json.loads(job.evidence_json)
+    evidence[0]["sourceExcerpt"] = EU_TIER
+    job.evidence_json = json.dumps(evidence)
+    _approve(client, job)
+    assert _entity(client, "e-claude-opus-48").release.stage == "stable"
+    assert _entity(client, "e-gpt-52").release.stage == "stable"
+    # A whole-model notice next to unrelated entries still applies.
+    _approve(
+        client,
+        _job(
+            "r-argon",
+            "e-gemini-4-pending",
+            "deprecated-on",
+            "deprecated",
+            "## December 1, 2026\n* Gemini 4 Argon deprecation: `gemini-4-argon` is deprecated. "
+            "Review your thinking level when you migrate.",
+            subject="gemini-4-argon",
+        ),
+    )
+    assert _entity(client, "e-gemini-4-pending").release.stage == "deprecated"
+
+
+def test_startup_withdraws_stage_changes_the_rule_no_longer_supports(client):
+    """A stage written by the earlier, broader rule is restored on the next start."""
+    services = client.app.state.services
+    job = _job(
+        "r-old-rule",
+        "e-claude-opus-48",
+        "feature-deprecated",
+        "fast mode",
+        FAST_MODE,
+        subject="Claude Opus 4.8",
+    )
+    job.status = "approved"
+    job.reviewed_at = datetime.now(UTC)
+    with services.database.session() as session:
+        session.add(job)
+        record = session.get(KnowledgeEntityRecord, "e-claude-opus-48")
+        entity = Entity.model_validate_json(record.payload_json)
+        update = ModelLifecycleUpdate(
+            claim_id=job.claim_id,
+            source_url="https://platform.claude.com/docs/en/release-notes/overview.md",
+            applied_at="2026-12-09",
+            previous_stage="stable",
+            previous_status="active",
+        )
+        release = entity.release.model_copy(
+            update={"stage": "deprecated", "lifecycle_update": update}
+        )
+        record.payload_json = entity.model_copy(
+            update={"status": "deprecated", "release": release}
+        ).model_dump_json(by_alias=True)
+        session.commit()
+    with services.database.session() as session:
+        assert withdraw_invalid_updates(session, services.repository, services.audit) == [
+            "e-claude-opus-48"
+        ]
+        session.commit()
+    restored = _entity(client, "e-claude-opus-48")
+    assert (restored.status, restored.release.stage) == ("active", "stable")
+    assert restored.release.lifecycle_update is None
+    with services.database.session() as session:
+        assert backfill_lifecycle(session, services.repository, services.audit) == []
+        assert (
+            session.scalar(
+                select(AuditLogRecord.target_id).where(AuditLogRecord.action == WITHDRAWN_ACTION)
+            )
+            == "e-claude-opus-48"
+        )

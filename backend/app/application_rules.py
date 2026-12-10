@@ -1,3 +1,6 @@
+import re
+
+from .claim_normalization import canonical_predicate
 from .schemas import (
     RELATION_KINDS,
     ReviewBatchDecision,
@@ -39,6 +42,85 @@ def review_item_has_anchored_excerpt(item: ReviewQueueItem) -> bool:
         and object_or_value in " ".join((evidence.source_excerpt or "").casefold().split())
         for evidence in item.evidence_items
     )
+
+
+# Mirrored in src/domain/review-priority.ts. A fact that dates an event (release,
+# deprecation, price change) or sets a price or limit needs a person even when its
+# words appear in the source: the date or the condition can still be wrong.
+_HIGH_RISK_PREDICATE = re.compile(
+    r"^(release|released|launch|announced|introduced|available)|-(on|at|date)$"
+    r"|deprecat|retire|shutdown|sunset|price|pricing|cost|benchmark|context|token"
+    r"|limit|status|availab|reject|unsupported|not-supported"
+)
+# Words that restrict who, when or how a fact holds. "The advisor tool rejects
+# Claude Opus 4.8" held only on Claude Sonnet 5.5, a condition the claim dropped.
+_RESTRICTING_WORDS = re.compile(
+    r"\b(reject|rejects|rejected|no longer|not|only|except|unless|instead|cannot|can't)\b"
+    r"|拒绝|不再|不能|不支持|仅|只有|除了|除非|而非",
+    re.IGNORECASE,
+)
+_ISO_DATE = re.compile(r"\b(\d{4})-(\d{2})-(\d{2})\b")
+_MONTHS = (
+    "january",
+    "february",
+    "march",
+    "april",
+    "may",
+    "june",
+    "july",
+    "august",
+    "september",
+    "october",
+    "november",
+    "december",
+)
+_LONG_DATE = re.compile(r"\b([a-z]{3,9})\.?\s+(\d{1,2}),?\s+(\d{4})\b", re.IGNORECASE)
+_ZH_DATE = re.compile(r"(\d{4})\s*年\s*(\d{1,2})\s*月\s*(\d{1,2})\s*日")
+
+
+def _dates_in(text: str) -> set[str]:
+    found = {"-".join(match.groups()) for match in _ISO_DATE.finditer(text)}
+    for month, day, year in _LONG_DATE.findall(text):
+        prefix = month.casefold()[:3]
+        index = next((i for i, name in enumerate(_MONTHS) if name.startswith(prefix)), None)
+        if index is not None:
+            found.add(f"{year}-{index + 1:02d}-{int(day):02d}")
+    for year, month, day in _ZH_DATE.findall(text):
+        found.add(f"{year}-{int(month):02d}-{int(day):02d}")
+    return found
+
+
+def review_item_batch_blockers(item: ReviewQueueItem) -> list[str]:
+    """Why one-click approval must not publish this candidate; empty when it may.
+
+    Literal anchoring only shows the words are in the source. It cannot show a
+    date belongs to this entry or that a condition was kept, so those go to a person.
+    """
+    claim = item.claim
+    reasons: list[str] = []
+    if item.status != "pending" or item.conflict_claim_ids:
+        reasons.append("conflict")
+    if not review_item_has_anchored_excerpt(item):
+        reasons.append("not-anchored")
+    if not item.evidence_items or any(e.type == "community" for e in item.evidence_items):
+        reasons.append("weak-source")
+    if _HIGH_RISK_PREDICATE.search(canonical_predicate(claim.predicate)):
+        reasons.append("sensitive-predicate")
+    if not claim.valid_from and not any(e.published_at for e in item.evidence_items):
+        # Matches the queue's "缺日期" tag: neither the fact nor its source is dated.
+        reasons.append("undated")
+    if claim.valid_from:
+        excerpts = " ".join(e.source_excerpt or "" for e in item.evidence_items)
+        stated = _dates_in(" ".join(filter(None, (claim.text.en, claim.text.zh))))
+        # The claim names a date the quoted source never states (12-04 vs 09-28).
+        if (stated | {claim.valid_from}) - _dates_in(excerpts) and _dates_in(excerpts):
+            reasons.append("date-not-in-source")
+    if any(
+        _RESTRICTING_WORDS.search(text or "")
+        for text in (claim.text.en, claim.text.zh, claim.object_or_value)
+    ):
+        reasons.append("restricting-words")
+    return reasons
 
 
 def review_item_is_deterministically_invalid(item: ReviewQueueItem) -> bool:

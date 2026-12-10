@@ -40,6 +40,18 @@ _LONG = re.compile(rf"\b({_MONTHS})\s+(\d{{1,2}}),\s*(\d{{4}})\b", re.IGNORECASE
 _SHUTDOWN_CUE = re.compile(
     r"shutdown|shut down|shuts down|retire|下线|退役|停止服务", re.IGNORECASE
 )
+# The fact is about part of the model or one way of calling it, not the model:
+# "fast mode for Claude Opus 4.8", "GPT-5.2 with EU data residency and
+# service_tier: fast". Those never change the whole model's stage.
+_FEATURE_PREDICATE = re.compile(r"feature|mode|parameter|tool|tier|endpoint|region|capabilit")
+_PARTIAL_SCOPE = re.compile(
+    r"(?:deprecat\w*|retir\w*|shut\w* down|remov\w*)\s+(?:the\s+)?(?:\[)?[\w -]{0,30}"
+    r"\b(?:mode|feature|parameter|tool|endpoint|header|beta)s?\b"
+    r"|\b(?:mode|feature|parameter|tool|endpoint)s?\b[^.;|]{0,40}\bdeprecat"
+    r"|data residency|service[_ ]tier|priority processing"
+    r"|弃用了?[^。；]{0,20}(?:模式|功能|参数|工具)|数据驻留|服务等级",
+    re.IGNORECASE,
+)
 _REPLACEMENT = re.compile(
     r"(?:recommended replacement|replacement|replaced by|migrate to|successor)\s*(?:is|:)?\s*",
     re.IGNORECASE,
@@ -108,6 +120,24 @@ def _replacement_id(text: str, entity: Entity, entities: list[Entity]) -> str | 
     return best[1] if best else None
 
 
+def is_partial_scope(claim: Claim, evidence: list[Evidence], names: set[str]) -> bool:
+    """The notice covers a feature, mode, tier or condition, not the whole model.
+
+    The claim text can drop the condition, so the official excerpt is read too,
+    but only its sentences or table rows that name this model: a changelog quote
+    often carries unrelated entries.
+    """
+    parts = [claim.object_or_value, claim.text.en, claim.text.zh]
+    for item in evidence:
+        if item.type != "official" or not item.source_excerpt:
+            continue
+        for part in re.split(r"(?<=[.。;；!?！？])\s+|\n", item.source_excerpt):
+            visible = _key(re.sub(r"[*`\[\]]", " ", part))
+            if any(len(name) >= 4 and name in visible for name in names):
+                parts.append(part)
+    return any(_PARTIAL_SCOPE.search(part) for part in parts if part)
+
+
 def lifecycle_change(
     claim: Claim, evidence: list[Evidence], entity: Entity, entities: list[Entity]
 ) -> dict[str, object] | None:
@@ -123,6 +153,10 @@ def lifecycle_change(
         return None
     predicate = _key(claim.predicate)
     if not (_DEPRECATION.search(predicate) or _SHUTDOWN.search(predicate)):
+        return None
+    if _FEATURE_PREDICATE.search(predicate) or is_partial_scope(
+        claim, evidence, _identifiers(entity)
+    ):
         return None
     subject = _key(claim.subject)
     if subject and subject not in _identifiers(entity):
@@ -283,8 +317,58 @@ def reverted_claim_ids(session: Session) -> set[str]:
     }
 
 
+WITHDRAWN_ACTION = "catalog.lifecycle.withdrawn"
+RULE_AUDIT = Principal(subject="lifecycle-rule", email="automation@ai-radar.local", role="admin")
+
+
+def withdraw_invalid_updates(session: Session, repository, audit: AuditService) -> list[str]:
+    """Undo automatic stage changes that the current rule no longer supports.
+
+    An earlier rule read "fast mode deprecated" or "deprecated with EU data
+    residency and priority processing" as the whole model being deprecated. Each
+    model whose applied fact is now rejected gets its previous stage back, with
+    an audit entry naming the fact; backfill then skips that fact.
+    """
+    withdrawn: list[str] = []
+    records = session.scalars(
+        select(KnowledgeEntityRecord).where(KnowledgeEntityRecord.entity_type == "model")
+    ).all()
+    entities = [Entity.model_validate_json(record.payload_json) for record in records]
+    for record, entity in zip(records, entities, strict=True):
+        update = entity.release.lifecycle_update if entity.release else None
+        if update is None:
+            continue
+        rows = session.scalars(
+            select(ReviewJobRecord).where(
+                ReviewJobRecord.claim_id == update.claim_id,
+                ReviewJobRecord.status == "approved",
+            )
+        ).all()
+        # Without the approved fact there is nothing to re-check: leave the model as is.
+        if not rows or any(
+            lifecycle_change(
+                repository.approved_claim(row), repository.approved_evidence(row), entity, entities
+            )
+            is not None
+            for row in rows
+        ):
+            continue
+        revert_lifecycle_update(session, entity.id, audit, RULE_AUDIT)
+        audit.record(
+            session,
+            RULE_AUDIT,
+            WITHDRAWN_ACTION,
+            "entity",
+            entity.id,
+            {"claimId": update.claim_id, "restoredStage": update.previous_stage},
+        )
+        withdrawn.append(entity.id)
+    return withdrawn
+
+
 def backfill_lifecycle(session: Session, repository, audit: AuditService) -> list[str]:
     """Apply already approved lifecycle facts that predate this rule. Idempotent."""
+    withdraw_invalid_updates(session, repository, audit)
     skipped = reverted_claim_ids(session)
     updated: list[str] = []
     rows = session.scalars(

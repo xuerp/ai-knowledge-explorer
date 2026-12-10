@@ -8,7 +8,7 @@ const vite = await createServer({
   appType: "custom",
   optimizeDeps: { noDiscovery: true },
 });
-const { assessReviewItem, orderReviewItems } = await vite.ssrLoadModule(
+const { assessReviewItem, batchBlockers, orderReviewItems } = await vite.ssrLoadModule(
   "/src/domain/review-priority.ts",
 );
 const { classifyReviewLane, reviewLaneCounts } = await vite.ssrLoadModule(
@@ -235,4 +235,49 @@ test("新鲜度按事实生效日期算，不按采集日期", () => {
     evidenceItems: [{ ...evidence, publishedAt: "2026-11-30" }],
   });
   assert.equal(assessReviewItem(publishedPrice, now).freshness, "fresh");
+});
+
+test("丢掉前提条件或日期对不上原文的事实不能一键批准", () => {
+  const now = new Date("2026-12-10T00:00:00Z");
+  const excerpt = (sourceExcerpt) => [
+    { ...item().evidenceItems[0], publishedAt: "", sourceExcerpt },
+  ];
+  // 线上 2026-12-10：只在 Claude Sonnet 5.5 下成立，却显示“可直接批准”。
+  const advisor = item({
+    claim: {
+      ...item().claim,
+      text: {
+        zh: "顾问工具拒绝将 Claude Opus 4.8 用作顾问模型。",
+        en: "The advisor tool rejects Claude Opus 4.8 as an advisor.",
+      },
+      subject: "Claude Opus 4.8",
+      predicate: "advisor-tool-support",
+      objectOrValue: "Claude Opus 4.8",
+    },
+    evidenceItems: excerpt(
+      "Code written for Claude Sonnet 5 can break on Claude Sonnet 5.5. The advisor tool rejects Claude Opus 4.8 as an advisor.",
+    ),
+  });
+  assert.equal(assessReviewItem(advisor, now).batchSafe, false);
+  assert.equal(classifyReviewLane(advisor, [], now), "high-risk");
+
+  // 原文日期标题是 9 月 28 日，事实却写 12 月 4 日。
+  const wrongDate = item({
+    claim: {
+      ...item().claim,
+      text: {
+        zh: "Anthropic 于 2026 年 12 月 4 日发布 Claude Sonnet 5.5。",
+        en: "Claude Sonnet 5.5 launched.",
+      },
+      subject: "Claude Sonnet 5.5",
+      predicate: "launch-note",
+      objectOrValue: "claude-sonnet-5-5",
+      validFrom: "2026-12-04",
+    },
+    evidenceItems: excerpt(
+      "### September 28, 2026\n* We've launched Claude Sonnet 5.5 (claude-sonnet-5-5).",
+    ),
+  });
+  assert.ok(batchBlockers(wrongDate).includes("date-not-in-source"));
+  assert.equal(assessReviewItem(wrongDate, now).batchSafe, false);
 });

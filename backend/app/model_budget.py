@@ -1,8 +1,11 @@
 """Durable monetary reservation. One in-flight call per approved budget.
 
-Amounts are integer millionths of the configured currency. An interrupted or
-unreceipted call, or one whose receipt exceeds its bounds, retains its maximum
-reservation and closes the budget: spend can no longer be reconciled. A fully
+Amounts are integer millionths of the configured currency. An unreceipted call,
+or one whose receipt exceeds its bounds, retains its maximum reservation and
+closes the budget: spend can no longer be reconciled. A call whose process
+stopped mid-call (no finish after STALE_RESERVATION_SECONDS) also keeps its
+maximum reservation, but only frees the in-flight slot: otherwise every later
+call reads "another call is in progress" forever. A fully
 receipted call whose output fails validation is charged its actual cost and
 recorded as failed; it does not close the budget. A successful response whose
 provider omitted usage is charged its full reservation (an upper bound, so spend
@@ -26,6 +29,9 @@ from .database import ModelCallRecord as Call
 
 # Consecutive successful-but-unmetered responses tolerated before the budget closes.
 MISSING_USAGE_LOCK_STREAK = 3
+# No call waits longer than 300 seconds for a response, so a reservation older than
+# this belongs to a process that stopped (a restart or crash mid-call).
+STALE_RESERVATION_SECONDS = 15 * 60
 
 
 class ModelBudgetUnavailable(ValueError):
@@ -76,9 +82,44 @@ class ModelBudget:
             json.dumps(config.profile(), sort_keys=True).encode()
         ).hexdigest()
 
+    def release_stale_reservation(self, now=None) -> str | None:
+        """Free a budget held by a call whose process stopped mid-call.
+
+        The interrupted call keeps its full reservation, the upper bound of its cost,
+        so spend is never under-recorded; the budget stays open for the next call.
+        Returns the released attempt ID, or None when nothing was stale.
+        """
+        current = now or datetime.now(UTC)
+        with self.database.session() as session:
+            row = session.get(Budget, self.config.budget_id)
+            if row is None or row.active_attempt_id is None:
+                return None
+            call = session.get(Call, row.active_attempt_id)
+            started = call.created_at if call is not None else None
+            if started is not None and started.tzinfo is None:
+                started = started.replace(tzinfo=UTC)
+            if started is not None and (current - started).total_seconds() < (
+                STALE_RESERVATION_SECONDS
+            ):
+                return None
+            attempt_id = row.active_attempt_id
+            released = session.execute(
+                update(Budget)
+                .where(Budget.id == row.id, Budget.active_attempt_id == attempt_id)
+                .values(active_attempt_id=None)
+            )
+            if released.rowcount != 1:
+                return None
+            if call is not None and call.state == "reserved":
+                call.state = "interrupted"
+                call.charged_units = call.reserved_units
+            session.commit()
+            return attempt_id
+
     def reserve(self, user_id, purpose, input_bound, output_bound):
         cfg = self.config
         now = datetime.now(UTC)
+        self.release_stale_reservation(now)
         if user_id not in cfg.user_ids or now.strftime("%Y-%m") != cfg.month:
             raise ModelBudgetUnavailable(
                 "Model access is outside the approved account/month scope.",
