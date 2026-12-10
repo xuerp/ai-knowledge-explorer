@@ -496,3 +496,45 @@ def test_a_call_in_progress_is_reported_as_busy_not_exhausted(setup):
     with pytest.raises(ModelBudgetUnavailable) as error:
         budget.reserve("test-owner", "analysis", 10, 20)
     assert not isinstance(error.value, ModelBudgetBusy)
+
+
+def test_a_call_whose_process_stopped_frees_the_budget_and_keeps_its_charge(setup):
+    """Live 2026-12-10: every cycle read "another call is in progress"."""
+    from datetime import timedelta
+
+    from app.model_budget import STALE_RESERVATION_SECONDS, ModelBudgetBusy
+
+    database, cfg = setup
+    budget = ModelBudget(database, cfg)
+    stuck = budget.reserve("test-owner", "extraction", 100, 200)
+    # Still within the longest response wait: another call is genuinely running.
+    with pytest.raises(ModelBudgetBusy):
+        budget.reserve("test-owner", "extraction", 100, 200)
+    with database.session() as session:
+        call = session.get(ModelCallRecord, stuck)
+        call.created_at = datetime.now(UTC) - timedelta(seconds=STALE_RESERVATION_SECONDS + 1)
+        session.commit()
+    nxt = budget.reserve("test-owner", "extraction", 100, 200)
+    assert nxt and nxt != stuck
+    with database.session() as session:
+        call = session.get(ModelCallRecord, stuck)
+        assert call.state == "interrupted"
+        assert call.charged_units == call.reserved_units == 500
+        row = session.get(ModelBudgetRecord, cfg.budget_id)
+        # Both reservations are counted; the stopped one was never refunded.
+        assert row.charged_units == 1000 and row.used_calls == 2
+        assert row.blocked is False and row.active_attempt_id == nxt
+    # A late finish from the stopped process cannot settle a call it no longer owns.
+    with pytest.raises(ValueError):
+        budget.finish(
+            stuck,
+            {
+                "promptTokens": 1,
+                "completionTokens": 1,
+                "totalTokens": 2,
+                "returnedModel": cfg.model,
+            },
+            validated=True,
+            input_bound=100,
+            output_bound=200,
+        )

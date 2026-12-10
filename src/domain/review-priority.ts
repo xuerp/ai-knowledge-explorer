@@ -1,4 +1,4 @@
-import { isDatedEventPredicate } from "@/domain/claim-normalization";
+import { canonicalPredicate, isDatedEventPredicate } from "@/domain/claim-normalization";
 import type { ReviewQueueItem } from "@/services/admin-api";
 
 export type ReviewRisk = "high" | "standard";
@@ -11,22 +11,63 @@ export type ReviewAssessment = {
   sortScore: number;
 };
 
-const sensitivePredicates = new Set([
-  "available-as",
-  "availability",
-  "benchmark",
-  "benchmark-score",
-  "benchmarked-on",
-  "context-window",
-  "deprecation",
-  "input-price",
-  "output-price",
-  "price",
-  "pricing",
-  "released-at",
-  "release-date",
-  "status",
-]);
+/**
+ * Mirrors review_item_batch_blockers in backend/app/application_rules.py. A fact
+ * that dates an event or sets a price or limit needs a person even when its words
+ * appear in the source: the date or the condition can still be wrong.
+ */
+const highRiskPredicate =
+  /^(release|released|launch|announced|introduced|available)|-(on|at|date)$|deprecat|retire|shutdown|sunset|price|pricing|cost|benchmark|context|token|limit|status|availab|reject|unsupported|not-supported/;
+/** Words that restrict who, when or how a fact holds; the claim may have dropped the condition. */
+const restrictingWords =
+  /\b(reject|rejects|rejected|no longer|not|only|except|unless|instead|cannot|can't)\b|拒绝|不再|不能|不支持|仅|只有|除了|除非|而非/i;
+const months = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+
+function datesIn(text: string): Set<string> {
+  const found = new Set<string>();
+  const pad = (value: string | number) => String(value).padStart(2, "0");
+  for (const [, y, m, d] of text.matchAll(/\b(\d{4})-(\d{2})-(\d{2})\b/g))
+    found.add(`${y}-${m}-${d}`);
+  for (const [, month, day, year] of text.matchAll(
+    /\b([a-z]{3,9})\.?\s+(\d{1,2}),?\s+(\d{4})\b/gi,
+  )) {
+    const index = months.indexOf(month.slice(0, 3).toLocaleLowerCase("en-US"));
+    if (index >= 0) found.add(`${year}-${pad(index + 1)}-${pad(day)}`);
+  }
+  for (const [, y, m, d] of text.matchAll(/(\d{4})\s*年\s*(\d{1,2})\s*月\s*(\d{1,2})\s*日/g)) {
+    found.add(`${y}-${pad(m)}-${pad(d)}`);
+  }
+  return found;
+}
+
+/** Why one-click approval must not publish this candidate; empty when it may. */
+export function batchBlockers(item: ReviewQueueItem): string[] {
+  const { claim } = item;
+  const reasons: string[] = [];
+  if (highRiskPredicate.test(canonicalPredicate(claim.predicate)))
+    reasons.push("sensitive-predicate");
+  if (!claim.validFrom && !item.evidenceItems.some((evidence) => evidence.publishedAt)) {
+    reasons.push("undated");
+  }
+  if (claim.validFrom) {
+    const quoted = datesIn(
+      item.evidenceItems.map((evidence) => evidence.sourceExcerpt ?? "").join(" "),
+    );
+    const stated = datesIn([claim.text.en, claim.text.zh].filter(Boolean).join(" "));
+    stated.add(claim.validFrom);
+    if (quoted.size > 0 && [...stated].some((date) => !quoted.has(date))) {
+      reasons.push("date-not-in-source");
+    }
+  }
+  if (
+    [claim.text.en, claim.text.zh, claim.objectOrValue].some((text) =>
+      restrictingWords.test(text ?? ""),
+    )
+  ) {
+    reasons.push("restricting-words");
+  }
+  return reasons;
+}
 
 export function assessReviewItem(item: ReviewQueueItem, now: Date = new Date()): ReviewAssessment {
   const subject = normalize(item.claim.subject);
@@ -44,7 +85,7 @@ export function assessReviewItem(item: ReviewQueueItem, now: Date = new Date()):
     item.conflictClaimIds.length > 0 ||
     item.evidenceItems.length === 0 ||
     item.evidenceItems.some((evidence) => evidence.type === "community") ||
-    sensitivePredicates.has(normalize(item.claim.predicate))
+    batchBlockers(item).length > 0
       ? "high"
       : "standard";
   // Batch approval skips high-risk candidates, so the badge must not offer it either.

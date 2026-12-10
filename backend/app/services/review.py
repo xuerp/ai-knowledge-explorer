@@ -8,7 +8,7 @@ from sqlalchemy import delete, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from ..application_rules import review_decision_note, review_item_has_anchored_excerpt
+from ..application_rules import review_decision_note, review_item_batch_blockers
 from ..auth import Principal
 from ..claim_normalization import canonical_predicate, canonical_value
 from ..database import (
@@ -358,14 +358,17 @@ class ReviewServices:
             )
         queue_item = self.repository.to_queue_item(row)
 
+        blockers = review_item_batch_blockers(queue_item) if batch_safe_only else []
         if batch_safe_only and (
-            row.status != "pending"
-            or json.loads(row.conflict_ids_json or "[]")
-            or not review_item_has_anchored_excerpt(queue_item)
+            row.status != "pending" or json.loads(row.conflict_ids_json or "[]") or blockers
         ):
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
-                detail=("Review job requires an anchored source excerpt and individual review."),
+                detail=(
+                    "Review job needs individual review: "
+                    + (", ".join(blockers) or "conflict")
+                    + "."
+                ),
             )
         if row.version != decision.expected_version:
             raise HTTPException(
