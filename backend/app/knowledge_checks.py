@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session
 from .database import EntryRequestRecord
 from .decision_validation import owned_research
 from .engagement import EngagementService
+from .entity_taxonomy import effective_category
 from .entry_requests import EntryRequestReceipt, receipt
 from .schemas import CamelModel, KnowledgeSnapshot
 from .verification_parts import outcome, stored_parts
@@ -100,15 +101,7 @@ def create_knowledge_check(
     entry = EntryRequestRecord(
         id=request_id,
         name=("核验：" + name)[:120],
-        entity_type=(
-            "model"
-            if entity and entity.type == "model"
-            else "product"
-            if entity and entity.type == "application"
-            else "tool"
-            if entity
-            else "other"
-        ),
+        entity_type=effective_category(entity) if entity else "other",
         # The queue requires an HTTPS reference. Without an official page for
         # the product, staff start from the private research record instead.
         source_url=source or "https://airadar.rainza.cn/admin/review",

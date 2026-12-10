@@ -17,6 +17,7 @@ COPY data/demo_snapshot.json ./data/demo_snapshot.json
 COPY data/catalog_extension.json ./data/catalog_extension.json
 COPY data/frontier_catalog_v1.json ./data/frontier_catalog_v1.json
 COPY data/change_event_taxonomy.v1.json ./data/change_event_taxonomy.v1.json
+COPY data/entity_taxonomy.v1.json ./data/entity_taxonomy.v1.json
 COPY data/catalog_legacy_fingerprints.v1.json ./data/catalog_legacy_fingerprints.v1.json
 COPY data/decision_scenarios.v1.json ./data/decision_scenarios.v1.json
 COPY data/decision_workflows.v1.json ./data/decision_workflows.v1.json

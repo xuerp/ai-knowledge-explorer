@@ -66,7 +66,7 @@ function GenericEntityDetail() {
   };
   const { t, lang, mode, setMode } = useApp();
   const { browse } = Route.useSearch();
-  const returnSearch = knowledgeReturnSearch(entity.type, browse);
+  const returnSearch = knowledgeReturnSearch(entity, browse);
   const entityById = new Map(snapshot.entities.map((item) => [item.id, item]));
   const relations = snapshot.graph.edges.filter(
     (edge) => edge.fromId === entity.id || edge.toId === entity.id,

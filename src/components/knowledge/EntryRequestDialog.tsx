@@ -14,6 +14,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useApp } from "@/lib/app-state";
 import { userApi } from "@/services/user-api";
 import type { EntryRequestPayload, EntryRequestReceipt } from "@/services/entry-request-types";
+import { ENTRY_REQUEST_KINDS, REQUEST_EXAMPLES, requestKindLabel } from "@/domain/taxonomy";
 
 export function EntryRequestDialog() {
   const { t } = useApp();
@@ -170,29 +171,15 @@ export function EntryRequestDialog() {
                   setEntityType(event.target.value as EntryRequestPayload["entityType"])
                 }
               >
-                {(
-                  [
-                    ["model", "模型（如 GPT、Claude、Qwen）", "Model (e.g. GPT, Claude, Qwen)"],
-                    [
-                      "product",
-                      "产品或 Agent 平台（如 Cursor、Dify）",
-                      "Product or agent platform (e.g. Cursor, Dify)",
-                    ],
-                    [
-                      "tool",
-                      "开发工具、SDK 或框架（如 LangChain）",
-                      "Developer tool, SDK or framework (e.g. LangChain)",
-                    ],
-                    ["organization", "公司或机构", "Company or lab"],
-                    ["paper", "论文", "Paper"],
-                    ["benchmark", "评测基准", "Benchmark"],
-                    ["other", "其他", "Other"],
-                  ] as const
-                ).map(([value, zh, en]) => (
-                  <option key={value} value={value}>
-                    {t(zh, en)}
-                  </option>
-                ))}
+                {ENTRY_REQUEST_KINDS.map((value) => {
+                  const label = requestKindLabel(value);
+                  const example = REQUEST_EXAMPLES[value];
+                  return (
+                    <option key={value} value={value}>
+                      {t(`${label.zh}（${example.zh}）`, `${label.en} (${example.en})`)}
+                    </option>
+                  );
+                })}
               </select>
               <label htmlFor="entry-source">{t("官方来源网址", "Official source URL")}</label>
               <Input

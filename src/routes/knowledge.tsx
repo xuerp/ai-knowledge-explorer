@@ -9,10 +9,10 @@ import type { Entity, KnowledgeSnapshot } from "@/domain/types";
 import { useApp, pick } from "@/lib/app-state";
 import { modelDisplayName } from "@/lib/model-display";
 import { ENTITY_TYPE_LABELS } from "@/domain/labels";
+import { ENTITY_CATEGORIES, categoryDefinition, entityCategory } from "@/domain/taxonomy";
 import {
-  CATEGORY_TYPES,
+  inCategory,
   knowledgeKeywordMatches,
-  knowledgePurpose,
   parseKnowledgeSearch,
   validateKnowledgeSearch,
   knowledgeBrowseHref,
@@ -95,32 +95,20 @@ function KnowledgeContent({ snapshot }: { snapshot: KnowledgeSnapshot }) {
   const browse = knowledgeBrowseHref(search);
   const entities = snapshot.entities;
 
-  const categoryCounts = useMemo(
-    () => ({
-      model: entities?.filter((entity) => entity.type === "model" && !entity.familyId).length ?? 0,
-      ecosystem:
-        entities?.filter(
-          (entity) => !entity.familyId && CATEGORY_TYPES.ecosystem.includes(entity.type),
-        ).length ?? 0,
-      organizations:
-        entities?.filter(
-          (entity) => !entity.familyId && CATEGORY_TYPES.organizations.includes(entity.type),
-        ).length ?? 0,
-      research:
-        entities?.filter(
-          (entity) => !entity.familyId && CATEGORY_TYPES.research.includes(entity.type),
-        ).length ?? 0,
-      all: entities?.filter((entity) => !entity.familyId).length ?? 0,
-    }),
-    [entities],
-  );
+  const categoryCounts = useMemo(() => {
+    const topLevel = (entities ?? []).filter((entity) => !entity.familyId);
+    const counts = { all: topLevel.length } as Record<Category, number>;
+    for (const item of ENTITY_CATEGORIES)
+      counts[item.id] = topLevel.filter((entity) => inCategory(entity, item.id)).length;
+    return counts;
+  }, [entities]);
 
   const filtered = useMemo(() => {
     const keyword = query.trim().toLowerCase();
     const filter = SIGNAL_FILTERS.find((item) => item.id === signal);
 
     return (entities ?? []).filter((entity) => {
-      if (category !== "all" && !CATEGORY_TYPES[category].includes(entity.type)) return false;
+      if (!inCategory(entity, category)) return false;
       if (region === "domestic" && !isDomestic(entity)) return false;
       if (region === "overseas" && isDomestic(entity)) return false;
 
@@ -161,12 +149,10 @@ function KnowledgeContent({ snapshot }: { snapshot: KnowledgeSnapshot }) {
     .sort((a, b) => b.localeCompare(a))[0];
 
   const categories: Array<{ id: Category; zh: string; en: string }> = [
-    { id: "model", zh: "模型", en: "Models" },
-    { id: "ecosystem", zh: "应用与开发", en: "Apps & development" },
-    { id: "research", zh: "评测与研究", en: "Evaluation & research" },
-    { id: "organizations", zh: "组织", en: "Organizations" },
+    ...ENTITY_CATEGORIES,
     { id: "all", zh: "全部实体", en: "All entities" },
   ];
+  const current = category === "all" ? undefined : categoryDefinition(category);
 
   return (
     <AppShell>
@@ -302,13 +288,9 @@ function KnowledgeContent({ snapshot }: { snapshot: KnowledgeSnapshot }) {
               <h2>
                 {category === "model"
                   ? t("核心模型", "Core models")
-                  : category === "ecosystem"
-                    ? t("应用与开发", "Apps & development")
-                    : category === "research"
-                      ? t("评测与研究", "Evaluation & research")
-                      : category === "organizations"
-                        ? t("开发组织", "Organizations")
-                        : t("全部实体", "All entities")}
+                  : current
+                    ? t(current.zh, current.en)
+                    : t("全部实体", "All entities")}
               </h2>
               <span>{t(`共 ${remaining.length} 个结果`, `${remaining.length} results`)}</span>
             </div>
@@ -328,7 +310,9 @@ function KnowledgeContent({ snapshot }: { snapshot: KnowledgeSnapshot }) {
                         <p>{group.description}</p>
                       </header>
                     )}
-                    <div className={`knowledge-landing__grid is-${category}`}>
+                    <div
+                      className={`knowledge-landing__grid is-${category === "model" ? "model" : "directory"}`}
+                    >
                       {group.entities.map((entity) => (
                         <KnowledgeEntityCard
                           key={entity.id}
@@ -489,65 +473,11 @@ function directoryGroups(
   t: (zh: string, en: string) => string,
 ) {
   if (category === "model") return [{ title: "models", description: "", entities }];
-  const groups = [
-    {
-      purpose: "models",
-      title: t("模型家族", "Model families"),
-      description: t("比较能力、版本与接入方式。", "Compare capabilities, versions and access."),
-    },
-    {
-      purpose: "coding",
-      title: t("编程开发", "Coding & development"),
-      description: t(
-        "代码库理解、编辑、测试与工程任务；IDE、CLI 和 Agent 为使用形态标签。",
-        "Code, test and maintain projects; IDE, CLI and Agent describe how you use them.",
-      ),
-    },
-    {
-      purpose: "work",
-      title: t("办公与研究", "Office & research apps"),
-      description: t(
-        "处理文档、数据和研究任务，交付可检查的成果。",
-        "Work with documents, data and research to produce reviewable results.",
-      ),
-    },
-    {
-      purpose: "infrastructure",
-      title: t("开发基础设施", "Development infrastructure"),
-      description: t(
-        "自己构建应用时使用的框架、SDK 与连接协议。",
-        "Frameworks, SDKs and protocols for building your own apps.",
-      ),
-    },
-    {
-      purpose: "evaluation",
-      title: t("能力评测", "Capability evaluation"),
-      description: t(
-        "核对测试方法与适用范围，再理解模型分数。",
-        "Check evaluation methods and scope before interpreting model scores.",
-      ),
-    },
-    {
-      purpose: "research",
-      title: t("论文与数据", "Papers & datasets"),
-      description: t(
-        "解释模型机制和评测依据，保留与选型相关的研究。",
-        "Research that explains model mechanisms and evaluation evidence.",
-      ),
-    },
-    {
-      purpose: "organizations",
-      title: t("开发组织", "Organizations"),
-      description: t(
-        "查清谁开发、维护这些模型与应用。",
-        "Identify who develops and maintains models and apps.",
-      ),
-    },
-  ];
-  return groups
-    .map((group) => ({
-      ...group,
-      entities: entities.filter((entity) => knowledgePurpose(entity) === group.purpose),
+  return ENTITY_CATEGORIES.filter((item) => category === "all" || item.id === category)
+    .map((item) => ({
+      title: t(item.zh, item.en),
+      description: t(item.description.zh, item.description.en),
+      entities: entities.filter((entity) => entityCategory(entity) === item.id),
     }))
     .filter((group) => group.entities.length > 0);
 }

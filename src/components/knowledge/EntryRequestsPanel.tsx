@@ -16,7 +16,9 @@ import {
   isBudgetWait,
   needsPerson,
 } from "@/domain/entry-request-progress";
+import { requestKindLabel } from "@/domain/taxonomy";
 import { visiblePageNumbers } from "@/domain/change-navigation";
+import { CreateEntityForm } from "./CreateEntityForm";
 import { CreateModelForm } from "./CreateModelForm";
 import { VerificationPartsEditor } from "./VerificationPartsEditor";
 import { clearDraft, useDraft } from "@/hooks/use-entry-request-draft";
@@ -356,18 +358,7 @@ function EntryRequestRow({
         <p className="mt-2 text-sm text-muted-foreground">没有官方页面链接</p>
       )}
       <p className="mt-2 break-all text-xs text-muted-foreground">
-        {(
-          {
-            product: "应用产品",
-            tool: "应用 / 开发工具",
-            organization: "组织",
-            model: "模型",
-            paper: "论文",
-            benchmark: "评测",
-            other: "其他",
-          } as Record<string, string>
-        )[row.entityType] ?? row.entityType}{" "}
-        · 请求编号 {row.id}
+        {requestKindLabel(row.entityType).zh} · 请求编号 {row.id}
       </p>
       {closed ? (
         <p className="mt-2 text-sm">
@@ -417,23 +408,33 @@ function EntryRequestRow({
                 onUseNote={setNote}
               />
             )}
-            {canCreateModels && row.entityType === "model" && !entityId && (
-              <div className="rounded-md border border-dashed p-3">
-                {creating ? (
-                  <CreateModelForm
-                    row={row}
-                    token={token}
-                    note={note}
-                    onCreated={onChange}
-                    onDone={() => setCreating(false)}
-                  />
-                ) : (
-                  <Button type="button" onClick={() => setCreating(true)}>
-                    新建模型条目
-                  </Button>
-                )}
-              </div>
-            )}
+            {canCreateModels &&
+              (row.entityType === "model" || row.kind !== "verification") &&
+              !entityId && (
+                <div className="rounded-md border border-dashed p-3">
+                  {!creating ? (
+                    <Button type="button" onClick={() => setCreating(true)}>
+                      {row.entityType === "model" ? "新建模型条目" : "新建条目"}
+                    </Button>
+                  ) : row.entityType === "model" ? (
+                    <CreateModelForm
+                      row={row}
+                      token={token}
+                      note={note}
+                      onCreated={onChange}
+                      onDone={() => setCreating(false)}
+                    />
+                  ) : (
+                    <CreateEntityForm
+                      row={row}
+                      token={token}
+                      note={note}
+                      onCreated={onChange}
+                      onDone={() => setCreating(false)}
+                    />
+                  )}
+                </div>
+              )}
             {!creating && (
               <>
                 <label htmlFor={`entity-${row.id}`} className="block text-sm">

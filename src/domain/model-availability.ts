@@ -42,9 +42,9 @@ export function modelAvailability(
     stage: release.stage,
     usableUntil: until,
     daysLeft: until ? Math.round((Date.parse(`${until}T00:00:00Z`) - start) / DAY) : undefined,
-    replacement: update?.replacementId
-      ? entities.find((item) => item.id === update.replacementId)
-      : undefined,
+    replacement: entities.find(
+      (item) => item.id === (release.replacementId ?? update?.replacementId ?? undefined),
+    ),
     sourceUrl: update?.sourceUrl ?? claimSource?.url,
     verifiedAt: update?.appliedAt ?? release.lastVerifiedAt,
   };

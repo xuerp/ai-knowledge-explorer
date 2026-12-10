@@ -50,8 +50,8 @@ export function useReviewState() {
   const [manualEntitySelections, setManualEntitySelections] = useState<Record<string, string>>({});
   const [manualEntityReasons, setManualEntityReasons] = useState<Record<string, string>>({});
   const [resolvingClaimIds, setResolvingClaimIds] = useState<Set<string>>(() => new Set());
-  const [catalogKind, setCatalogKind] = useState<CatalogRecordKind>("entity");
-  const [catalogJson, setCatalogJson] = useState(catalogExamples.entity);
+  const [catalogKind, setCatalogKind] = useState<CatalogRecordKind>("relation");
+  const [catalogJson, setCatalogJson] = useState(catalogExamples.relation);
   const [timelineEntityId, setTimelineEntityId] = useState("");
   const [catalogMessage, setCatalogMessage] = useState("");
   const [operationMessage, setOperationMessage] = useState("");

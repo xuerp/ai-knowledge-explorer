@@ -73,6 +73,47 @@ def placement_options(entities: list[Entity], entity_id: str) -> ModelPlacementO
     )
 
 
+def resolve_line(
+    entities: list[Entity],
+    family_id: str,
+    product_line_id: str | None,
+    new_name: str | None,
+) -> ModelProductLine | None:
+    """An existing line of the family, a new one from a typed name, or None."""
+    known = _lines(entities).get(family_id, {})
+    if new_name:
+        name = " ".join(new_name.split())
+        line_id = "-".join("".join(c if c.isalnum() else " " for c in name.casefold()).split())
+        if not line_id:
+            raise HTTPException(422, "产品线名称里需要有字母或数字。")
+        # Catalog line ids are the slug of the name ("claude-opus"). A typed name
+        # that matches an existing line reuses it instead of making a duplicate.
+        same_name = next(
+            (
+                item
+                for item in known.values()
+                if item.name.zh.casefold() == name.casefold()
+                or item.name.en.casefold() == name.casefold()
+            ),
+            None,
+        )
+        return (
+            known.get(line_id)
+            or same_name
+            or ModelProductLine(
+                id=line_id,
+                name=LocalizedText(zh=name, en=name),
+                positioning=LocalizedText(zh="", en=""),
+            )
+        )
+    if not product_line_id:
+        return None
+    line = known.get(product_line_id)
+    if line is None:
+        raise HTTPException(422, "这个系列下没有该产品线。")
+    return line
+
+
 def change_placement(
     session: Session,
     repository,
@@ -88,38 +129,7 @@ def change_placement(
     )
     if family is None:
         raise HTTPException(422, "请选择一个模型系列。")
-    known = _lines(entities).get(family.id, {})
-    if change.new_product_line_name:
-        name = " ".join(change.new_product_line_name.split())
-        line_id = "-".join("".join(c if c.isalnum() else " " for c in name.casefold()).split())
-        if not line_id:
-            raise HTTPException(422, "产品线名称里需要有字母或数字。")
-        # Catalog line ids are the slug of the name ("claude-opus"). A typed name
-        # that matches an existing line reuses it instead of making a duplicate.
-        same_name = next(
-            (
-                item
-                for item in known.values()
-                if item.name.zh.casefold() == name.casefold()
-                or item.name.en.casefold() == name.casefold()
-            ),
-            None,
-        )
-        line = (
-            known.get(line_id)
-            or same_name
-            or ModelProductLine(
-                id=line_id,
-                name=LocalizedText(zh=name, en=name),
-                positioning=LocalizedText(zh="", en=""),
-            )
-        )
-    elif change.product_line_id:
-        line = known.get(change.product_line_id)
-        if line is None:
-            raise HTTPException(422, "这个系列下没有该产品线。")
-    else:
-        line = None
+    line = resolve_line(entities, family.id, change.product_line_id, change.new_product_line_name)
     before = {
         "familyId": entity.family_id,
         "productLineId": entity.release.product_line.id if entity.release.product_line else None,

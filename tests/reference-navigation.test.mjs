@@ -9,7 +9,7 @@ const vite = await createServer({
 });
 const { graphNeighborhoodPage } = await vite.ssrLoadModule("/src/domain/graph-neighborhood.ts");
 const { referenceSectionsForMode } = await vite.ssrLoadModule("/src/domain/reference-reading.ts");
-const { knowledgePurpose } = await vite.ssrLoadModule("/src/domain/knowledge-browse.ts");
+const { entityCategory } = await vite.ssrLoadModule("/src/domain/taxonomy.ts");
 const { DEMO_KNOWLEDGE_SNAPSHOT: snapshot } = await vite.ssrLoadModule("/src/data/demo-adapter.ts");
 const ENTITIES = snapshot.entities;
 test.after(async () => vite.close());
@@ -34,15 +34,12 @@ test("large graph neighborhoods preserve all neighbors without overflowing any g
 
 test("IDE and terminal coding apps share a purpose; office apps and protocols remain distinct", () => {
   for (const id of ["e-cursor", "e-traecode", "e-claude-code", "e-codex", "e-grok-build"]) {
-    assert.equal(knowledgePurpose(ENTITIES.find((entity) => entity.id === id)), "coding", id);
+    assert.equal(entityCategory(ENTITIES.find((entity) => entity.id === id)), "coding", id);
   }
   for (const id of ["e-workbuddy", "e-traework", "e-grok-chat"]) {
-    assert.equal(knowledgePurpose(ENTITIES.find((entity) => entity.id === id)), "work", id);
+    assert.equal(entityCategory(ENTITIES.find((entity) => entity.id === id)), "work", id);
   }
-  assert.equal(
-    knowledgePurpose(ENTITIES.find((entity) => entity.id === "e-mcp")),
-    "infrastructure",
-  );
+  assert.equal(entityCategory(ENTITIES.find((entity) => entity.id === "e-mcp")), "infrastructure");
 });
 
 test("two-hop pages retain the bridge so indirect nodes keep their evidence path", () => {
