@@ -14,7 +14,7 @@ export function useKnowledgeReturn() {
       ? location.search.browse
       : undefined;
   const search = entity
-    ? knowledgeReturnSearch(entity.type, browse)
+    ? knowledgeReturnSearch(entity, browse)
     : location.pathname === "/knowledge"
       ? parseKnowledgeSearch(location.search)
       : undefined;

@@ -5711,10 +5711,6 @@ a.decision-brief__claims {
   grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
 }
 
-.knowledge-landing__grid.is-organizations {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-
 .knowledge-directory {
   display: grid;
   gap: 2rem;
@@ -5743,9 +5739,7 @@ a.decision-brief__claims {
   line-height: 1.7;
 }
 
-.knowledge-landing__grid.is-research,
-.knowledge-landing__grid.is-ecosystem,
-.knowledge-landing__grid.is-all {
+.knowledge-landing__grid.is-directory {
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
@@ -5784,7 +5778,7 @@ a.decision-brief__claims {
 }
 
 @media (max-width: 639px) {
-  .knowledge-landing__grid.is-all {
+  .knowledge-landing__grid.is-directory {
     grid-template-columns: 1fr;
   }
   .entity-reference {
@@ -6034,9 +6028,7 @@ a.decision-brief__claims {
 
   .knowledge-landing__grid,
   .knowledge-landing__grid.is-model,
-  .knowledge-landing__grid.is-research,
-  .knowledge-landing__grid.is-ecosystem,
-  .knowledge-landing__grid.is-organizations {
+  .knowledge-landing__grid.is-directory {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
@@ -6072,10 +6064,7 @@ a.decision-brief__claims {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .knowledge-landing__grid.is-research,
-  .knowledge-landing__grid.is-ecosystem,
-  .knowledge-landing__grid.is-organizations,
-  .knowledge-landing__grid.is-all {
+  .knowledge-landing__grid.is-directory {
     grid-template-columns: 1fr;
   }
 
@@ -9089,6 +9078,77 @@ a.decision-brief__claims {
 }
 .entry-request-row__entity option {
   background: var(--color-card);
+}
+.entry-request-row__entity:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+/* Admin entry editor: one label/control/hint rhythm for every field. */
+.entity-editor {
+  min-width: 0;
+}
+.entity-editor__heading {
+  margin: 1.5rem 0 0.75rem;
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+.entity-editor__heading:first-of-type {
+  margin-top: 0.5rem;
+}
+.entity-editor__grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem 1.25rem;
+}
+.entity-editor__field {
+  display: grid;
+  gap: 0.375rem;
+  align-content: start;
+  min-width: 0;
+}
+.entity-editor__field > label {
+  font-size: 0.875rem;
+}
+.entity-editor__hint {
+  font-size: 0.75rem;
+  line-height: 1.5;
+  color: var(--color-muted-foreground);
+}
+.entity-editor__notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+  margin-bottom: 1rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  font-size: 0.875rem;
+  line-height: 1.6;
+}
+.entity-editor__notice a {
+  color: var(--color-signal);
+  text-decoration: underline;
+}
+.entity-editor__problems {
+  margin-top: 1rem;
+  padding-left: 1.25rem;
+  list-style: disc;
+  font-size: 0.875rem;
+  color: var(--color-destructive);
+}
+.entity-editor__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  margin-top: 1rem;
+}
+@media (max-width: 639px) {
+  .entity-editor__grid {
+    grid-template-columns: 1fr;
+  }
 }
 .landing-relations {
   border-top: 1px solid var(--color-border);

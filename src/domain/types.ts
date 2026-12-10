@@ -106,6 +106,8 @@ export interface EntitySummary {
   origin?: LocalizedText;
   status: "active" | "deprecated" | "preview" | "rumor";
   tags: string[];
+  /** Browse category chosen by staff; absent means it is derived from type and tags. */
+  category?: string;
   latestVersion?: string;
   firstReleasedAt?: string;
   lastUpdatedAt: string;
@@ -141,6 +143,8 @@ export interface ModelReleaseMetadata {
   catalogCurrent?: boolean;
   releasedAt?: string;
   retirementNotBefore?: string;
+  /** Successor chosen by staff; automatic updates record theirs in lifecycleUpdate. */
+  replacementId?: string;
   lastVerifiedAt: string;
   accessChannels: ModelAccessChannel[];
   /** Set when an approved official lifecycle fact changed the stage or shutdown date. */

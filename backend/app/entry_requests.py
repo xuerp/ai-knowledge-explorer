@@ -20,7 +20,23 @@ EntryRequestStatus = Literal["pending", "in-review", "resolved", "rejected"]
 class EntryRequestCreate(CamelModel):
     request_id: UUID
     name: str = Field(min_length=2, max_length=120)
-    entity_type: Literal["model", "product", "organization", "tool", "paper", "benchmark", "other"]
+    # One of entity_taxonomy.v1.json "requestKinds"; the older kinds stay accepted
+    # so a page loaded before the change can still submit.
+    entity_type: Literal[
+        "model",
+        "coding",
+        "work",
+        "builder",
+        "infrastructure",
+        "research",
+        "organizations",
+        "other",
+        "product",
+        "organization",
+        "tool",
+        "paper",
+        "benchmark",
+    ]
     source_url: HttpUrl = Field(max_length=2048)
     # Optional: automation reads the official page itself; a note only helps review.
     reason: str = Field(default="", max_length=2000)

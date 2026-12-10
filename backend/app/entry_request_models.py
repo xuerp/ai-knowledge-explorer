@@ -22,7 +22,7 @@ from .new_models import (
     place_new_model,
     source_vendor,
 )
-from .schemas import CamelModel, Entity
+from .schemas import CamelModel, Entity, EntityKnowledge, LocalizedText
 
 
 class EntryModelDraft(CamelModel):
@@ -145,6 +145,86 @@ def create_requested_model(
     row.status = "resolved"
     row.entity_id = created.id
     row.reviewer_note = note
+    row.reviewed_at = datetime.now(UTC)
+    row.reviewed_by = actor
+    row.version += 1
+    session.flush()
+    return created, view(row, session)
+
+
+class EntryEntityCreate(CamelModel):
+    """A non-model request: staff choose the category and check the name."""
+
+    version: int = Field(ge=1)
+    name: str = Field(min_length=2, max_length=80)
+    category: str = Field(min_length=2, max_length=32)
+    entity_type: str | None = Field(default=None, max_length=32)
+    official_url: HttpUrl = Field(max_length=2048)
+    reviewer_note: str = Field(default="", max_length=2000)
+
+    @field_validator("name", "reviewer_note", mode="before")
+    @classmethod
+    def trim(cls, value):
+        return " ".join(value.split()) if isinstance(value, str) else value
+
+
+def request_category(entity_type: str) -> str | None:
+    """The browse category a request kind points to; None when staff must choose."""
+    from .entity_taxonomy import category_ids, taxonomy
+
+    if entity_type in category_ids():
+        return entity_type
+    legacy = taxonomy()["legacyRequestKinds"].get(entity_type)
+    return legacy["category"] if legacy else None
+
+
+def create_requested_entity(
+    session: Session,
+    repository,
+    request_id: str,
+    payload: EntryEntityCreate,
+    entities: list[Entity],
+    actor: str,
+) -> tuple[Entity, EntryRequestView]:
+    """Create a minimal entry of any non-model category and resolve the request."""
+    from .entity_editor import EntityCreate, EntityEditFields, new_entry
+
+    row = session.get(EntryRequestRecord, request_id)
+    if not row:
+        raise HTTPException(404, "收录请求不存在。")
+    if row.status not in {"pending", "in-review"}:
+        raise HTTPException(409, "该请求已结束处理。")
+    if row.version != payload.version:
+        raise HTTPException(409, "请求已被其他审核人更新，请刷新后重试。")
+    if payload.category == "model":
+        raise HTTPException(422, "模型请用“新建模型条目”，需要选模型系列。")
+    fields = {"name_en": payload.name, "name_zh": payload.name, "category": payload.category}
+    if payload.entity_type:
+        fields["type"] = payload.entity_type
+    entry = new_entry(
+        entities,
+        EntityCreate(fields=EntityEditFields(**fields)),
+        datetime.now(UTC).date().isoformat(),
+    )
+    entry.summary = LocalizedText(
+        zh=f"{payload.name}，收录自官方页面，资料待补充。",
+        en=f"{payload.name}, added from its official page; details pending review.",
+    )
+    entry.knowledge = EntityKnowledge(
+        introduction=[],
+        significance=LocalizedText(zh="", en=""),
+        key_points=[],
+        use_cases=[],
+        limitations=[],
+        official_url=str(payload.official_url),
+    )
+    try:
+        created = repository.upsert_entity(session, entry)
+    except ValueError as error:
+        raise HTTPException(422, f"无法建条目：{error}") from error
+    row.status = "resolved"
+    row.entity_id = created.id
+    row.reviewer_note = payload.reviewer_note or f"已按官方页面新建条目 {payload.name}。"
     row.reviewed_at = datetime.now(UTC)
     row.reviewed_by = actor
     row.version += 1

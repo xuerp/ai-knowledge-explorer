@@ -283,15 +283,7 @@ def revert_lifecycle_update(
     record.payload_json = restored.model_dump_json(by_alias=True)
     record.updated_at = datetime.now(UTC)
     # Every fact applied so far stays undone; backfill must not apply them again.
-    applied = [
-        json.loads(detail).get("claimId")
-        for detail in session.scalars(
-            select(AuditLogRecord.detail_json).where(
-                AuditLogRecord.action == APPLIED_ACTION,
-                AuditLogRecord.target_id == entity_id,
-            )
-        )
-    ]
+    applied = applied_claim_ids(session, entity_id)
     audit.record(
         session,
         actor,
@@ -299,12 +291,28 @@ def revert_lifecycle_update(
         "entity",
         entity_id,
         {
-            "claimIds": [claim_id for claim_id in applied if claim_id],
+            "claimIds": applied,
             "restoredStage": update.previous_stage,
             "restoredRetirement": update.previous_retirement_not_before,
         },
     )
     return restored
+
+
+def applied_claim_ids(session: Session, entity_id: str) -> list[str]:
+    """Lifecycle facts ever written to this model, oldest first."""
+    ids = [
+        json.loads(detail).get("claimId")
+        for detail in session.scalars(
+            select(AuditLogRecord.detail_json)
+            .where(
+                AuditLogRecord.action == APPLIED_ACTION,
+                AuditLogRecord.target_id == entity_id,
+            )
+            .order_by(AuditLogRecord.id)
+        )
+    ]
+    return list(dict.fromkeys(claim_id for claim_id in ids if claim_id))
 
 
 def reverted_claim_ids(session: Session) -> set[str]:

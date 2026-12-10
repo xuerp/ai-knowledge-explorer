@@ -12,10 +12,10 @@ const {
   parseKnowledgeSearch,
   knowledgeReturnSearch,
   knowledgeBrowseHref,
-  CATEGORY_TYPES,
+  inCategory,
   knowledgeKeywordMatches,
-  knowledgePurpose,
 } = await vite.ssrLoadModule("/src/domain/knowledge-browse.ts");
+const { ENTITY_CATEGORIES, entityCategory } = await vite.ssrLoadModule("/src/domain/taxonomy.ts");
 const { DEMO_KNOWLEDGE_SNAPSHOT: snapshot } = await vite.ssrLoadModule("/src/data/demo-adapter.ts");
 const frontier = JSON.parse(await readFile("backend/data/frontier_catalog_v1.json", "utf8"));
 const { authResponseError, AuthSessionExpiredError } = await vite.ssrLoadModule(
@@ -24,6 +24,7 @@ const { authResponseError, AuthSessionExpiredError } = await vite.ssrLoadModule(
 const { changeDetailFields } = await vite.ssrLoadModule("/src/domain/change-presentation.ts");
 const { claimTopicLabel } = await vite.ssrLoadModule("/src/domain/claim-reading-mode.ts");
 test.after(() => vite.close());
+const entity = (type, tags = []) => ({ id: `e-${type}`, type, tags });
 
 test("版本名和 API 型号可搜索，空搜索保留家族目录", () => {
   const carbon = snapshot.entities.find((entity) => entity.id === "e-gemini-4-carbon");
@@ -96,24 +97,24 @@ test("事件说明按变化类型呈现，弃用和空白前态不会套能力�
   assert.deepEqual(changeDetailFields({ kind: "new" }, "zh"), []);
 });
 
-test("工具及组织分类完整覆盖目录，Agent 不再漏出分类", () => {
-  for (const entity of snapshot.entities.filter((item) => !item.familyId)) {
+test("每个条目只属于一个分类，七类没有重叠", () => {
+  const topLevel = snapshot.entities.filter((item) => !item.familyId);
+  for (const entity of topLevel) {
     assert.equal(
-      Object.values(CATEGORY_TYPES).filter((types) => types.includes(entity.type)).length,
+      ENTITY_CATEGORIES.filter((category) => inCategory(entity, category.id)).length,
       1,
       entity.id,
     );
   }
+  const count = (id) => topLevel.filter((entity) => inCategory(entity, id)).length;
   assert.equal(
-    snapshot.entities.filter(
-      (entity) => !entity.familyId && CATEGORY_TYPES.ecosystem.includes(entity.type),
-    ).length,
-    18,
+    ENTITY_CATEGORIES.reduce((sum, category) => sum + count(category.id), 0),
+    topLevel.length,
   );
-  assert.ok(
-    snapshot.entities.some(
-      (entity) => entity.id === "e-dify" && CATEGORY_TYPES.ecosystem.includes(entity.type),
-    ),
+  assert.equal(entityCategory(topLevel.find((entity) => entity.id === "e-dify")), "builder");
+  assert.equal(
+    entityCategory({ id: "x", type: "application", tags: [], category: "coding" }),
+    "coding",
   );
 });
 
@@ -123,46 +124,54 @@ test("目录状态可以从详情恢复，保留分类、地区、关键词", ()
     region: "overseas",
     q: "Google & API",
   });
-  assert.deepEqual(knowledgeReturnSearch("company", knowledgeBrowseHref(original)), original);
+  assert.deepEqual(
+    knowledgeReturnSearch(entity("company"), knowledgeBrowseHref(original)),
+    original,
+  );
   assert.deepEqual(
     knowledgeReturnSearch(
-      "framework",
-      knowledgeBrowseHref(parseKnowledgeSearch({ category: "ecosystem", q: "Lang" })),
+      entity("framework"),
+      knowledgeBrowseHref(parseKnowledgeSearch({ category: "infrastructure", q: "Lang" })),
     ),
-    parseKnowledgeSearch({ category: "ecosystem", q: "Lang" }),
+    parseKnowledgeSearch({ category: "infrastructure", q: "Lang" }),
   );
-  assert.equal(knowledgeReturnSearch("company").category, "organizations");
-  assert.equal(knowledgeReturnSearch("agent").category, "ecosystem");
-  assert.equal(knowledgeReturnSearch("application").category, "ecosystem");
-  assert.equal(knowledgeReturnSearch("paper").category, "research");
+  assert.equal(knowledgeReturnSearch(entity("company")).category, "organizations");
+  assert.equal(knowledgeReturnSearch(entity("agent", ["代码"])).category, "coding");
+  assert.equal(knowledgeReturnSearch(entity("application", ["办公"])).category, "work");
+  assert.equal(knowledgeReturnSearch(entity("paper")).category, "research");
+  // Links saved with the old combined category open the full list.
+  assert.equal(parseKnowledgeSearch({ category: "ecosystem" }).category, "all");
   const research = parseKnowledgeSearch({ category: "research", region: "overseas", q: "SWE" });
-  assert.deepEqual(knowledgeReturnSearch("benchmark", knowledgeBrowseHref(research)), research);
+  assert.deepEqual(
+    knowledgeReturnSearch(entity("benchmark"), knowledgeBrowseHref(research)),
+    research,
+  );
   for (const value of [
     "https://evil.example/knowledge?category=all",
     "//evil.example/knowledge",
     "/admin/review",
     "%%%",
   ])
-    assert.equal(knowledgeReturnSearch("company", value).category, "organizations");
-  assert.equal(parseKnowledgeSearch({ category: "ecosystem", signal: "open" }).signal, "all");
+    assert.equal(knowledgeReturnSearch(entity("company"), value).category, "organizations");
+  assert.equal(parseKnowledgeSearch({ category: "coding", signal: "open" }).signal, "all");
 });
 
 test("浏览按用途组织，编码助手与 IDE 不再因产品形态分开", () => {
   for (const slug of ["cursor", "claude-code", "codex", "gemini-cli", "devin", "traecode"])
     assert.equal(
-      knowledgePurpose(snapshot.entities.find((entity) => entity.slug === slug)),
+      entityCategory(snapshot.entities.find((entity) => entity.slug === slug)),
       "coding",
       slug,
     );
   for (const slug of ["workbuddy", "traework", "manus"])
     assert.equal(
-      knowledgePurpose(snapshot.entities.find((entity) => entity.slug === slug)),
+      entityCategory(snapshot.entities.find((entity) => entity.slug === slug)),
       "work",
       slug,
     );
   for (const slug of ["mcp", "langchain", "langgraph", "autogen", "openai-agents-sdk"])
     assert.equal(
-      knowledgePurpose(snapshot.entities.find((entity) => entity.slug === slug)),
+      entityCategory(snapshot.entities.find((entity) => entity.slug === slug)),
       "infrastructure",
       slug,
     );
@@ -234,9 +243,7 @@ test("密码错误、认证服务故障与真实会话过期分别处理", () =>
 
 test("组织与产品详情均有用途、边界及可追溯的直接来源", () => {
   const evidence = new Map(snapshot.evidence.map((source) => [source.id, source]));
-  for (const entity of snapshot.entities.filter((item) =>
-    CATEGORY_TYPES.organizations.includes(item.type),
-  )) {
+  for (const entity of snapshot.entities.filter((item) => inCategory(item, "organizations"))) {
     assert.ok(entity.knowledge?.introduction.length, entity.id);
     assert.ok(entity.knowledge?.useCases.length >= 2, entity.id);
     assert.ok(entity.knowledge?.limitations.length, entity.id);

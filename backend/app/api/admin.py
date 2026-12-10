@@ -15,9 +15,12 @@ from ..decision_evidence_requests import (
     require_completed_evidence,
 )
 from ..email_delivery import EmailDeliveryUnavailableError
+from ..entity_editor import EntityCreate, EntityEdit, new_entry, save_edit
 from ..entry_request_models import (
+    EntryEntityCreate,
     EntryModelCreate,
     EntryModelDraft,
+    create_requested_entity,
     create_requested_model,
     model_draft,
 )
@@ -32,6 +35,7 @@ from ..entry_requests import (
     retry_entry_request,
 )
 from ..entry_requests import view as entry_request_view
+from ..lifecycle_sync import REVERTED_ACTION
 from ..model_placement import (
     ModelPlacementChange,
     ModelPlacementOptions,
@@ -474,6 +478,46 @@ def entry_request_create_model(
     return result
 
 
+@router.post(
+    "/api/v2/admin/entry-requests/{request_id}/create-entity", response_model=EntryRequestView
+)
+def entry_request_create_entity(
+    services: ServicesDependency,
+    request_id: str,
+    payload: EntryEntityCreate,
+    session: SessionDependency,
+    principal: AdminDependency,
+):
+    """Create a non-model entry (app, framework, benchmark, organization...) from a request."""
+    entity, result = create_requested_entity(
+        session,
+        services.repository,
+        request_id,
+        payload,
+        services.get_catalog_snapshot(session).entities,
+        principal.email,
+    )
+    services.audit.record(
+        session,
+        principal,
+        "catalog.entity.created-from-request",
+        "entity",
+        entity.id,
+        {"requestId": request_id, "category": payload.category, "name": entity.name.en},
+    )
+    services.audit.record(
+        session,
+        principal,
+        "entry-request.review",
+        "entry-request",
+        request_id,
+        {"status": result.status, "entityId": entity.id},
+    )
+    _sync_public_index(services, session)
+    session.commit()
+    return result
+
+
 @router.get("/api/v2/admin/entities/{entity_id}/placement", response_model=ModelPlacementOptions)
 def model_placement_options(
     services: ServicesDependency,
@@ -512,6 +556,84 @@ def change_model_placement(
     LexicalRagRetriever(include_derived_knowledge=False).sync_snapshot(
         session, services.repository.public_snapshot(session)
     )
+    session.commit()
+    return entity
+
+
+def _sync_public_index(services, session) -> None:
+    session.flush()
+    LexicalRagRetriever(include_derived_knowledge=False).sync_snapshot(
+        session, services.repository.public_snapshot(session)
+    )
+
+
+@router.patch("/api/v2/admin/entities/{entity_id}", response_model=Entity)
+def edit_catalog_entity(
+    services: ServicesDependency,
+    entity_id: str,
+    payload: EntityEdit,
+    session: SessionDependency,
+    principal: AdminDependency,
+) -> Entity:
+    """Change form fields of one entry; unsent fields and published facts stay."""
+    entity, changes, overridden = save_edit(
+        session,
+        services.repository,
+        services.get_catalog_snapshot(session).entities,
+        entity_id,
+        payload,
+    )
+    services.audit.record(
+        session,
+        principal,
+        "catalog.entity.edit",
+        "entity",
+        entity.id,
+        {"changes": changes, "reason": payload.reason},
+    )
+    if overridden:
+        # Recorded like an undo, so startup backfill leaves the manual stage alone.
+        services.audit.record(
+            session,
+            principal,
+            REVERTED_ACTION,
+            "entity",
+            entity.id,
+            {"claimIds": overridden, "manual": True},
+        )
+    _sync_public_index(services, session)
+    session.commit()
+    return entity
+
+
+@router.post(
+    "/api/v2/admin/entities/new",
+    response_model=Entity,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_catalog_entity(
+    services: ServicesDependency,
+    payload: EntityCreate,
+    session: SessionDependency,
+    principal: AdminDependency,
+) -> Entity:
+    """Create a minimal entry of any category from the form."""
+    entities = services.get_catalog_snapshot(session).entities
+    entry = new_entry(entities, payload, datetime.now(UTC).date().isoformat())
+    try:
+        entity = services.repository.upsert_entity(session, entry)
+    except ValueError as error:
+        session.rollback()
+        raise HTTPException(422, f"无法新建：{error}") from error
+    services.audit.record(
+        session,
+        principal,
+        "catalog.entity.create",
+        "entity",
+        entity.id,
+        {"type": entity.type, "category": entity.category, "reason": payload.reason},
+    )
+    _sync_public_index(services, session)
     session.commit()
     return entity
 

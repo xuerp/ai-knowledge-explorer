@@ -642,6 +642,16 @@ export const adminApi = {
       { method: "POST", body: JSON.stringify(payload) },
       token,
     ),
+  createRequestedEntity: (
+    token: string,
+    id: string,
+    payload: import("./entry-request-types").EntryEntityCreate,
+  ) =>
+    request<import("./entry-request-types").EntryRequestView>(
+      `/api/v2/admin/entry-requests/${encodeURIComponent(id)}/create-entity`,
+      { method: "POST", body: JSON.stringify(payload) },
+      token,
+    ),
   configured: Boolean(apiBaseUrl),
 
   async login(email: string, password: string) {
@@ -1106,6 +1116,25 @@ export const adminApi = {
     request<Entity>(
       `/api/v2/admin/entities/${encodeURIComponent(entityId)}/placement`,
       { method: "POST", body: JSON.stringify(change) },
+      token,
+    ),
+
+  editEntity: (token: string, entityId: string, edit: import("./entity-edit-types").EntityEdit) =>
+    request<Entity>(
+      `/api/v2/admin/entities/${encodeURIComponent(entityId)}`,
+      { method: "PATCH", body: JSON.stringify(edit) },
+      token,
+    ),
+  createEntity: (token: string, create: import("./entity-edit-types").EntityCreate) =>
+    request<Entity>(
+      "/api/v2/admin/entities/new",
+      { method: "POST", body: JSON.stringify(create) },
+      token,
+    ),
+  revertLifecycle: (token: string, entityId: string) =>
+    request<Entity>(
+      `/api/v2/admin/entities/${encodeURIComponent(entityId)}/lifecycle/revert`,
+      { method: "POST" },
       token,
     ),
 

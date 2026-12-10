@@ -26,7 +26,7 @@ import { ReviewRiskPanel } from "./ReviewRiskPanel";
 import { ReviewQueuePanel } from "./ReviewQueuePanel";
 import { SourcesPanel } from "./SourcesPanel";
 import { CatalogPanel } from "./CatalogPanel";
-import { ModelPlacementPanel } from "./ModelPlacementPanel";
+import { EntityEditorPanel } from "./EntityEditorPanel";
 export function ReviewWorkspace() {
   const controller = useReviewController();
   const {
@@ -326,7 +326,7 @@ export function ReviewWorkspace() {
             <SourcesPanel context={context} />
 
             <EntryRequestsPanel token={token} canCreateModels={user.role === "admin"} />
-            {user.role === "admin" && <ModelPlacementPanel token={token} />}
+            {user.role === "admin" && <EntityEditorPanel token={token} />}
             <CatalogPanel context={context} />
           </>
         )}

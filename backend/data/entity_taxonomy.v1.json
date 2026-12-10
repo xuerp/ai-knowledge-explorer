@@ -1,0 +1,139 @@
+{
+  "version": "2026-12-10",
+  "categories": [
+    {
+      "id": "model",
+      "zh": "模型",
+      "en": "Models",
+      "description": {
+        "zh": "能直接调用的模型和具体型号。",
+        "en": "Models and concrete versions you can call."
+      },
+      "types": ["model"],
+      "defaultType": "model"
+    },
+    {
+      "id": "coding",
+      "zh": "编程 Agent",
+      "en": "Coding agents",
+      "description": {
+        "zh": "主要用来写代码，形态可以是 IDE、命令行或云端。",
+        "en": "Mainly used to write code, as an IDE, CLI or cloud agent."
+      },
+      "types": ["agent", "application", "tool", "api"],
+      "defaultType": "agent"
+    },
+    {
+      "id": "work",
+      "zh": "办公和对话应用",
+      "en": "Work & chat apps",
+      "description": {
+        "zh": "面向终端用户，用来对话、处理文档或办事。",
+        "en": "End-user apps for chat, documents and everyday tasks."
+      },
+      "types": ["agent", "application", "tool", "api"],
+      "defaultType": "application"
+    },
+    {
+      "id": "builder",
+      "zh": "Agent 搭建平台",
+      "en": "Agent builders",
+      "description": {
+        "zh": "用可视化或低代码方式搭建 Agent 和知识库应用。",
+        "en": "Build agents and knowledge apps visually or with low code."
+      },
+      "types": ["application", "agent", "tool", "api"],
+      "defaultType": "application"
+    },
+    {
+      "id": "infrastructure",
+      "zh": "开发框架和协议",
+      "en": "Frameworks & protocols",
+      "description": {
+        "zh": "开发者写代码时引入的库、SDK 和协议。",
+        "en": "Libraries, SDKs and protocols developers build with."
+      },
+      "types": ["framework", "api", "tool"],
+      "defaultType": "framework"
+    },
+    {
+      "id": "research",
+      "zh": "评测与研究",
+      "en": "Evaluation & research",
+      "description": { "zh": "评测基准、论文和数据集。", "en": "Benchmarks, papers and datasets." },
+      "types": ["benchmark", "paper", "dataset"],
+      "defaultType": "benchmark"
+    },
+    {
+      "id": "organizations",
+      "zh": "组织",
+      "en": "Organizations",
+      "description": {
+        "zh": "开发和维护模型、应用的公司与研究机构。",
+        "en": "Companies and labs that build and maintain models and apps."
+      },
+      "types": ["company"],
+      "defaultType": "company"
+    }
+  ],
+  "catalogCategories": {
+    "e-dify": "builder"
+  },
+  "tagRules": {
+    "infrastructure": "^(SDK|协议|框架|protocol|framework)$",
+    "coding": "^(代码|编程|软件工程|coding|IDE|CLI)$",
+    "builder": "^(搭建平台|低代码|无代码|agent builder|workflow builder)$"
+  },
+  "entityTypes": [
+    { "id": "model", "zh": "模型", "en": "Model" },
+    { "id": "agent", "zh": "Agent", "en": "Agent" },
+    { "id": "application", "zh": "应用", "en": "Application" },
+    { "id": "tool", "zh": "工具", "en": "Tool" },
+    { "id": "api", "zh": "API", "en": "API" },
+    { "id": "framework", "zh": "框架或协议", "en": "Framework or protocol" },
+    { "id": "benchmark", "zh": "评测", "en": "Benchmark" },
+    { "id": "paper", "zh": "论文", "en": "Paper" },
+    { "id": "dataset", "zh": "数据集", "en": "Dataset" },
+    { "id": "company", "zh": "公司或机构", "en": "Company or lab" }
+  ],
+  "stages": [
+    { "id": "stable", "zh": "正式版", "en": "Stable", "status": "active" },
+    { "id": "preview", "zh": "预览", "en": "Preview", "status": "preview" },
+    { "id": "pending", "zh": "待核实", "en": "Unverified", "status": "rumor" },
+    { "id": "deprecated", "zh": "已弃用", "en": "Deprecated", "status": "deprecated" },
+    { "id": "retired", "zh": "已退役", "en": "Retired", "status": "deprecated" }
+  ],
+  "statuses": [
+    { "id": "active", "zh": "可用", "en": "Active" },
+    { "id": "preview", "zh": "预览", "en": "Preview" },
+    { "id": "rumor", "zh": "待核实", "en": "Unverified" },
+    { "id": "deprecated", "zh": "已弃用", "en": "Deprecated" }
+  ],
+  "requestKinds": [
+    "model",
+    "coding",
+    "work",
+    "builder",
+    "infrastructure",
+    "research",
+    "organizations",
+    "other"
+  ],
+  "requestExamples": {
+    "model": { "zh": "如 GPT、Claude、Qwen", "en": "e.g. GPT, Claude, Qwen" },
+    "coding": { "zh": "如 Cursor、Claude Code", "en": "e.g. Cursor, Claude Code" },
+    "work": { "zh": "如 Manus、WorkBuddy", "en": "e.g. Manus, WorkBuddy" },
+    "builder": { "zh": "如 Dify、Coze", "en": "e.g. Dify, Coze" },
+    "infrastructure": { "zh": "如 LangChain、MCP", "en": "e.g. LangChain, MCP" },
+    "research": { "zh": "评测基准、论文或数据集", "en": "Benchmark, paper or dataset" },
+    "organizations": { "zh": "公司或研究机构", "en": "Company or lab" },
+    "other": { "zh": "不确定放哪一类", "en": "Not sure which category" }
+  },
+  "legacyRequestKinds": {
+    "product": { "zh": "应用产品", "en": "Product", "category": null },
+    "tool": { "zh": "开发工具", "en": "Developer tool", "category": "infrastructure" },
+    "organization": { "zh": "组织", "en": "Organization", "category": "organizations" },
+    "paper": { "zh": "论文", "en": "Paper", "category": "research" },
+    "benchmark": { "zh": "评测", "en": "Benchmark", "category": "research" }
+  }
+}

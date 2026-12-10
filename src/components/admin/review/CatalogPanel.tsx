@@ -26,11 +26,11 @@ export function CatalogPanel({ context }: { context: ReviewViewModel }) {
             <div>
               <h2 className="flex items-center gap-2 font-serif text-2xl font-semibold">
                 <Braces className="h-5 w-5 text-signal" />
-                知识目录编辑器
+                关系、时间线和资料正文（JSON）
               </h2>
               <p className="mt-2 max-w-3xl text-sm text-muted-foreground">
-                新增或更新模型、应用、开发材料、评测和组织，并补充来源、时间线与关系。只有模型具体版本填写
-                familyId 后，知识库、详情、图谱与版本对比会自动读取。
+                名称、分类、阶段、下线日期、替代型号等字段请用上方“编辑条目”。这里只补充关系、时间线，或整段替换条目的资料正文；相同
+                ID 会覆盖原记录。
               </p>
             </div>
             <div className="flex rounded-md border border-border p-1">
@@ -41,7 +41,7 @@ export function CatalogPanel({ context }: { context: ReviewViewModel }) {
                   variant={catalogKind === kind ? "default" : "ghost"}
                   onClick={() => switchCatalogKind(kind)}
                 >
-                  {kind === "entity" ? "实体 / 版本" : kind === "relation" ? "关系" : "时间线"}
+                  {kind === "entity" ? "整条实体（高级）" : kind === "relation" ? "关系" : "时间线"}
                 </Button>
               ))}
             </div>

@@ -184,6 +184,8 @@ class ModelReleaseMetadata(CamelModel):
     catalog_current: bool | None = None
     released_at: str | None = None
     retirement_not_before: str | None = None
+    # Set by staff when the provider names a successor; automatic updates use lifecycle_update.
+    replacement_id: str | None = Field(default=None, exclude_if=lambda value: value is None)
     last_verified_at: str
     access_channels: list[ModelAccessChannel] = Field(default_factory=list)
     # Written when an approved official lifecycle fact changed the stage or date.
@@ -213,6 +215,8 @@ class Entity(CamelModel):
     origin: LocalizedText | None = None
     status: Literal["active", "deprecated", "preview", "rumor"]
     tags: list[str]
+    # Browse category chosen by staff; None derives it from type and tags.
+    category: str | None = Field(default=None, exclude_if=lambda value: value is None)
     latest_version: str | None = None
     first_released_at: str | None = None
     last_updated_at: str
@@ -223,6 +227,13 @@ class Entity(CamelModel):
     capabilities: list[Capability] | None = None
     metrics: list[Metric] | None = None
     knowledge: EntityKnowledge | None = None
+
+    @model_validator(mode="after")
+    def known_category(self) -> Entity:
+        from .entity_taxonomy import check_category
+
+        check_category(self.type, self.category)
+        return self
 
 
 ChangeKind = Literal[

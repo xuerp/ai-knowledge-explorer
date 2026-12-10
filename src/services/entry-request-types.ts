@@ -1,8 +1,11 @@
+import type { EntryRequestCategory } from "@/domain/taxonomy";
+
 export type EntryRequestStatus = "pending" | "in-review" | "resolved" | "rejected";
 export interface EntryRequestPayload {
   requestId: string;
   name: string;
-  entityType: "model" | "product" | "organization" | "tool" | "paper" | "benchmark" | "other";
+  /** A browse category from the taxonomy, or an older kind on requests saved before it. */
+  entityType: EntryRequestCategory | "product" | "organization" | "tool" | "paper" | "benchmark";
   sourceUrl: string;
   reason: string;
 }
@@ -65,6 +68,14 @@ export interface EntryModelCreate {
   version: number;
   name: string;
   familyId: string;
+  officialUrl: string;
+  reviewerNote?: string;
+}
+export interface EntryEntityCreate {
+  version: number;
+  name: string;
+  category: string;
+  entityType?: string;
   officialUrl: string;
   reviewerNote?: string;
 }
