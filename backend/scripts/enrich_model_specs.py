@@ -261,7 +261,7 @@ def build():
         "e-gemini-31-flash-live",
         {},
         ["gemini-changelog"],
-        "Changelog announces this preview on March 26, 2026, but the existing official lifecycle date conflicts. Keep first release unresolved until reconciled.",
+        "Official changelog explicitly announces this API preview on March 26, 2026.",
     )
 
     # Alibaba Cloud Beijing prices and exact dated snapshots.
@@ -653,7 +653,7 @@ def build():
         "e-gemini-31-flash-tts",
         {},
         ["gemini-changelog"],
-        "Changelog announces this preview on April 15, 2026, but the existing official lifecycle date conflicts. Keep first release unresolved until reconciled.",
+        "Official changelog: Launched Gemini 3.1 Flash TTS Preview on April 15, 2026.",
     )
     add(
         "e-gemini-35-transcribe",
@@ -737,7 +737,9 @@ def build():
         "policy": "Exact official model/channel only; historical and non-token billing explicitly labeled",
         "entries": entries,
         "unresolved": unresolved,
-        "releaseConflicts": ["e-gemini-31-flash-live", "e-gemini-31-flash-tts"],
+        # Resolved 2026-12-11: the changelog date is the release date for both
+        # 3.1 Flash previews; the deprecations-table date is kept as a catalog note.
+        "releaseConflicts": [],
     }
     LEDGER.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(

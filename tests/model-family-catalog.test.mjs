@@ -297,15 +297,27 @@ test("stable histories cover actual iterations and every dated release has a fam
     assert.ok(events.every((event) => !["conflict", "unverified"].includes(event.confidence)));
     assert.ok(events.every((event, index) => !index || events[index - 1].date >= event.date));
   }
-  // Google's lifecycle table and dated changelog disagree for these previews.
-  // Neither official date can silently become a confirmed first-release date.
-  for (const id of ["e-gemini-31-flash-live", "e-gemini-31-flash-tts"]) {
+  // Google's deprecations table and dated changelog give different dates for these
+  // previews. The changelog date is the release date; the table date stays a note.
+  for (const [id, date, tableDate] of [
+    ["e-gemini-31-flash-live", "2026-03-26", "2026-03-11"],
+    ["e-gemini-31-flash-tts", "2026-04-15", "2026-02-26"],
+  ]) {
     const version = snapshot.entities.find((entity) => entity.id === id);
-    assert.equal(version.release.releasedAt, null);
-    assert.equal(version.firstReleasedAt, null);
-    assert.ok(snapshot.timeline[id].some((event) => event.confidence === "conflict"));
-    assert.ok(version.knowledge.keyPoints.some((point) => point.sourceIds.length >= 2));
+    assert.equal(version.release.releasedAt, date);
+    assert.equal(version.firstReleasedAt, date);
+    const releases = snapshot.timeline[id].filter((event) => event.kind === "release");
+    assert.deepEqual(
+      releases.map((event) => [event.date, event.confidence]),
+      [[date, "verified"]],
+    );
+    assert.ok(snapshot.timeline[id].every((event) => event.confidence !== "conflict"));
+    assert.ok(version.knowledge.keyPoints[0].description.zh.includes(tableDate));
   }
+  const tts = snapshot.entities.find((entity) => entity.id === "e-gemini-31-flash-tts");
+  assert.equal(tts.release.stage, "deprecated");
+  assert.equal(tts.release.retirementNotBefore, "2026-12-18");
+  assert.equal(tts.release.replacementId, "e-gemini-38-flash-tts");
   const kimi = groupModelProductLines(snapshot.entities.filter((e) => e.familyId === "e-kimi"));
   const flagship = kimi.find((line) => line.id === "kimi-flagship");
   assert.ok(flagship.versions.some((e) => e.id === "e-kimi-k2"));

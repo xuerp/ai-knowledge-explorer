@@ -122,9 +122,29 @@ def automation_candidates(session: Session, now: datetime, limit: int) -> list[E
     )
 
 
+def collection_url(url: str) -> str:
+    """The page automation reads for a request URL.
+
+    A GitHub repository home page is mostly navigation and github.com is not on
+    the collection allow-list; its README is the same official text, served by
+    raw.githubusercontent.com from the default branch (HEAD).
+    """
+    parsed = urlsplit(url or "")
+    parts = [part for part in parsed.path.split("/") if part]
+    if (
+        parsed.scheme == "https"
+        and (parsed.hostname or "").casefold() in {"github.com", "www.github.com"}
+        and len(parts) == 2
+        and not parsed.query
+    ):
+        owner, repo = parts[0], parts[1].removesuffix(".git")
+        return f"https://raw.githubusercontent.com/{owner}/{repo}/HEAD/README.md"
+    return url
+
+
 def skip_reason(row: EntryRequestRecord, allowed: tuple[str, ...]) -> str | None:
     """Why a request cannot be handled automatically, in Chinese, or None."""
-    parsed = urlsplit(row.source_url or "")
+    parsed = urlsplit(collection_url(row.source_url or ""))
     host = (parsed.hostname or "").casefold()
     if parsed.scheme != "https" or not host or host in PLACEHOLDER_HOSTS:
         return "没有可访问的官方页面，需要人工找到来源后处理。"
@@ -150,13 +170,14 @@ def request_source(session: Session, row: EntryRequestRecord, now: datetime) -> 
     A request-owned source is active for extraction scope only: it is never put on
     the collection schedule, so it does not add recurring fetches.
     """
-    target = normalize_source_url(row.source_url)
+    url = collection_url(row.source_url)
+    target = normalize_source_url(url)
     for existing in session.scalars(select(SourceRecord)):
         if normalize_source_url(existing.url) == target:
             return existing
     source = SourceRecord(
         id=request_source_id(row),
-        url=row.source_url.rstrip("/"),
+        url=url.rstrip("/"),
         title=f"收录请求：{row.name}"[:500],
         publisher=vendor_for_host(urlsplit(row.source_url).hostname)
         or urlsplit(row.source_url).hostname
