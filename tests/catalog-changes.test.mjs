@@ -26,7 +26,8 @@ test("all API shutdown events use the retirement category", () => {
       }),
     ),
   );
-  assert.equal(shutdowns.length, 6);
+  // Includes the Hy4 preview TokenHub API shutdown on 2026-12-07.
+  assert.equal(shutdowns.length, 7);
   assert.ok(shutdowns.every((event) => event.kind === "deprecated"));
 });
 
@@ -44,8 +45,9 @@ test("access classification requires matching timeline and dated claim semantics
 test("reviewed non-release events contain dated evidence, differences and affected scope", () => {
   const changes = catalogChanges(snapshot);
   const events = changes.filter((item) => item.kind !== "new");
-  assert.equal(events.length, 81);
-  assert.equal(changes.length, 291);
+  // 2026-12-11 added the 3.1 Flash TTS deprecation and the Hy4 preview shutdown.
+  assert.equal(events.length, 83);
+  assert.equal(changes.length, 295);
   assert.deepEqual(
     new Set(events.map((item) => item.kind)),
     new Set(["updated", "deprecated", "pricing", "availability", "benchmark"]),
@@ -72,7 +74,8 @@ test("non-release coverage spans every family and preserves event dates versus p
         return entity.familyId ?? entity.id;
       }),
     ).size,
-    8,
+    // Hunyuan joined on 2026-12-11 with the Hy4 preview API shutdown.
+    9,
   );
   for (const [slug, occurred, published] of [
     ["kimi-k2-turbo-price-cut", "2025-11-06", "2025-11-07"],
@@ -140,7 +143,8 @@ test("all confirmed releases produce unique, date-exact, sourced changes across 
   const changes = catalogReleaseChanges(snapshot);
   const entities = new Map(snapshot.entities.map((entity) => [entity.id, entity]));
   // Lite 0428 remains in the catalog, but its suffix cannot establish a release day.
-  assert.equal(changes.length, 210);
+  // The Gemini 3.1 Flash Live and TTS releases were confirmed on 2026-12-11.
+  assert.equal(changes.length, 212);
   assert.equal(new Set(changes.map((change) => change.entityId)).size, changes.length);
   assert.equal(new Set(changes.map((change) => entities.get(change.entityId).familyId)).size, 13);
   assert.equal(changes[0].entityId, "e-gemini-4-neon");

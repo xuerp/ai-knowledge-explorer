@@ -1,3 +1,4 @@
+import dataclasses
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -534,3 +535,52 @@ def test_budget_refusal_names_the_limit_and_marks_waiting_requests(tmp_path):
         row = session.get(EntryRequestRecord, "visitor-waiting")
         assert row.auto_state is None
         assert row.auto_detail == "因模型预算暂停而等待：抽取预算的月份已过期。"
+
+
+def test_github_repository_requests_read_the_readme_from_an_allowed_host(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    from app.entry_request_automation import collection_url
+
+    repo = "https://github.com/deepseek-ai/deepseek-harness"
+    readme = "https://raw.githubusercontent.com/deepseek-ai/deepseek-harness/HEAD/README.md"
+    assert collection_url(repo) == readme
+    assert collection_url(repo + "/") == readme
+    # Deeper GitHub pages and other hosts are left alone.
+    assert collection_url(repo + "/issues") == repo + "/issues"
+    assert collection_url("https://example.com/a/b") == "https://example.com/a/b"
+
+    fetched: list[str] = []
+
+    def fake_fetch(self, target, **_):
+        fetched.append(target)
+        return FetchedDocument(
+            content=PAGE,
+            content_type="text/plain",
+            etag=None,
+            last_modified=None,
+            final_url=target,
+        )
+
+    monkeypatch.setattr(SafeHttpFetcher, "fetch", fake_fetch)
+    monkeypatch.setattr(
+        StructuredExtractionService, "extract", lambda *args, **kwargs: [_candidate(readme)]
+    )
+    settings = dataclasses.replace(
+        _settings(tmp_path), fetch_allowed_hosts=("raw.githubusercontent.com",)
+    )
+    automation = {"X-Automation-Token": "test-automation-token-with-at-least-32-characters"}
+    with TestClient(create_app(settings)) as client:
+        with client.app.state.database.session() as session:
+            session.add(_request("req-github", repo, "访客希望收录这个工具。", "DeepSeek Harness"))
+            session.commit()
+        cycle = client.post("/api/v2/automation/run-cycle", headers=automation)
+        assert cycle.status_code == 200, cycle.text
+        requests = cycle.json()["result"]["extraction"]["entryRequests"]
+        assert requests["skipped"] == 0
+        assert requests["attempted"] == 1
+        assert fetched == [readme]
+        with client.app.state.database.session() as session:
+            row = session.get(EntryRequestRecord, "req-github")
+            assert row.auto_state == "candidates"
+            assert row.source_url == repo

@@ -109,6 +109,35 @@ CANONICAL_SOURCE_URL_MIGRATIONS = {
     ),
     # docs.x.ai now answers 301 to docs.grok.com, off the allow-list (checked 2026-12-02).
     "s-grok-release-notes": "https://docs.grok.com/developers/release-notes",
+    # Every ernie.baidu.com path now serves the same 1,376-character script shell. The
+    # Qianfan model list names each ERNIE model with its context and output limits
+    # (checked 2026-12-11; the page says it was updated 2026-12-09).
+    "s-ernie-models": "https://cloud.baidu.com/doc/qianfan-docs/s/7m95lyy43",
+    # The Hy4 API page is about 6 MB, over AI_RADAR_FETCH_MAX_BYTES. The TokenHub model
+    # list (19,718 readable characters) gives hy4, hy4-flash and hy3 limits and notes
+    # that hy4-preview went offline on 2026-12-07 (checked 2026-12-11).
+    "s-tencent-hunyuan-models": "https://cloud.tencent.com/document/product/1823/130051",
+}
+
+# Catalog timeline rows withdrawn from the shipped catalog. A database seeded
+# earlier still holds them; they are removed unless an administrator edited them.
+WITHDRAWN_CATALOG_TIMELINE = (
+    # Replaced on 2026-12-11 by one verified release per preview: the changelog
+    # date is the release date, the deprecations-table date is kept as a note.
+    ("t-history-discrepancy-gemini-31-flash-live", "e-gemini-31-flash-live"),
+    ("t-history-discrepancy-gemini-31-flash-tts", "e-gemini-31-flash-tts"),
+)
+
+# Collection entries that now only redirect to a page another source already
+# collects. The rows stay for history; they are taken off collection unless an
+# administrator has since pointed them somewhere else.
+RETIRED_COLLECTION_SOURCES = {
+    # Answers 200 only after redirecting to the Claude deprecations list, which
+    # s-claude-lifecycle-20261001 already cites (checked 2026-12-11).
+    "s-specs-e-claude-45": "https://platform.claude.com/docs/en/models/sonnet-4-5/overview.md",
+    # About 6 MB, over AI_RADAR_FETCH_MAX_BYTES, so every fetch fails. The TokenHub
+    # model list carries the same Hy4 limits (checked 2026-12-11).
+    "s-hunyuan-hy4-api": "https://cloud.tencent.com/document/product/1823/132252",
 }
 
 MACHINE_SOURCE_CATALOG = (
@@ -226,7 +255,8 @@ MACHINE_SOURCE_CATALOG = (
     },
     {
         "id": "s-ernie-models",
-        "url": "https://ernie.baidu.com/",
+        # ernie.baidu.com only serves a script shell; see CANONICAL_SOURCE_URL_MIGRATIONS.
+        "url": "https://cloud.baidu.com/doc/qianfan-docs/s/7m95lyy43",
         "title": "百度文心模型列表",
         "publisher": "Baidu",
         "fetch_interval_minutes": 1440,
@@ -267,10 +297,11 @@ MACHINE_SOURCE_CATALOG = (
         "fetch_interval_minutes": 1440,
     },
     {
-        # Lists hy4, hy4-flash, hy4-preview and hy3 with context and output limits
-        # (checked 2026-12-02); hunyuan.tencent.com only serves a script shell.
+        # TokenHub model list: hy4, hy4-flash and hy3 with context and output limits
+        # (checked 2026-12-11). hunyuan.tencent.com only serves a script shell and the
+        # Hy4 API page is over the fetch size limit.
         "id": "s-tencent-hunyuan-models",
-        "url": "https://cloud.tencent.com/document/product/1823/132252",
+        "url": "https://cloud.tencent.com/document/product/1823/130051",
         "title": "腾讯混元语言模型列表",
         "publisher": "Tencent",
         "fetch_interval_minutes": 1440,
@@ -551,6 +582,17 @@ class KnowledgeRepository:
             row = session.get(SourceRecord, source_id)
             if row is None or row.url == canonical_url:
                 continue
+            owner = session.scalar(
+                select(SourceRecord).where(
+                    SourceRecord.url == canonical_url, SourceRecord.id != source_id
+                )
+            )
+            if owner is not None:
+                # The page already has its own row (URLs are unique). That row
+                # becomes the collector and this one leaves collection.
+                if not row.fetch_url:
+                    self._retire_collection(row)
+                continue
             # An administrator who already pointed collection at the canonical page
             # keeps the probe and schedule; only the evidence URL is corrected.
             if row.fetch_url and row.fetch_url.rstrip("/") == canonical_url.rstrip("/"):
@@ -564,6 +606,11 @@ class KnowledgeRepository:
             row.last_probe_error = None
             row.last_probe_content_type = None
             row.last_probe_readable_characters = None
+
+        for source_id, retired_url in RETIRED_COLLECTION_SOURCES.items():
+            row = session.get(SourceRecord, source_id)
+            if row is not None and row.url == retired_url and not row.fetch_url:
+                self._retire_collection(row)
 
         # Retain the original source row for audit history, but never schedule
         # collection from the withdrawn demo homepage. Administrator edits win.
@@ -698,6 +745,11 @@ class KnowledgeRepository:
                     row.payload_json = serialized
                     row.updated_at = now
 
+        for key in WITHDRAWN_CATALOG_TIMELINE:
+            row = session.get(KnowledgeTimelineRecord, key)
+            if row is not None and self._catalog_owned(row.payload_json):
+                session.delete(row)
+
         known_relation_ids = set(session.scalars(select(KnowledgeRelationRecord.id)).all())
         for edge in seed.graph.edges:
             row = (
@@ -728,6 +780,21 @@ class KnowledgeRepository:
                 row.payload_json = serialized
                 row.updated_at = now
         session.commit()
+
+    @staticmethod
+    def _catalog_owned(payload_json: str) -> bool:
+        stored = json.loads(payload_json)
+        previous_hash = stored.pop("_catalogSeedHash", None)
+        digest = hashlib.sha256(
+            json.dumps(stored, sort_keys=True, ensure_ascii=False).encode()
+        ).hexdigest()
+        return previous_hash is not None and previous_hash == digest
+
+    @staticmethod
+    def _retire_collection(row: SourceRecord) -> None:
+        row.active = False
+        row.fetch_enabled = False
+        row.next_fetch_at = None
 
     @staticmethod
     def _catalog_seed_payload(

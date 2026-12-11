@@ -8,6 +8,7 @@ from ..entry_request_automation import (
     automation_candidates,
     clear_budget_wait,
     close_reviewed_requests,
+    collection_url,
     mark_budget_wait,
     record_outcome,
     reopen_allowed_skips,
@@ -83,7 +84,7 @@ class EntryRequestServices:
                 {"sourceId": source.id, "kind": kind},
             )
             session.commit()
-            document = self.fetcher.fetch(row.source_url)
+            document = self.fetcher.fetch(collection_url(row.source_url))
             ingested = self.ingestion.ingest_document(
                 session, source.id, DocumentIngestRequest(content=document.content)
             )

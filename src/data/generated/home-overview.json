@@ -8,10 +8,10 @@
       "en": "Showing a fixed sample snapshot, not live product facts; verify important conclusions against sources and dates."
     }
   },
-  "catalogUpdatedAt": "2026-11-21",
+  "catalogUpdatedAt": "2026-12-11",
   "entityCount": 271,
-  "claimCount": 386,
-  "sourcedClaimCount": 386,
+  "claimCount": 388,
+  "sourcedClaimCount": 388,
   "relationshipCount": 48,
   "entities": [
     {
@@ -79,12 +79,6 @@
       "latestVersion": "ERNIE 5.1 · 5.0 · X1.1 Preview · 4.5 Turbo"
     },
     {
-      "id": "e-openai",
-      "type": "company",
-      "slug": "openai",
-      "name": { "zh": "OpenAI", "en": "OpenAI" }
-    },
-    {
       "id": "e-mcp",
       "type": "framework",
       "slug": "mcp",
@@ -117,7 +111,25 @@
       "name": { "zh": "腾讯混元", "en": "Tencent Hunyuan" },
       "familyId": null,
       "vendor": "Tencent",
-      "latestVersion": "Hy4 · Hy4 flash · Hy4 preview"
+      "latestVersion": "Hy4 · Hy4 flash"
+    },
+    {
+      "id": "e-hy4-preview",
+      "type": "model",
+      "slug": "hy4-preview",
+      "name": { "zh": "Hy4 preview", "en": "Hy4 preview" },
+      "familyId": "e-hunyuan",
+      "vendor": "Tencent",
+      "latestVersion": null
+    },
+    {
+      "id": "e-tencent",
+      "type": "company",
+      "slug": "tencent",
+      "name": { "zh": "腾讯", "en": "Tencent" },
+      "familyId": null,
+      "vendor": "Tencent",
+      "latestVersion": null
     },
     {
       "id": "e-minimax",
@@ -161,14 +173,6 @@
       "vendor": "SpaceXAI"
     },
     {
-      "id": "e-gpt-62-astra",
-      "type": "model",
-      "slug": "gpt-6.2-astra",
-      "name": { "zh": "GPT-6.2 Astra", "en": "GPT-6.2 Astra" },
-      "familyId": "e-gpt",
-      "vendor": "OpenAI"
-    },
-    {
       "id": "e-gpt-62-sol",
       "type": "model",
       "slug": "gpt-6.2-sol",
@@ -187,10 +191,21 @@
   ],
   "evidence": [
     { "id": "s-traecode-overview", "url": "https://docs.trae.cn/ide_what-is-trae-code" },
-    { "id": "s-grok-build", "url": "https://x.ai/build" },
-    { "id": "s-openai-catalog-20261001", "url": "https://developers.openai.com/api/docs/models" }
+    {
+      "id": "s-hy4-announcement",
+      "url": "https://www.tencent.com/tencent-releases-and-open-sources-tencent-hy4-preview/"
+    },
+    { "id": "s-grok-build", "url": "https://x.ai/build" }
   ],
   "changes": [
+    {
+      "id": "change-event-t-hunyuan-hy4-preview-offline-20261207",
+      "entityId": "e-hy4-preview",
+      "date": "2026-12-07",
+      "summary": { "zh": "Hy4 preview 下线", "en": "Hy4 preview offline" },
+      "confidence": "verified",
+      "sourceIds": ["s-tokenhub-hy4-preview-offline-20261211"]
+    },
     {
       "id": "change-release-e-gemini-4-neon",
       "entityId": "e-gemini-4-neon",
@@ -206,14 +221,6 @@
       "summary": { "zh": "GPT-6.2 Sol 发布", "en": "GPT-6.2 Sol released" },
       "confidence": "verified",
       "sourceIds": ["s-openai-gpt-62-announcement", "s-gpt-6-2-sol-model-card"]
-    },
-    {
-      "id": "change-release-e-gpt-62-astra",
-      "entityId": "e-gpt-62-astra",
-      "date": "2026-11-17",
-      "summary": { "zh": "GPT-6.2 Astra 发布", "en": "GPT-6.2 Astra released" },
-      "confidence": "verified",
-      "sourceIds": ["s-openai-gpt-62-announcement", "s-gpt-6-2-astra-model-card"]
     }
   ],
   "featuredRelations": [
@@ -234,13 +241,12 @@
       "sourceIds": ["s-traecode-overview"]
     },
     {
-      "id": "r1",
-      "fromId": "e-gpt",
-      "toId": "e-openai",
+      "id": "r-intake-e-hunyuan-e-tencent",
+      "fromId": "e-hunyuan",
+      "toId": "e-tencent",
       "kind": "developed-by",
       "confidence": "verified",
-      "sourceIds": ["s-openai-catalog-20261001"],
-      "label": { "zh": "OpenAI 官方型号目录", "en": "OpenAI official model catalog" }
+      "sourceIds": ["s-hy4-announcement"]
     }
   ],
   "researchQuestions": [

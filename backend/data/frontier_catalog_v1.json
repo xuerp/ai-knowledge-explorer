@@ -959,6 +959,153 @@
       "metrics": []
     },
     {
+      "id": "e-hy4-preview",
+      "type": "model",
+      "slug": "hy4-preview",
+      "name": {
+        "zh": "Hy4 preview",
+        "en": "Hy4 preview"
+      },
+      "summary": {
+        "zh": "Hy4 preview 的 TokenHub API（hy4-preview）已于 2026-12-07 下线；Hugging Face 上的开放权重不受影响。调用请改用 Hy4 或 Hy4 flash。",
+        "en": "The Hy4 preview TokenHub API (hy4-preview) went offline on 2026-12-07; the open weights on Hugging Face are unaffected. Use Hy4 or Hy4 flash for API calls."
+      },
+      "vendor": "Tencent",
+      "origin": {
+        "zh": "国内",
+        "en": "Domestic"
+      },
+      "status": "deprecated",
+      "tags": ["LLM", "开源", "上下文", "代码"],
+      "latestVersion": null,
+      "firstReleasedAt": null,
+      "lastUpdatedAt": "2026-12-11",
+      "aliases": ["混元", "Hunyuan", "Hy3", "Hy4"],
+      "familyId": "e-hunyuan",
+      "release": {
+        "generation": "4",
+        "variant": "preview",
+        "releaseId": "hy4-preview",
+        "apiModelIds": ["hy4-preview"],
+        "stage": "retired",
+        "productLine": {
+          "id": "hy4-general",
+          "name": {
+            "zh": "Hy4 通用模型",
+            "en": "Hy4 general models"
+          },
+          "positioning": {
+            "zh": "面向长上下文理解、推理与应用集成。",
+            "en": "Long-context understanding, reasoning and application integration."
+          }
+        },
+        "catalogCurrent": false,
+        "releasedAt": "2026-08-28",
+        "retirementNotBefore": null,
+        "lastVerifiedAt": "2026-12-11",
+        "accessChannels": [
+          {
+            "type": "open-weights",
+            "provider": "Tencent",
+            "modelId": null,
+            "url": "https://huggingface.co/tencent/Hy4-preview"
+          }
+        ],
+        "replacementId": "e-hunyuan-hy4"
+      },
+      "specs": {
+        "contextWindow": ">1M tokens",
+        "inputPrice": "按 TokenHub 当前计费核对",
+        "outputPrice": "按 TokenHub 当前计费核对",
+        "modalities": "文本",
+        "toolUse": "工具调用；由接入产品控制执行",
+        "availability": "TokenHub API 已于 2026-12-07 下线 · 开放权重仍可下载"
+      },
+      "capabilities": null,
+      "metrics": null,
+      "knowledge": {
+        "introduction": [
+          {
+            "zh": "Hy4 preview 的 TokenHub API（hy4-preview）已于 2026-12-07 下线；Hugging Face 上的开放权重不受影响。调用请改用 Hy4 或 Hy4 flash。",
+            "en": "The Hy4 preview TokenHub API (hy4-preview) went offline on 2026-12-07; the open weights on Hugging Face are unaffected. Use Hy4 or Hy4 flash for API calls."
+          }
+        ],
+        "significance": {
+          "zh": "按任务、使用入口和权限范围比较，并查看原始资料。",
+          "en": "Compare task fit, interfaces and permissions using original sources."
+        },
+        "keyPoints": [
+          {
+            "title": {
+              "zh": "代表版本",
+              "en": "Reviewed version"
+            },
+            "description": {
+              "zh": "2026 年 8 月 28 日发布的 Hy4 preview 面向编码、办公和科研任务。",
+              "en": "Hy4 preview, announced on August 28, 2026, targets coding, office and research tasks."
+            },
+            "sourceIds": ["s-hy4-announcement"]
+          },
+          {
+            "title": {
+              "zh": "使用入口",
+              "en": "Interfaces"
+            },
+            "description": {
+              "zh": "公告列出开放权重、TokenHub API，以及 WorkBuddy 等应用入口。",
+              "en": "The announcement lists open weights, TokenHub APIs and apps including WorkBuddy."
+            },
+            "sourceIds": ["s-hy4-announcement"]
+          },
+          {
+            "title": {
+              "zh": "架构与阶段",
+              "en": "Architecture and stage"
+            },
+            "description": {
+              "zh": "腾讯公告列出 770B 总参数、49B 激活参数与超过 1M 上下文；公告时为 preview，TokenHub API 已于 2026-12-07 下线。",
+              "en": "Tencent's announcement lists 770B total, 49B active parameters and over 1M context; announced as a preview, its TokenHub API went offline on 2026-12-07."
+            },
+            "sourceIds": ["s-hy4-announcement"]
+          }
+        ],
+        "useCases": [
+          {
+            "title": {
+              "zh": "生产力任务",
+              "en": "Productivity tasks"
+            },
+            "description": {
+              "zh": "比较长文档、代码库和办公分析任务的实际结果。",
+              "en": "Evaluate long-document, repository and office-analysis tasks."
+            }
+          },
+          {
+            "title": {
+              "zh": "部署选择",
+              "en": "Deployment choice"
+            },
+            "description": {
+              "zh": "分别核对应用入口、API 和开放权重的使用条件。",
+              "en": "Compare conditions for app, API and open-weight access."
+            }
+          }
+        ],
+        "limitations": [
+          {
+            "zh": "这里只收录本轮核验的代表版本，不宣称完整历史；资料核验日与发布日期分别记录。",
+            "en": "This intake covers reviewed representative versions, not a complete history; review and release dates are distinct."
+          },
+          {
+            "zh": "以具体版本核对接入方式、费用和任务效果，厂商评测不等于业务验收。",
+            "en": "Evaluate exact versions for access, cost and task performance; vendor benchmarks do not replace acceptance."
+          }
+        ],
+        "officialUrl": "https://hy.tencent.ai/",
+        "sections": []
+      }
+    },
+    {
       "id": "e-gpt",
       "type": "model",
       "slug": "gpt",
@@ -2828,8 +2975,8 @@
       ],
       "status": "active",
       "tags": ["具体版本", "Gemini Live", "预览版"],
-      "firstReleasedAt": null,
-      "lastUpdatedAt": "2026-10-05",
+      "firstReleasedAt": "2026-03-26",
+      "lastUpdatedAt": "2026-12-11",
       "release": {
         "generation": "Gemini 3.1",
         "variant": "Flash Live",
@@ -2847,8 +2994,8 @@
             "en": "Real-time voice, video, and bidirectional interaction"
           }
         },
-        "releasedAt": null,
-        "lastVerifiedAt": "2026-10-05",
+        "releasedAt": "2026-03-26",
+        "lastVerifiedAt": "2026-12-11",
         "accessChannels": [
           {
             "type": "official-api",
@@ -2868,14 +3015,17 @@
         "keyPoints": [
           {
             "title": {
-              "zh": "官方日期差异",
-              "en": "Official date discrepancy"
+              "zh": "发布日期",
+              "en": "Release date"
             },
             "description": {
-              "zh": "官方日期存在差异：生命周期表登记 2026-03-11，更新日志发布节点为 2026-03-26。首次发布日期待核实，保留两份记录。",
-              "en": "Official date discrepancy: lifecycle table 2026-03-11, release notes 2026-03-26. First release remains unconfirmed; both records are preserved."
+              "zh": "按更新日志记为 2026-03-26 发布。官方弃用表的 Release date 一栏写的是 2026-03-11，这里只作说明，不作为发布日。",
+              "en": "Recorded as released on 2026-03-26, the changelog date. The deprecations table lists 2026-03-11 as its release date; that is kept as a note, not used as the release date."
             },
-            "sourceIds": ["s-history-google-lifecycle", "s-history-google-changelog"]
+            "sourceIds": [
+              "s-gemini-31-flash-live-launch-20260326",
+              "s-gemini-31-preview-lifecycle-20261211"
+            ]
           },
           {
             "title": {
@@ -2884,7 +3034,7 @@
             },
             "description": {
               "zh": "按具体型号和调用渠道核对；价格为 2026-10-05 记录的官方资料快照。使用标准付费层价格，排除 Batch 和缓存折扣；模态、上下文长度及工具费用按官方条件区分。",
-              "en": "Gemini Developer API Standard paid tier; includes thinking tokens. Input price: $0.75 (text)$3.00 or $0.005/min (audio)$1.00 or $0.002/min (image/video) | Output price (including thinking tokens): $4.50 (text)$12.00 or $0.018/min (audio)\nOfficial changelog explicitly announces this API preview on March 26, 2026.\nExisting official lifecycle and changelog dates conflict; first release remains unresolved.\nChangelog announces this preview on March 26, 2026, but the existing official lifecycle date conflicts. Keep first release unresolved until reconciled.\nVerified: 2026-10-05"
+              "en": "Gemini Developer API Standard paid tier; includes thinking tokens. Input price: $0.75 (text)$3.00 or $0.005/min (audio)$1.00 or $0.002/min (image/video) | Output price (including thinking tokens): $4.50 (text)$12.00 or $0.018/min (audio)\nOfficial changelog explicitly announces this API preview on March 26, 2026.\nVerified: 2026-10-05"
             },
             "sourceIds": [
               "s-specs-e-gemini-31-flash-live",
@@ -2912,8 +3062,8 @@
         ],
         "limitations": [
           {
-            "zh": "本次复核更新发布日；当前接口、计费和限制仍需按对应模型文档核对。",
-            "en": "This review corrects release chronology; verify current endpoints, pricing and limits in the model documentation."
+            "zh": "规格与价格是 2026-10-05 的官方资料快照；当前接口、计费和限制仍需按对应模型文档核对。",
+            "en": "Specifications and prices are an official snapshot from 2026-10-05; verify current endpoints, pricing and limits in the model documentation."
           }
         ],
         "sections": [
@@ -2925,7 +3075,7 @@
             },
             "summary": {
               "zh": "按具体型号和调用渠道核对；价格为 2026-10-05 记录的官方资料快照。使用标准付费层价格，排除 Batch 和缓存折扣；模态、上下文长度及工具费用按官方条件区分。",
-              "en": "Gemini Developer API Standard paid tier; includes thinking tokens. Input price: $0.75 (text)$3.00 or $0.005/min (audio)$1.00 or $0.002/min (image/video) | Output price (including thinking tokens): $4.50 (text)$12.00 or $0.018/min (audio)\nOfficial changelog explicitly announces this API preview on March 26, 2026.\nExisting official lifecycle and changelog dates conflict; first release remains unresolved.\nChangelog announces this preview on March 26, 2026, but the existing official lifecycle date conflicts. Keep first release unresolved until reconciled.\nVerified: 2026-10-05"
+              "en": "Gemini Developer API Standard paid tier; includes thinking tokens. Input price: $0.75 (text)$3.00 or $0.005/min (audio)$1.00 or $0.002/min (image/video) | Output price (including thinking tokens): $4.50 (text)$12.00 or $0.018/min (audio)\nOfficial changelog explicitly announces this API preview on March 26, 2026.\nVerified: 2026-10-05"
             },
             "items": [
               {
@@ -3369,8 +3519,8 @@
         "en": "Overseas"
       },
       "summary": {
-        "zh": "上一代 TTS 预览型号，官方建议迁移至 3.8 TTS。",
-        "en": "A legacy TTS preview; Google recommends migrating to the 3.8 TTS models."
+        "zh": "上一代 TTS 预览型号，2026-12-18 停止服务，官方推荐改用 3.8 Flash TTS 或 3.8 Flash-Lite TTS。",
+        "en": "A legacy TTS preview shutting down on 2026-12-18; Google recommends 3.8 Flash TTS or 3.8 Flash-Lite TTS."
       },
       "specs": {
         "modalities": "文本输入；音频输出",
@@ -3386,16 +3536,16 @@
           "confidence": "verified"
         }
       ],
-      "status": "active",
+      "status": "deprecated",
       "tags": ["具体版本", "Gemini TTS", "预览版"],
-      "firstReleasedAt": null,
-      "lastUpdatedAt": "2026-10-05",
+      "firstReleasedAt": "2026-04-15",
+      "lastUpdatedAt": "2026-12-11",
       "release": {
         "generation": "Gemini 3.1",
         "variant": "Flash TTS",
         "releaseId": "gemini-3.1-flash-tts-preview",
         "apiModelIds": ["gemini-3.1-flash-tts-preview"],
-        "stage": "preview",
+        "stage": "deprecated",
         "productLine": {
           "id": "gemini-tts",
           "name": {
@@ -3407,8 +3557,8 @@
             "en": "Controllable speech synthesis and high-volume audio generation"
           }
         },
-        "releasedAt": null,
-        "lastVerifiedAt": "2026-10-05",
+        "releasedAt": "2026-04-15",
+        "lastVerifiedAt": "2026-12-11",
         "accessChannels": [
           {
             "type": "official-api",
@@ -3416,26 +3566,32 @@
             "modelId": "gemini-3.1-flash-tts-preview",
             "url": "https://ai.google.dev/gemini-api/docs/models"
           }
-        ]
+        ],
+        "retirementNotBefore": "2026-12-18",
+        "replacementId": "e-gemini-38-flash-tts",
+        "catalogCurrent": false
       },
       "knowledge": {
         "introduction": [
           {
-            "zh": "上一代 TTS 预览型号，官方建议迁移至 3.8 TTS。",
-            "en": "A legacy TTS preview; Google recommends migrating to the 3.8 TTS models."
+            "zh": "上一代 TTS 预览型号，2026-12-18 停止服务，官方推荐改用 3.8 Flash TTS 或 3.8 Flash-Lite TTS。",
+            "en": "A legacy TTS preview shutting down on 2026-12-18; Google recommends 3.8 Flash TTS or 3.8 Flash-Lite TTS."
           }
         ],
         "keyPoints": [
           {
             "title": {
-              "zh": "官方日期差异",
-              "en": "Official date discrepancy"
+              "zh": "发布日期",
+              "en": "Release date"
             },
             "description": {
-              "zh": "官方日期存在差异：生命周期表登记 2026-02-26，更新日志发布节点为 2026-04-15。首次发布日期待核实，保留两份记录。",
-              "en": "Official date discrepancy: lifecycle table 2026-02-26, release notes 2026-04-15. First release remains unconfirmed; both records are preserved."
+              "zh": "按更新日志记为 2026-04-15 发布。官方弃用表的 Release date 一栏写的是 2026-02-26，这里只作说明，不作为发布日。",
+              "en": "Recorded as released on 2026-04-15, the changelog date. The deprecations table lists 2026-02-26 as its release date; that is kept as a note, not used as the release date."
             },
-            "sourceIds": ["s-history-google-lifecycle", "s-history-google-changelog"]
+            "sourceIds": [
+              "s-gemini-31-flash-tts-launch-20260415",
+              "s-gemini-31-preview-lifecycle-20261211"
+            ]
           },
           {
             "title": {
@@ -3444,7 +3600,7 @@
             },
             "description": {
               "zh": "按具体型号和调用渠道核对；价格为 2026-10-05 记录的官方资料快照。使用标准付费层价格，排除 Batch 和缓存折扣；模态、上下文长度及工具费用按官方条件区分。",
-              "en": "Gemini Developer API Standard paid tier; includes thinking tokens. Input price: $1.00 (text) | Output price: $20.00 (audio)\nOfficial changelog: Launched Gemini 3.1 Flash TTS Preview on April 15, 2026.\nExisting official lifecycle and changelog dates conflict; first release remains unresolved.\nChangelog announces this preview on April 15, 2026, but the existing official lifecycle date conflicts. Keep first release unresolved until reconciled.\nVerified: 2026-10-05"
+              "en": "Gemini Developer API Standard paid tier; includes thinking tokens. Input price: $1.00 (text) | Output price: $20.00 (audio)\nOfficial changelog: Launched Gemini 3.1 Flash TTS Preview on April 15, 2026.\nVerified: 2026-10-05"
             },
             "sourceIds": [
               "s-specs-e-gemini-31-flash-tts",
@@ -3472,8 +3628,8 @@
         ],
         "limitations": [
           {
-            "zh": "本次复核更新发布日；当前接口、计费和限制仍需按对应模型文档核对。",
-            "en": "This review corrects release chronology; verify current endpoints, pricing and limits in the model documentation."
+            "zh": "规格与价格是 2026-10-05 的官方资料快照；当前接口、计费和限制仍需按对应模型文档核对。",
+            "en": "Specifications and prices are an official snapshot from 2026-10-05; verify current endpoints, pricing and limits in the model documentation."
           }
         ],
         "sections": [
@@ -3485,7 +3641,7 @@
             },
             "summary": {
               "zh": "按具体型号和调用渠道核对；价格为 2026-10-05 记录的官方资料快照。使用标准付费层价格，排除 Batch 和缓存折扣；模态、上下文长度及工具费用按官方条件区分。",
-              "en": "Gemini Developer API Standard paid tier; includes thinking tokens. Input price: $1.00 (text) | Output price: $20.00 (audio)\nOfficial changelog: Launched Gemini 3.1 Flash TTS Preview on April 15, 2026.\nExisting official lifecycle and changelog dates conflict; first release remains unresolved.\nChangelog announces this preview on April 15, 2026, but the existing official lifecycle date conflicts. Keep first release unresolved until reconciled.\nVerified: 2026-10-05"
+              "en": "Gemini Developer API Standard paid tier; includes thinking tokens. Input price: $1.00 (text) | Output price: $20.00 (audio)\nOfficial changelog: Launched Gemini 3.1 Flash TTS Preview on April 15, 2026.\nVerified: 2026-10-05"
             },
             "items": [
               {
@@ -32394,8 +32550,8 @@
         "en": "Tencent Hunyuan"
       },
       "summary": {
-        "zh": "腾讯混元家族包含 Hy4 正式版、Hy4 flash、Hy4 preview、Hy3 及历史 A13B-Instruct 权重。阶段、许可和使用入口按版本核对。",
-        "en": "Tencent Hunyuan includes Hy4, Hy4 flash, Hy4 preview, Hy3 and historical A13B-Instruct weights. Release status, licensing and access are tracked per version."
+        "zh": "腾讯混元家族包含 Hy4 正式版、Hy4 flash、Hy3 及历史 A13B-Instruct 权重；Hy4 preview 已于 2026-12-07 下线。阶段、许可和使用入口按版本核对。",
+        "en": "Tencent Hunyuan includes Hy4, Hy4 flash, Hy3 and historical A13B-Instruct weights; Hy4 preview went offline on 2026-12-07. Release status, licensing and access are tracked per version."
       },
       "vendor": "Tencent",
       "origin": {
@@ -32404,9 +32560,9 @@
       },
       "status": "active",
       "tags": ["LLM", "开源", "上下文", "代码"],
-      "latestVersion": "Hy4 · Hy4 flash · Hy4 preview",
+      "latestVersion": "Hy4 · Hy4 flash",
       "firstReleasedAt": null,
-      "lastUpdatedAt": "2026-11-20",
+      "lastUpdatedAt": "2026-12-11",
       "aliases": ["混元", "Hunyuan", "Hy3", "Hy4"],
       "familyId": null,
       "release": null,
@@ -32416,8 +32572,8 @@
       "knowledge": {
         "introduction": [
           {
-            "zh": "具体型号包括 Hy4 正式版、Hy4 flash、Hy4 preview、Hy3 和历史 A13B-Instruct 权重，部署与许可须按型号和入口核对。",
-            "en": "Versions include Hy4, Hy4 flash, Hy4 preview, Hy3 and historical A13B-Instruct weights. Deployment and license conditions depend on the specific model and access channel."
+            "zh": "具体型号包括 Hy4 正式版、Hy4 flash、Hy3 和历史 A13B-Instruct 权重；Hy4 preview 已于 2026-12-07 下线。部署与许可须按型号和入口核对。",
+            "en": "Versions include Hy4, Hy4 flash, Hy3 and historical A13B-Instruct weights; Hy4 preview went offline on 2026-12-07. Deployment and license conditions depend on the specific model and access channel."
           }
         ],
         "significance": {
@@ -32453,8 +32609,8 @@
               "en": "Architecture and stage"
             },
             "description": {
-              "zh": "腾讯公告列出 770B 总参数、49B 激活参数与超过 1M 上下文；当前收录阶段为 preview。",
-              "en": "Tencent's announcement lists 770B total, 49B active parameters and over 1M context; recorded as preview."
+              "zh": "腾讯公告列出 770B 总参数、49B 激活参数与超过 1M 上下文；公告时为 preview，Hy4 preview 已于 2026-12-07 下线。",
+              "en": "Tencent's announcement lists 770B total, 49B active parameters and over 1M context; announced as a preview, Hy4 preview went offline on 2026-12-07."
             },
             "sourceIds": ["s-hy4-announcement"]
           },
@@ -42258,6 +42414,89 @@
       "originalLanguage": "en",
       "type": "official",
       "supportsClaimIds": ["c-gemini-4-neon-released"]
+    },
+    {
+      "id": "s-gemini-31-preview-lifecycle-20261211",
+      "title": {
+        "zh": "Gemini API 弃用表：3.1 Flash TTS 与 Live 预览",
+        "en": "Gemini API deprecations: 3.1 Flash TTS and Live previews"
+      },
+      "url": "https://aistudio.google.com/docs/deprecations.md",
+      "publisher": "Google",
+      "publishedAt": "",
+      "collectedAt": "2026-12-11",
+      "verifiedAt": "2026-12-11",
+      "sourceExcerpt": "gemini-3.1-flash-tts-preview | February 26, 2026 | December 18, 2026 | gemini-3.8-flash-tts or gemini-3.8-flash-lite-tts. gemini-3.1-flash-live-preview | March 11, 2026 | No shutdown date announced | gemini-4-live.",
+      "sourceExcerptKind": "quote",
+      "originalLanguage": "en",
+      "type": "official",
+      "supportsClaimIds": ["c-lifecycle-e-gemini-31-flash-tts-20261211"]
+    },
+    {
+      "id": "s-gemini-31-flash-tts-launch-20260415",
+      "title": {
+        "zh": "Gemini API 更新日志：发布 3.1 Flash TTS 预览",
+        "en": "Gemini API changelog: Gemini 3.1 Flash TTS Preview launched"
+      },
+      "url": "https://aistudio.google.com/docs/changelog.md#04-15-2026",
+      "publisher": "Google",
+      "publishedAt": "2026-04-15",
+      "collectedAt": "2026-12-11",
+      "verifiedAt": "2026-12-11",
+      "sourceExcerpt": "April 15, 2026: Launched Gemini 3.1 Flash TTS Preview, our cost-efficient, expressive, and steerable text to speech model.",
+      "sourceExcerptKind": "quote",
+      "originalLanguage": "en",
+      "type": "official"
+    },
+    {
+      "id": "s-gemini-31-flash-live-launch-20260326",
+      "title": {
+        "zh": "Gemini API 更新日志：发布 3.1 Flash Live 预览",
+        "en": "Gemini API changelog: gemini-3.1-flash-live-preview released"
+      },
+      "url": "https://aistudio.google.com/docs/changelog.md#03-26-2026",
+      "publisher": "Google",
+      "publishedAt": "2026-03-26",
+      "collectedAt": "2026-12-11",
+      "verifiedAt": "2026-12-11",
+      "sourceExcerpt": "March 26, 2026: Released gemini-3.1-flash-live-preview, the latest audio-to-audio (A2A) model designed for real-time dialogue and voice-first AI applications.",
+      "sourceExcerptKind": "quote",
+      "originalLanguage": "en",
+      "type": "official"
+    },
+    {
+      "id": "s-gemini-38-flash-lite-tts-replaces-31-20260922",
+      "title": {
+        "zh": "Gemini API 更新日志：3.8 Flash-Lite TTS 替代 3.1 Flash TTS 预览",
+        "en": "Gemini API changelog: 3.8 Flash-Lite TTS replaces the 3.1 Flash TTS preview"
+      },
+      "url": "https://aistudio.google.com/docs/changelog.md#09-22-2026",
+      "publisher": "Google",
+      "publishedAt": "2026-09-22",
+      "collectedAt": "2026-12-11",
+      "verifiedAt": "2026-12-11",
+      "sourceExcerpt": "Gemini 3.8 Flash-Lite TTS (gemini-3.8-flash-lite-tts): Fast, cost-efficient TTS model built to replace gemini-3.1-flash-tts-preview for high-throughput production and real-time voice agent cascades.",
+      "sourceExcerptKind": "quote",
+      "originalLanguage": "en",
+      "type": "official",
+      "supportsClaimIds": ["c-lifecycle-e-gemini-31-flash-tts-20261211"]
+    },
+    {
+      "id": "s-tokenhub-hy4-preview-offline-20261211",
+      "title": {
+        "zh": "腾讯云 TokenHub 模型列表：Hy4 preview 下线",
+        "en": "Tencent Cloud TokenHub model list: Hy4 preview offline"
+      },
+      "url": "https://cloud.tencent.com/document/product/1823/130051#hy4-preview",
+      "publisher": "Tencent Cloud",
+      "publishedAt": "",
+      "collectedAt": "2026-12-11",
+      "verifiedAt": "2026-12-11",
+      "sourceExcerpt": "Hy4 preview（2026-12-07下线） hy4-preview 深度思考（保留式思考） 结构化输出 Function Calling Cache 缓存 1M 960k 64k",
+      "sourceExcerptKind": "quote",
+      "originalLanguage": "zh",
+      "type": "official",
+      "supportsClaimIds": ["c-hunyuan-hy4-preview-offline-20261211"]
     }
   ],
   "claims": [
@@ -48673,6 +48912,41 @@
       "predicate": "official-release-status",
       "objectOrValue": "stable",
       "validFrom": "2026-11-18"
+    },
+    {
+      "id": "c-lifecycle-e-gemini-31-flash-tts-20261211",
+      "entityId": "e-gemini-31-flash-tts",
+      "text": {
+        "zh": "Google 在 2026-09-22 发布 3.8 Flash-Lite TTS 作为它的替代；弃用表列出 2026-12-18 停止服务，推荐改用 gemini-3.8-flash-tts 或 gemini-3.8-flash-lite-tts。",
+        "en": "Google released 3.8 Flash-Lite TTS on 2026-09-22 to replace it; the deprecations table lists shutdown on 2026-12-18 and recommends gemini-3.8-flash-tts or gemini-3.8-flash-lite-tts."
+      },
+      "confidence": "verified",
+      "sourceIds": [
+        "s-gemini-31-preview-lifecycle-20261211",
+        "s-gemini-38-flash-lite-tts-replaces-31-20260922"
+      ],
+      "updatedAt": "2026-12-11",
+      "observedAt": "2026-12-11",
+      "subject": "Gemini 3.1 Flash TTS",
+      "predicate": "scheduled-for-retirement-on",
+      "objectOrValue": "2026-12-18",
+      "validFrom": "2026-09-22"
+    },
+    {
+      "id": "c-hunyuan-hy4-preview-offline-20261211",
+      "entityId": "e-hy4-preview",
+      "text": {
+        "zh": "TokenHub 模型列表标注 Hy4 preview（hy4-preview）于 2026-12-07 下线；仍列出的是 Hy4、Hy4 flash 和 Hy3。",
+        "en": "The TokenHub model list marks Hy4 preview (hy4-preview) offline on 2026-12-07; Hy4, Hy4 flash and Hy3 remain listed."
+      },
+      "confidence": "verified",
+      "sourceIds": ["s-tokenhub-hy4-preview-offline-20261211"],
+      "updatedAt": "2026-12-11",
+      "observedAt": "2026-12-11",
+      "subject": "Hy4 preview",
+      "predicate": "api-shutdown-record",
+      "objectOrValue": "2026-12-07",
+      "validFrom": "2026-12-07"
     }
   ],
   "relations": [
@@ -51218,17 +51492,18 @@
         "id": "t-family-release-gemini-31-flash-live",
         "date": "2026-03-26",
         "title": {
-          "zh": "Gemini 3.1 Flash Live 官方日期存在差异",
-          "en": "Gemini 3.1 Flash Live: conflicting official dates"
+          "zh": "Gemini 3.1 Flash Live 发布",
+          "en": "Gemini 3.1 Flash Live released"
         },
         "summary": {
-          "zh": "官方日期存在差异：生命周期表登记 2026-03-11，更新日志发布节点为 2026-03-26。首次发布日期待核实，保留两份记录。",
-          "en": "Official date discrepancy: lifecycle table 2026-03-11, release notes 2026-03-26. First release remains unconfirmed; both records are preserved."
+          "zh": "具体版本发布节点，按公开日期记录。",
+          "en": "Version release recorded at its public date."
         },
-        "kind": "update",
-        "dateKind": "announcement",
-        "sourceIds": ["s-history-google-lifecycle", "s-history-google-changelog"],
-        "confidence": "conflict"
+        "kind": "release",
+        "dateKind": "release",
+        "sourceIds": ["s-gemini-31-flash-live-launch-20260326"],
+        "confidence": "verified",
+        "releaseEntityId": "e-gemini-31-flash-live"
       },
       {
         "id": "t-family-release-gemini-25-flash-live",
@@ -51285,17 +51560,18 @@
         "id": "t-family-release-gemini-31-flash-tts",
         "date": "2026-04-15",
         "title": {
-          "zh": "Gemini 3.1 Flash TTS 官方日期存在差异",
-          "en": "Gemini 3.1 Flash TTS: conflicting official dates"
+          "zh": "Gemini 3.1 Flash TTS 发布",
+          "en": "Gemini 3.1 Flash TTS released"
         },
         "summary": {
-          "zh": "官方日期存在差异：生命周期表登记 2026-02-26，更新日志发布节点为 2026-04-15。首次发布日期待核实，保留两份记录。",
-          "en": "Official date discrepancy: lifecycle table 2026-02-26, release notes 2026-04-15. First release remains unconfirmed; both records are preserved."
+          "zh": "具体版本发布节点，按公开日期记录。",
+          "en": "Version release recorded at its public date."
         },
-        "kind": "update",
-        "dateKind": "announcement",
-        "sourceIds": ["s-history-google-lifecycle", "s-history-google-changelog"],
-        "confidence": "conflict"
+        "kind": "release",
+        "dateKind": "release",
+        "sourceIds": ["s-gemini-31-flash-tts-launch-20260415"],
+        "confidence": "verified",
+        "releaseEntityId": "e-gemini-31-flash-tts"
       },
       {
         "id": "t-family-release-gemini-25-flash-tts",
@@ -61919,33 +62195,18 @@
         "id": "t-release-history-gemini-31-flash-live",
         "date": "2026-03-26",
         "title": {
-          "zh": "Gemini 3.1 Flash Live 官方日期存在差异",
-          "en": "Gemini 3.1 Flash Live: conflicting official dates"
+          "zh": "Gemini 3.1 Flash Live 发布",
+          "en": "Gemini 3.1 Flash Live released"
         },
         "summary": {
-          "zh": "官方日期存在差异：生命周期表登记 2026-03-11，更新日志发布节点为 2026-03-26。首次发布日期待核实，保留两份记录。",
-          "en": "Official date discrepancy: lifecycle table 2026-03-11, release notes 2026-03-26. First release remains unconfirmed; both records are preserved."
+          "zh": "该具体版本的公开发布；目录核实日另行记录。",
+          "en": "Public release of this version; catalog verification is recorded separately."
         },
-        "kind": "update",
-        "dateKind": "announcement",
-        "sourceIds": ["s-history-google-lifecycle", "s-history-google-changelog"],
-        "confidence": "conflict"
-      },
-      {
-        "id": "t-history-discrepancy-gemini-31-flash-live",
-        "date": "2026-03-11",
-        "dateKind": "announcement",
-        "kind": "update",
-        "title": {
-          "zh": "生命周期表登记日期（与日志有差异）",
-          "en": "Lifecycle-table date differs from release notes"
-        },
-        "summary": {
-          "zh": "官方日期存在差异：生命周期表登记 2026-03-11，更新日志发布节点为 2026-03-26。首次发布日期待核实，保留两份记录。",
-          "en": "Official date discrepancy: lifecycle table 2026-03-11, release notes 2026-03-26. First release remains unconfirmed; both records are preserved."
-        },
-        "confidence": "conflict",
-        "sourceIds": ["s-history-google-lifecycle", "s-history-google-changelog"]
+        "kind": "release",
+        "dateKind": "release",
+        "sourceIds": ["s-gemini-31-flash-live-launch-20260326"],
+        "confidence": "verified",
+        "releaseEntityId": "e-gemini-31-flash-live"
       }
     ],
     "e-gemini-25-flash-live": [
@@ -62010,33 +62271,61 @@
         "id": "t-release-history-gemini-31-flash-tts",
         "date": "2026-04-15",
         "title": {
-          "zh": "Gemini 3.1 Flash TTS 官方日期存在差异",
-          "en": "Gemini 3.1 Flash TTS: conflicting official dates"
+          "zh": "Gemini 3.1 Flash TTS 发布",
+          "en": "Gemini 3.1 Flash TTS released"
         },
         "summary": {
-          "zh": "官方日期存在差异：生命周期表登记 2026-02-26，更新日志发布节点为 2026-04-15。首次发布日期待核实，保留两份记录。",
-          "en": "Official date discrepancy: lifecycle table 2026-02-26, release notes 2026-04-15. First release remains unconfirmed; both records are preserved."
+          "zh": "该具体版本的公开发布；目录核实日另行记录。",
+          "en": "Public release of this version; catalog verification is recorded separately."
         },
-        "kind": "update",
-        "dateKind": "announcement",
-        "sourceIds": ["s-history-google-lifecycle", "s-history-google-changelog"],
-        "confidence": "conflict"
+        "kind": "release",
+        "dateKind": "release",
+        "sourceIds": ["s-gemini-31-flash-tts-launch-20260415"],
+        "confidence": "verified",
+        "releaseEntityId": "e-gemini-31-flash-tts"
       },
       {
-        "id": "t-history-discrepancy-gemini-31-flash-tts",
-        "date": "2026-02-26",
-        "dateKind": "announcement",
-        "kind": "update",
+        "id": "t-lifecycle-e-gemini-31-flash-tts-20261211",
+        "date": "2026-09-22",
         "title": {
-          "zh": "生命周期表登记日期（与日志有差异）",
-          "en": "Lifecycle-table date differs from release notes"
+          "zh": "Gemini 3.1 Flash TTS 弃用，12-18 停止服务",
+          "en": "Gemini 3.1 Flash TTS deprecated; shutdown on Dec 18"
         },
         "summary": {
-          "zh": "官方日期存在差异：生命周期表登记 2026-02-26，更新日志发布节点为 2026-04-15。首次发布日期待核实，保留两份记录。",
-          "en": "Official date discrepancy: lifecycle table 2026-02-26, release notes 2026-04-15. First release remains unconfirmed; both records are preserved."
+          "zh": "Google 在 2026-09-22 发布 3.8 Flash-Lite TTS 作为它的替代；弃用表列出 2026-12-18 停止服务，推荐改用 gemini-3.8-flash-tts 或 gemini-3.8-flash-lite-tts。",
+          "en": "Google released 3.8 Flash-Lite TTS on 2026-09-22 to replace it; the deprecations table lists shutdown on 2026-12-18 and recommends gemini-3.8-flash-tts or gemini-3.8-flash-lite-tts."
         },
-        "confidence": "conflict",
-        "sourceIds": ["s-history-google-lifecycle", "s-history-google-changelog"]
+        "kind": "deprecation",
+        "dateKind": "announcement",
+        "changeKind": "deprecated",
+        "confidence": "verified",
+        "sourceIds": [
+          "s-gemini-38-flash-lite-tts-replaces-31-20260922",
+          "s-gemini-31-preview-lifecycle-20261211"
+        ],
+        "releaseEntityId": "e-gemini-31-flash-tts",
+        "detail": {
+          "description": {
+            "zh": "Google 在 2026-09-22 发布 3.8 Flash-Lite TTS 作为它的替代；弃用表列出 2026-12-18 停止服务，推荐改用 gemini-3.8-flash-tts 或 gemini-3.8-flash-lite-tts。",
+            "en": "Google released 3.8 Flash-Lite TTS on 2026-09-22 to replace it; the deprecations table lists shutdown on 2026-12-18 and recommends gemini-3.8-flash-tts or gemini-3.8-flash-lite-tts."
+          },
+          "before": {
+            "zh": "3.1 Flash TTS 以预览版提供。",
+            "en": "3.1 Flash TTS was offered as a preview."
+          },
+          "after": {
+            "zh": "弃用，2026-12-18 停止服务。",
+            "en": "Deprecated; shuts down on 2026-12-18."
+          },
+          "affected": {
+            "zh": "调用 gemini-3.1-flash-tts-preview 的 Gemini API 集成。",
+            "en": "Gemini API integrations calling gemini-3.1-flash-tts-preview."
+          },
+          "action": {
+            "zh": "在 2026-12-18 前改用 gemini-3.8-flash-tts 或 gemini-3.8-flash-lite-tts，并核对音色和计费差异。",
+            "en": "Move to gemini-3.8-flash-tts or gemini-3.8-flash-lite-tts before 2026-12-18 and check voice and billing differences."
+          }
+        }
       }
     ],
     "e-gemini-25-flash-tts": [
@@ -62602,6 +62891,46 @@
         "kind": "release",
         "sourceIds": ["s-hunyuan-hy4-flash-release"],
         "confidence": "verified"
+      },
+      {
+        "id": "t-hunyuan-hy4-preview-offline-20261207",
+        "date": "2026-12-07",
+        "title": {
+          "zh": "Hy4 preview 下线",
+          "en": "Hy4 preview offline"
+        },
+        "summary": {
+          "zh": "TokenHub 模型列表标注 Hy4 preview（hy4-preview）于 2026-12-07 下线；仍列出的是 Hy4、Hy4 flash 和 Hy3。",
+          "en": "The TokenHub model list marks Hy4 preview (hy4-preview) offline on 2026-12-07; Hy4, Hy4 flash and Hy3 remain listed."
+        },
+        "kind": "deprecation",
+        "dateKind": "announcement",
+        "changeKind": "deprecated",
+        "confidence": "verified",
+        "sourceIds": ["s-tokenhub-hy4-preview-offline-20261211"],
+        "releaseEntityId": "e-hy4-preview",
+        "detail": {
+          "description": {
+            "zh": "TokenHub 模型列表标注 Hy4 preview（hy4-preview）于 2026-12-07 下线；仍列出的是 Hy4、Hy4 flash 和 Hy3。",
+            "en": "The TokenHub model list marks Hy4 preview (hy4-preview) offline on 2026-12-07; Hy4, Hy4 flash and Hy3 remain listed."
+          },
+          "before": {
+            "zh": "Hy4 preview 可经 TokenHub API 调用，也提供开放权重。",
+            "en": "Hy4 preview was callable through the TokenHub API and offered as open weights."
+          },
+          "after": {
+            "zh": "TokenHub API 已下线；开放权重仍可下载。",
+            "en": "The TokenHub API is offline; the open weights remain available."
+          },
+          "affected": {
+            "zh": "调用 hy4-preview 的 TokenHub 集成。",
+            "en": "TokenHub integrations calling hy4-preview."
+          },
+          "action": {
+            "zh": "改用 hy4 或 hy4-flash，并核对上下文和计费差异。",
+            "en": "Switch to hy4 or hy4-flash and check context and billing differences."
+          }
+        }
       },
       {
         "id": "t-hunyuan12h-a13b-instruct",

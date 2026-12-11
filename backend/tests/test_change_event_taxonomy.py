@@ -32,7 +32,8 @@ def test_all_reviewed_events_agree_with_their_supporting_fact_types():
         ):
             shutdowns.append(event)
             assert event.kind == "deprecated", event.id
-    assert len(shutdowns) == 6
+    # Includes the Hy4 preview TokenHub API shutdown on 2026-12-07.
+    assert len(shutdowns) == 7
 
 
 @pytest.mark.parametrize("mutant", ["event-kind", "claim-kind"])

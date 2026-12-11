@@ -1303,9 +1303,7 @@
       ],
       "notes": [
         "Gemini Developer API Standard paid tier; includes thinking tokens. Input price: $0.75 (text)$3.00 or $0.005/min (audio)$1.00 or $0.002/min (image/video) | Output price (including thinking tokens): $4.50 (text)$12.00 or $0.018/min (audio)",
-        "Official changelog explicitly announces this API preview on March 26, 2026.",
-        "Existing official lifecycle and changelog dates conflict; first release remains unresolved.",
-        "Changelog announces this preview on March 26, 2026, but the existing official lifecycle date conflicts. Keep first release unresolved until reconciled."
+        "Official changelog explicitly announces this API preview on March 26, 2026."
       ]
     },
     {
@@ -1412,9 +1410,7 @@
       ],
       "notes": [
         "Gemini Developer API Standard paid tier; includes thinking tokens. Input price: $1.00 (text) | Output price: $20.00 (audio)",
-        "Official changelog: Launched Gemini 3.1 Flash TTS Preview on April 15, 2026.",
-        "Existing official lifecycle and changelog dates conflict; first release remains unresolved.",
-        "Changelog announces this preview on April 15, 2026, but the existing official lifecycle date conflicts. Keep first release unresolved until reconciled."
+        "Official changelog: Launched Gemini 3.1 Flash TTS Preview on April 15, 2026."
       ]
     },
     {
@@ -3554,8 +3550,5 @@
       "reason": "Exact API variant/channel requires additional official specification evidence"
     }
   ],
-  "releaseConflicts": [
-    "e-gemini-31-flash-live",
-    "e-gemini-31-flash-tts"
-  ]
+  "releaseConflicts": []
 }

@@ -1,3 +1,4 @@
+import json
 from datetime import UTC, datetime
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -230,11 +231,13 @@ def test_demo_data_quality_report_does_not_claim_formal_acceptance():
     assert report.fresh_evidence_ratio >= 0.8
     assert report.evidence_domain_count >= 8
     assert report.verified_content_ratio >= 0.8
-    # Reviewed publication now resolves legacy entity links. That improvement
-    # still cannot earn live acceptance while date conflicts remain unresolved.
-    assert report.conflict_content_count > 0
+    # The Gemini 3.1 Flash preview date conflicts were resolved on 2026-12-11
+    # (changelog date is the release date). Facts without an effective date still
+    # keep the demo snapshot out of live acceptance.
+    assert report.conflict_content_count == 0
+    assert report.claims_with_missing_fact_date
     assert report.claims_with_missing_entity == []
-    assert any("conflict records" in issue for issue in report.issues)
+    assert any("effective date" in issue for issue in report.issues)
     assert not any("exactly one knowledge entity" in issue for issue in report.issues)
     assert "e-gpt-4o" not in report.core_entities_below_five_relations
     assert set(report.core_entity_relation_counts) == set(report.core_entities_below_five_relations)
@@ -499,3 +502,107 @@ def test_volcengine_source_migrates_to_its_final_page_without_undoing_an_admin_f
         assert row.url == final_url
         assert row.fetch_enabled is False
         assert row.last_probe_status is None
+
+
+def test_shell_and_oversized_model_lists_move_to_readable_official_pages():
+    """ERNIE's site is a script shell and the Hy4 API page is over the size limit."""
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    repository = KnowledgeRepository(SEED_PATH)
+    ernie = "https://cloud.baidu.com/doc/qianfan-docs/s/7m95lyy43"
+    tokenhub = "https://cloud.tencent.com/document/product/1823/130051"
+    with Session(engine) as session:
+        repository.seed_catalog(session)
+        row = session.get(SourceRecord, "s-ernie-models")
+        assert row.url == ernie
+        # The oversized Hy4 API page leaves collection; the TokenHub list, already
+        # registered from its evidence, is the row that collects Hy4 limits.
+        api = session.get(SourceRecord, "s-hunyuan-hy4-api")
+        assert api.active is False and api.fetch_enabled is False
+        owner = session.scalar(select(SourceRecord).where(SourceRecord.url == tokenhub))
+        assert owner is not None and owner.active is True
+        hunyuan = session.get(SourceRecord, "s-tencent-hunyuan-models")
+        assert hunyuan is None or not hunyuan.active or hunyuan.url == tokenhub
+
+        # A database seeded before the move keeps the old ERNIE address and probe.
+        row.url = "https://ernie.baidu.com"
+        row.last_probe_status = "failed"
+        session.commit()
+        repository.seed_catalog(session)
+        session.refresh(row)
+        assert row.url == ernie
+        assert row.fetch_enabled is False and row.last_probe_status is None
+        assert "cloud.baidu.com" in _render_allowed_hosts()
+
+
+def test_claude_spec_page_that_redirects_to_the_deprecations_list_stops_collecting():
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    repository = KnowledgeRepository(SEED_PATH)
+    with Session(engine) as session:
+        repository.seed_catalog(session)
+        row = session.get(SourceRecord, "s-specs-e-claude-45")
+        assert row is not None
+        assert row.active is False and row.fetch_enabled is False
+
+        # An administrator who points it at another page keeps it.
+        row.active = True
+        row.fetch_url = "https://platform.claude.com/docs/en/models/overview.md"
+        session.commit()
+        repository.seed_catalog(session)
+        session.refresh(row)
+        assert row.active is True
+
+
+def _render_allowed_hosts() -> list[str]:
+    import yaml
+
+    blueprint = yaml.safe_load(
+        (Path(__file__).resolve().parents[2] / "render.yaml").read_text(encoding="utf-8")
+    )
+    return next(
+        item["value"]
+        for group in blueprint["envVarGroups"]
+        for item in group["envVars"]
+        if item["key"] == "AI_RADAR_FETCH_ALLOWED_HOSTS"
+    ).split(",")
+
+
+def test_withdrawn_gemini_conflict_rows_leave_a_seeded_database():
+    from app.database import KnowledgeTimelineRecord
+
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    repository = KnowledgeRepository(SEED_PATH)
+    key = ("t-history-discrepancy-gemini-31-flash-tts", "e-gemini-31-flash-tts")
+    payload = {"id": key[0], "date": "2026-02-26", "kind": "update", "confidence": "conflict"}
+    with Session(engine) as session:
+        repository.seed_catalog(session)
+        assert session.get(KnowledgeTimelineRecord, key) is None
+        # As written by an earlier release (catalog-owned, with its seed hash).
+        session.add(
+            KnowledgeTimelineRecord(
+                id=key[0],
+                entity_id=key[1],
+                event_date="2026-02-26",
+                payload_json=repository._catalog_seed_payload(None, payload, None),
+                updated_at=datetime.now(UTC),
+            )
+        )
+        session.commit()
+        repository.seed_catalog(session)
+        assert session.get(KnowledgeTimelineRecord, key) is None
+
+        # An administrator's own edit of the row is kept.
+        session.add(
+            KnowledgeTimelineRecord(
+                id=key[0],
+                entity_id=key[1],
+                event_date="2026-02-26",
+                payload_json=json.dumps(payload),
+                updated_at=datetime.now(UTC),
+            )
+        )
+        session.commit()
+        repository.seed_catalog(session)
+        assert session.get(KnowledgeTimelineRecord, key) is not None
