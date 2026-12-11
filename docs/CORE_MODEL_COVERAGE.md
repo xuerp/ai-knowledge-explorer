@@ -8,7 +8,7 @@ A nonzero dimension does not mean every field is known. Missing prices, access c
 | --------------- | ------ | -------: | ------------: | -------: | -----------: | ----------: | --------------------: | -------------------: | --------: | ---------------: |
 | GPT family      | anchor |       42 |            18 |       77 |            3 |           3 |                    42 |                   18 |        53 |               74 |
 | Claude family   | anchor |       23 |             4 |       34 |            3 |           3 |                    23 |                    5 |        28 |               41 |
-| Gemini family   | anchor |       57 |            12 |       68 |            3 |           3 |                    36 |                   38 |        61 |               49 |
+| Gemini family   | anchor |       57 |            12 |       70 |            3 |           3 |                    36 |                   38 |        61 |               51 |
 | DeepSeek family | core   |       19 |             4 |       26 |            3 |           3 |                    18 |                    4 |        22 |               29 |
 | Qwen            | core   |       25 |             6 |       29 |            3 |           3 |                    25 |                    8 |        28 |               37 |
 | Kimi            | core   |        9 |             2 |       14 |            3 |           3 |                     8 |                    5 |        12 |               25 |
@@ -51,8 +51,8 @@ Counts follow publicly documented releases and meaningful updates, not equal quo
 | Gemini family   | Gemini 4                      |       4 |               4 |                 4 | 2026-10-13 → 2026-11-18 |
 | Gemini family   | Gemini Flash                  |       9 |               9 |                 9 | 2024-05-23 → 2026-09-02 |
 | Gemini family   | Gemini Flash-Lite             |       5 |               5 |                 5 | 2025-02-25 → 2026-07-21 |
-| Gemini family   | Gemini Live                   |       8 |               6 |                 6 | 2025-04-09 → 2026-09-15 |
-| Gemini family   | Gemini TTS                    |       5 |               4 |                 4 | 2025-05-20 → 2026-09-22 |
+| Gemini family   | Gemini Live                   |       8 |               7 |                 7 | 2025-04-09 → 2026-09-15 |
+| Gemini family   | Gemini TTS                    |       5 |               5 |                 5 | 2025-05-20 → 2026-09-22 |
 | Gemini family   | Gemini Transcribe             |       1 |               1 |                 1 | 2026-08-26 → 2026-08-26 |
 | Gemini family   | Gemini Image                  |       8 |               8 |                 8 | 2025-08-26 → 2026-10-06 |
 | Gemini family   | Gemini Video                  |       1 |               1 |                 1 | 2026-08-27 → 2026-08-27 |
