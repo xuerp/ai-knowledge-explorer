@@ -138,6 +138,21 @@ RETIRED_COLLECTION_SOURCES = {
     # About 6 MB, over AI_RADAR_FETCH_MAX_BYTES, so every fetch fails. The TokenHub
     # model list carries the same Hy4 limits (checked 2026-12-11).
     "s-hunyuan-hy4-api": "https://cloud.tencent.com/document/product/1823/132252",
+    # Section anchors on pages that s-google-gemini-api-changelog and
+    # s-tencent-hunyuan-models already collect. They stay as cited evidence only;
+    # collecting them would fetch the same page twice (checked 2026-12-12).
+    "s-gemini-31-flash-tts-launch-20260415": (
+        "https://aistudio.google.com/docs/changelog.md#04-15-2026"
+    ),
+    "s-gemini-31-flash-live-launch-20260326": (
+        "https://aistudio.google.com/docs/changelog.md#03-26-2026"
+    ),
+    "s-gemini-38-flash-lite-tts-replaces-31-20260922": (
+        "https://aistudio.google.com/docs/changelog.md#09-22-2026"
+    ),
+    "s-tokenhub-hy4-preview-offline-20261211": (
+        "https://cloud.tencent.com/document/product/1823/130051#hy4-preview"
+    ),
 }
 
 MACHINE_SOURCE_CATALOG = (

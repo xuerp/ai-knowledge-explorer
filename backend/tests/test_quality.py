@@ -554,6 +554,26 @@ def test_claude_spec_page_that_redirects_to_the_deprecations_list_stops_collecti
         assert row.active is True
 
 
+def test_section_anchor_evidence_on_collected_pages_stays_out_of_collection():
+    """Anchors on pages another source already collects are evidence, not collectors."""
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    repository = KnowledgeRepository(SEED_PATH)
+    anchors = {
+        "s-gemini-31-flash-tts-launch-20260415": "s-google-gemini-api-changelog",
+        "s-gemini-31-flash-live-launch-20260326": "s-google-gemini-api-changelog",
+        "s-gemini-38-flash-lite-tts-replaces-31-20260922": "s-google-gemini-api-changelog",
+        "s-tokenhub-hy4-preview-offline-20261211": "s-tencent-hunyuan-models",
+    }
+    with Session(engine) as session:
+        repository.seed_catalog(session)
+        for anchor_id, collector_id in anchors.items():
+            anchor = session.get(SourceRecord, anchor_id)
+            assert anchor is not None
+            assert anchor.active is False and anchor.fetch_enabled is False
+            assert session.get(SourceRecord, collector_id).active is True
+
+
 def _render_allowed_hosts() -> list[str]:
     import yaml
 
