@@ -28,7 +28,6 @@ export function createReviewActions(state: ReviewState) {
     refresh,
     setBusy,
     setError,
-    setOperationMessage,
     setPublicationReasons,
     setInferredIds,
     setReasonCategories,
@@ -62,7 +61,6 @@ export function createReviewActions(state: ReviewState) {
       setPublicationReasons((current) => ({ ...current, [item.id]: "" }));
       const message =
         action === "retract" ? "事实已撤回，公开页面与检索已同步移除。" : "事实已恢复公开。";
-      setOperationMessage(message);
       toast.success(message);
       await refresh(token);
     } catch (caught) {
@@ -130,9 +128,6 @@ export function createReviewActions(state: ReviewState) {
         delete next[item.id];
         return next;
       });
-      setOperationMessage(
-        action === "approve" ? "候选已批准并进入审核历史。" : "候选已拒绝并进入审核历史。",
-      );
       toast.success(action === "approve" ? "批准成功" : "拒绝成功", {
         description: item.claim.text.zh,
         duration: 5_000,
@@ -140,7 +135,7 @@ export function createReviewActions(state: ReviewState) {
       try {
         await refresh(token);
       } catch {
-        setOperationMessage(
+        toast.info(
           action === "approve"
             ? "候选已批准；统计信息将在下次刷新时更新。"
             : "候选已拒绝；统计信息将在下次刷新时更新。",
@@ -164,11 +159,6 @@ export function createReviewActions(state: ReviewState) {
                 ),
               }
             : current,
-        );
-        setOperationMessage(
-          action === "approve"
-            ? "该候选已经批准，无需重复操作。"
-            : "该候选已经拒绝，无需重复操作。",
         );
         toast.success(action === "approve" ? "该候选已批准" : "该候选已拒绝", {
           description: "状态已同步，无需重复操作。",
@@ -210,12 +200,12 @@ export function createReviewActions(state: ReviewState) {
         lifecycleIdempotencyKey(item, match.target, action),
         reason,
       );
-      setOperationMessage(
-        action === "merged-evidence"
-          ? "新证据已合并到已有事实，未新增公共事实卡片。"
-          : "新事实已发布，旧事实已转入可追溯历史。",
-      );
-      toast.success(action === "merged-evidence" ? "证据合并成功" : "事实替代成功");
+      toast.success(action === "merged-evidence" ? "证据合并成功" : "事实替代成功", {
+        description:
+          action === "merged-evidence"
+            ? "新证据已合并到已有事实，未新增公共事实卡片。"
+            : "新事实已发布，旧事实已转入可追溯历史。",
+      });
       await refresh(token);
       setReasons((current) => {
         const next = { ...current };
@@ -254,7 +244,7 @@ export function createReviewActions(state: ReviewState) {
       requestedCandidateIds.filter((id) => freshSafeIds.has(id)),
     );
     if (candidates.length === 0) {
-      setOperationMessage("本批没有同时属于新鲜安全通道、具备原文锚点且无冲突的候选。");
+      toast.info("本批没有同时属于新鲜安全通道、具备原文锚点且无冲突的候选。");
       return;
     }
     const candidateIds = new Set(candidates.map((item) => item.id));
@@ -264,9 +254,11 @@ export function createReviewActions(state: ReviewState) {
     const decisions = new Map<string, ReviewQueueItem>();
     const failures = new Map<string, string>();
     const batches = partitionReviewBatchItems(candidates);
+    const progressToastId = "review-batch-approve";
     for (const [index, batch] of batches.entries()) {
-      setOperationMessage(
+      toast.loading(
         `正在批准第 ${index + 1}/${batches.length} 批安全候选，已完成 ${decisions.size} 条。`,
+        { id: progressToastId },
       );
       try {
         const approved = await adminApi.batchApprove(
@@ -304,12 +296,10 @@ export function createReviewActions(state: ReviewState) {
       );
     }
     const skipped = requestedCandidateIds.length - candidates.length;
-    setOperationMessage(
-      `本批审核完成：批准 ${decisions.size} 条，失败 ${failures.size} 条，保留人工判断 ${skipped} 条。`,
-    );
+    toast.dismiss(progressToastId);
     if (decisions.size > 0) {
       toast.success(`已批准 ${decisions.size} 条候选`, {
-        description: "待审核数量和审核历史已同步更新。",
+        description: `失败 ${failures.size} 条，保留人工判断 ${skipped} 条；待审核数量和审核历史已同步更新。`,
         duration: 5_000,
       });
     }
@@ -349,14 +339,14 @@ export function createReviewActions(state: ReviewState) {
     setError("");
     try {
       const merged = await adminApi.batchMergeDuplicates(token, 50);
-      setOperationMessage(
-        merged.length > 0
-          ? `已合并 ${merged.length} 条确定性重复候选；证据已归并到当前事实。`
-          : "没有找到可安全合并的确定性重复候选。",
-      );
+      if (merged.length > 0) {
+        toast.success(`已合并 ${merged.length} 条确定性重复候选；证据已归并到当前事实。`);
+      } else {
+        toast.info("没有找到可安全合并的确定性重复候选。");
+      }
       await refresh(token);
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : "批量合并重复候选失败。");
+      toast.error(failure instanceof Error ? failure.message : "批量合并重复候选失败。");
     } finally {
       setBusy(false);
     }
@@ -375,14 +365,14 @@ export function createReviewActions(state: ReviewState) {
     setError("");
     try {
       const rejected = await adminApi.batchRejectInvalid(token, 50);
-      setOperationMessage(
-        rejected.length > 0
-          ? `已拒绝 ${rejected.length} 条确定性无效候选；记录仍保留在审核历史中。`
-          : "没有找到可确定判为无效的候选，陈旧但证据完整的内容未被处理。",
-      );
+      if (rejected.length > 0) {
+        toast.success(`已拒绝 ${rejected.length} 条确定性无效候选；记录仍保留在审核历史中。`);
+      } else {
+        toast.info("没有找到可确定判为无效的候选，陈旧但证据完整的内容未被处理。");
+      }
       await refresh(token);
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : "批量清理无效候选失败。");
+      toast.error(failure instanceof Error ? failure.message : "批量清理无效候选失败。");
     } finally {
       setBusy(false);
     }
@@ -407,14 +397,14 @@ export function createReviewActions(state: ReviewState) {
         total += rejected.length;
         if (rejected.length < 50) break;
       }
-      setOperationMessage(
-        total > 0
-          ? `已驳回 ${total} 条已退役模型的过时候选，原因记为「模型已退役」。`
-          : "没有找到已退役模型的过时候选。",
-      );
+      if (total > 0) {
+        toast.success(`已驳回 ${total} 条已退役模型的过时候选，原因记为「模型已退役」。`);
+      } else {
+        toast.info("没有找到已退役模型的过时候选。");
+      }
       await refresh(token);
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : "批量驳回已退役模型候选失败。");
+      toast.error(failure instanceof Error ? failure.message : "批量驳回已退役模型候选失败。");
     } finally {
       setBusy(false);
     }
@@ -429,7 +419,7 @@ export function createReviewActions(state: ReviewState) {
         item.evidenceItems.length > 0,
     );
     if (candidates.length === 0) {
-      setOperationMessage("当前没有需要补做人工核验的自动批准项。");
+      toast.info("当前没有需要补做人工核验的自动批准项。");
       return;
     }
     setBusy(true);
@@ -437,9 +427,11 @@ export function createReviewActions(state: ReviewState) {
     const decisions = new Map<string, ReviewQueueItem>();
     const failures = new Map<string, string>();
     const batches = partitionReviewBatchItems(candidates);
+    const progressToastId = "review-batch-verify";
     for (const [index, batch] of batches.entries()) {
-      setOperationMessage(
+      toast.loading(
         `正在人工确认第 ${index + 1}/${batches.length} 批自动批准记录，已完成 ${decisions.size} 条。`,
+        { id: progressToastId },
       );
       try {
         const verified = await adminApi.batchVerifyAutomation(
@@ -464,7 +456,7 @@ export function createReviewActions(state: ReviewState) {
           }
         : current,
     );
-    setOperationMessage(`人工核验完成：成功 ${decisions.size} 条，失败 ${failures.size} 条。`);
+    toast.dismiss(progressToastId);
     if (decisions.size > 0) {
       toast.success(`已人工确认 ${decisions.size} 条记录`, {
         description: "证据核验状态和正式数据质量指标已更新。",
@@ -480,7 +472,7 @@ export function createReviewActions(state: ReviewState) {
     try {
       await refresh(token);
     } catch {
-      setError("人工核验已完成，但最新工作区状态刷新失败；请稍后刷新页面。");
+      toast.error("人工核验已完成，但最新工作区状态刷新失败；请稍后刷新页面。");
     } finally {
       setBusy(false);
     }
