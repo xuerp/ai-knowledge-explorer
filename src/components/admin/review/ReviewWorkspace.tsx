@@ -194,7 +194,22 @@ export function ReviewWorkspace() {
   }
 
   const context = buildReviewViewModel(controller, workspace, user);
-  const { pendingQueue } = context;
+  const { pendingQueue, section, setSection } = context;
+  const sections = [
+    ["queue", "审核队列"],
+    ["sources", "信源采集"],
+    ["requests", "收录请求"],
+    ...(user.role === "admin"
+      ? [
+          ["editor", "条目编辑"],
+          ["catalog", "关系与时间线"],
+        ]
+      : []),
+    ["specs", "规格更新"],
+    ["audit", "关联审计"],
+    ["quality", "数据质量"],
+    ["operations", "运行状态"],
+  ];
 
   return (
     <AppShell>
@@ -218,23 +233,9 @@ export function ReviewWorkspace() {
           </div>
           <div className="flex flex-wrap gap-2">
             {user.role === "admin" && (
-              <>
-                <Button asChild variant="outline">
-                  <Link to="/admin/users">用户管理</Link>
-                </Button>
-                <Button variant="outline" onClick={() => run("ingestion")} disabled={busy}>
-                  <RefreshCw />
-                  运行采集
-                </Button>
-                <Button variant="outline" onClick={() => run("digest")} disabled={busy}>
-                  <Mail />
-                  生成摘要
-                </Button>
-                <Button variant="outline" onClick={() => run("delivery")} disabled={busy}>
-                  <Mail />
-                  投递 Outbox
-                </Button>
-              </>
+              <Button asChild variant="outline">
+                <Link to="/admin/users">用户管理</Link>
+              </Button>
             )}
             <Button variant="ghost" onClick={logout}>
               <LogOut />
@@ -266,7 +267,26 @@ export function ReviewWorkspace() {
             }}
           />
         )}
-        <ReviewQueuePanel context={context} />
+        <nav
+          aria-label="后台功能"
+          className="grid grid-cols-3 gap-1 border-b border-border pb-2 sm:flex sm:flex-wrap"
+        >
+          {sections.map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              aria-current={section === id ? "page" : undefined}
+              className="rounded-md px-1 py-2 text-sm text-muted-foreground sm:px-3 hover:bg-muted aria-[current=page]:bg-signal/10 aria-[current=page]:font-semibold aria-[current=page]:text-signal"
+              onClick={() => setSection(id)}
+            >
+              {label}
+            </button>
+          ))}
+        </nav>
+        <div hidden={section !== "queue"} className="space-y-5">
+          <ReviewQueuePanel context={context} />
+          <ReviewRiskPanel context={context} />
+        </div>
 
         {workspace.loadWarnings.length > 0 && (
           <section className="rounded-lg border border-conflict/30 bg-conflict/5 p-4 text-sm">
@@ -286,48 +306,83 @@ export function ReviewWorkspace() {
           </p>
         ) : (
           <>
-            <section className="grid gap-3 sm:grid-cols-5">
-              <Metric label="待审核任务" value={pendingQueue.length} />
-              <Metric label="已登记信源" value={workspace.sources.length} />
-              <Metric label="采集运行" value={workspace.runs.length} />
-              <Metric label="邮件 Outbox" value={workspace.outbox.length} />
-              <Metric
-                label="正式数据门槛"
-                value={workspace.quality?.liveReady ? "通过" : "未通过"}
-              />
-            </section>
-
-            <ClaimEntityAuditPanel context={context} />
-
-            <RelationAuditPanel context={context} />
-
-            <SpecUpdatesPanel token={token} canAdopt={user.role === "admin"} />
-
-            <QualityPanel context={context} />
-
-            {workspace.productionReadiness && (
-              <ProductionReadinessPanel readiness={workspace.productionReadiness} />
-            )}
-
-            <IntegrationsPanel context={context} />
-
+            <div hidden={section !== "sources"} className="space-y-5">
+              {user.role === "admin" && (
+                <Button variant="outline" onClick={() => run("ingestion")} disabled={busy}>
+                  <RefreshCw />
+                  运行采集
+                </Button>
+              )}
+              <SourcesPanel context={context} />
+            </div>
+            <div hidden={section !== "requests"}>
+              <EntryRequestsPanel token={token} canCreateModels={user.role === "admin"} />
+            </div>
             {user.role === "admin" && (
-              <OperationsPanel
-                operations={workspace.operations}
-                refreshError={operationsError}
-                outbox={workspace.outbox}
-                busy={busy}
-                onRetryOutbox={retryOutbox}
-              />
+              <>
+                <div hidden={section !== "editor"}>
+                  <EntityEditorPanel token={token} />
+                </div>
+                <div hidden={section !== "catalog"}>
+                  <CatalogPanel context={context} />
+                </div>
+              </>
             )}
+            <div hidden={section !== "specs"}>
+              <SpecUpdatesPanel token={token} canAdopt={user.role === "admin"} />
+            </div>
+            <div hidden={section !== "audit"} className="space-y-5">
+              {workspace.claimEntityAudit?.missingOrInvalidCount === 0 &&
+                workspace.relationClaimAudit?.repairableCount === 0 &&
+                workspace.relationClaimAudit.manualReviewCount === 0 && (
+                  <p className="paper-card p-5 text-sm">当前没有待处理的事实关联或关系问题。</p>
+                )}
+              <ClaimEntityAuditPanel context={context} />
+              <RelationAuditPanel context={context} />
+            </div>
+            <div hidden={section !== "quality"} className="space-y-5">
+              <QualityPanel context={context} />
+            </div>
+            <div hidden={section !== "operations"} className="space-y-5">
+              {user.role === "admin" && (
+                <div className="flex flex-wrap gap-2">
+                  <Button variant="outline" onClick={() => run("digest")} disabled={busy}>
+                    <Mail />
+                    生成摘要
+                  </Button>
+                  <Button variant="outline" onClick={() => run("delivery")} disabled={busy}>
+                    <Mail />
+                    投递 Outbox
+                  </Button>
+                </div>
+              )}
+              <section className="grid gap-3 sm:grid-cols-5">
+                <Metric label="待审核任务" value={pendingQueue.length} />
+                <Metric label="已登记信源" value={workspace.sources.length} />
+                <Metric label="采集运行" value={workspace.runs.length} />
+                <Metric label="邮件 Outbox" value={workspace.outbox.length} />
+                <Metric
+                  label="正式数据门槛"
+                  value={workspace.quality?.liveReady ? "通过" : "未通过"}
+                />
+              </section>
 
-            <ReviewRiskPanel context={context} />
+              {workspace.productionReadiness && (
+                <ProductionReadinessPanel readiness={workspace.productionReadiness} />
+              )}
 
-            <SourcesPanel context={context} />
+              <IntegrationsPanel context={context} />
 
-            <EntryRequestsPanel token={token} canCreateModels={user.role === "admin"} />
-            {user.role === "admin" && <EntityEditorPanel token={token} />}
-            <CatalogPanel context={context} />
+              {user.role === "admin" && (
+                <OperationsPanel
+                  operations={workspace.operations}
+                  refreshError={operationsError}
+                  outbox={workspace.outbox}
+                  busy={busy}
+                  onRetryOutbox={retryOutbox}
+                />
+              )}
+            </div>
           </>
         )}
       </main>

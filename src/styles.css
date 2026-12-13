@@ -5589,9 +5589,9 @@ a.decision-brief__claims {
 
 .knowledge-landing__freshness {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-start;
+  flex-direction: column;
+  align-items: flex-end;
+  text-align: right;
   gap: 0.25rem 0.6rem;
   padding-bottom: 0.55rem;
   color: var(--knowledge-muted);
@@ -5600,6 +5600,7 @@ a.decision-brief__claims {
 
 .knowledge-landing__freshness-copy {
   display: inline-flex;
+  justify-content: flex-end;
   align-items: center;
   flex-wrap: wrap;
   gap: 0.25rem 0.4rem;
@@ -9086,14 +9087,6 @@ a.decision-brief__claims {
 /* Admin entry editor: one label/control/hint rhythm for every field. */
 .entity-editor {
   min-width: 0;
-}
-.entity-editor__heading {
-  margin: 1.5rem 0 0.75rem;
-  font-size: 0.95rem;
-  font-weight: 600;
-}
-.entity-editor__heading:first-of-type {
-  margin-top: 0.5rem;
 }
 .entity-editor__grid {
   display: grid;

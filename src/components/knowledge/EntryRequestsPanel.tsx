@@ -107,7 +107,7 @@ export function EntryRequestsPanel({
         </Button>
       </div>
       <p className="entry-requests-panel__workflow">
-        自动读取官方页面 → 生成待审事实 → <a href="#review-queue">在待审核队列审核</a> →
+        自动读取官方页面 → 生成待审事实 → 在“审核队列”分栏审核 →
         请求自动结束。红边的才要在这里处理，不能在这里直接发布事实。
       </p>
       <div className="entry-requests-panel__filters">
