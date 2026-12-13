@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 
 import { Button } from "@/components/ui/button";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Input } from "@/components/ui/input";
 import { useEntities } from "@/hooks/use-knowledge";
 import {
@@ -48,7 +49,7 @@ export function EntityEditorPanel({ token }: { token: string }) {
         <div>
           <h2 className="font-serif text-2xl font-semibold">编辑条目</h2>
           <p className="mt-2 max-w-3xl text-sm text-muted-foreground">
-            改名称、分类、系列、发布阶段、下线日期、替代型号、规格和别名。只提交你改过的字段，已发布的事实和资料正文不变，每次保存记入审计日志。
+            切换分栏会保留修改。保存时一起提交已改字段并记入审计日志，不影响已发布的事实和资料正文。
           </p>
         </div>
         <Button type="button" variant="outline" onClick={() => setCreating((value) => !value)}>
@@ -168,7 +169,7 @@ function EntityForm({
                 ）
               </>
             )}
-            。如果改错了，可以撤销；在下方手动改阶段也会替换这次自动修改。
+            。如果改错了，可以撤销；在“版本与可用性”里手动改阶段也会替换这次自动修改。
           </p>
           <Button
             type="button"
@@ -185,27 +186,33 @@ function EntityForm({
           </Button>
         </div>
       )}
-      <h3 className="entity-editor__heading">基本信息</h3>
-      <BasicFields entity={entity} values={values} set={set} />
-      {entity.release && (
-        <>
-          <h3 className="entity-editor__heading">版本与可用性</h3>
-          <ReleaseFields
-            entity={entity}
-            entities={entities}
-            values={values}
-            set={set}
-            newLine={newLine}
-            setNewLine={setNewLine}
-          />
-        </>
-      )}
-      {entity.type === "model" && (
-        <>
-          <h3 className="entity-editor__heading">规格摘要</h3>
-          <SpecFields values={values} set={set} />
-        </>
-      )}
+      <Tabs defaultValue="basic">
+        <TabsList aria-label="条目信息" className="h-auto max-w-full flex-wrap justify-start">
+          <TabsTrigger value="basic">基本信息</TabsTrigger>
+          {entity.release && <TabsTrigger value="release">版本与可用性</TabsTrigger>}
+          {entity.type === "model" && <TabsTrigger value="spec">规格摘要</TabsTrigger>}
+        </TabsList>
+        <TabsContent value="basic" className="mt-5">
+          <BasicFields entity={entity} values={values} set={set} />
+        </TabsContent>
+        {entity.release && (
+          <TabsContent value="release" className="mt-5">
+            <ReleaseFields
+              entity={entity}
+              entities={entities}
+              values={values}
+              set={set}
+              newLine={newLine}
+              setNewLine={setNewLine}
+            />
+          </TabsContent>
+        )}
+        {entity.type === "model" && (
+          <TabsContent value="spec" className="mt-5">
+            <SpecFields values={values} set={set} />
+          </TabsContent>
+        )}
+      </Tabs>
       <div className="entity-editor__field mt-4">
         <label htmlFor="edit-reason">修改原因（选填）</label>
         <Input

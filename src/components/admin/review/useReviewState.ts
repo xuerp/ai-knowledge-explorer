@@ -30,6 +30,7 @@ export type ConfirmPrompt = {
 };
 
 export function useReviewState() {
+  const [section, setSection] = useState("queue");
   const [token, setToken] = useState("");
   const [user, setUser] = useState<AdminUser | null>(null);
   const [workspace, setWorkspace] = useState<Workspace | null>(null);
@@ -167,6 +168,7 @@ export function useReviewState() {
 
   useEffect(() => {
     const handleExpiredSession = () => {
+      setSection("queue");
       refreshController.current?.abort();
       setToken("");
       setUser(null);
@@ -223,6 +225,8 @@ export function useReviewState() {
   }, [token, user?.role, canPollOperations]);
 
   return {
+    section,
+    setSection,
     token,
     setToken,
     user,

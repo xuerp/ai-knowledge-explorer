@@ -45,6 +45,7 @@ export function createSessionActions(state: ReviewState) {
   };
 
   const logout = () => {
+    state.setSection("queue");
     clearAuthToken();
     setToken("");
     setUser(null);

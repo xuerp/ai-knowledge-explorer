@@ -24,6 +24,7 @@ export function createCatalogActions(state: ReviewState) {
   };
 
   const prepareRelationGap = (entityId: string) => {
+    state.setSection("catalog");
     setCatalogKind("relation");
     setCatalogJson(
       JSON.stringify(

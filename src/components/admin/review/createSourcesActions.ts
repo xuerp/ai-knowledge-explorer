@@ -247,9 +247,10 @@ export function createSourcesActions(state: ReviewState) {
         };
       });
       setOperationMessage(
-        `${source.title} 已生成 ${created.length} 条候选事实；本次候选已在下方置顶并用蓝色边框标出。`,
+        `${source.title} 已生成 ${created.length} 条候选事实；本次候选已在审核队列置顶并用蓝色边框标出。`,
       );
       await refresh(token);
+      state.setSection("queue");
       window.requestAnimationFrame(() => {
         document.getElementById("review-queue")?.scrollIntoView({ behavior: "smooth" });
       });
@@ -313,6 +314,7 @@ export function createSourcesActions(state: ReviewState) {
     try {
       await refresh(token);
       if (candidateIds.length > 0) {
+        state.setSection("queue");
         window.requestAnimationFrame(() => {
           document.getElementById("review-queue")?.scrollIntoView({ behavior: "smooth" });
         });
