@@ -10,7 +10,13 @@ import {
   formProblems,
   type EntityFormValues,
 } from "@/domain/entity-form";
-import { MODEL_STAGE_OPTIONS, categoryDefinition, entityCategory } from "@/domain/taxonomy";
+import {
+  ENTITY_CATEGORIES,
+  MODEL_STAGE_OPTIONS,
+  categoryDefinition,
+  entityCategory,
+  type EntityCategory,
+} from "@/domain/taxonomy";
 import type { Entity } from "@/domain/types";
 import { adminApi } from "@/services/admin-api";
 
@@ -28,6 +34,7 @@ export function EntityEditorPanel({ token }: { token: string }) {
   const catalog = useEntities();
   const entities = useMemo(() => catalog.data ?? [], [catalog.data]);
   const [query, setQuery] = useState("");
+  const [category, setCategory] = useState<EntityCategory | "all">("all");
   const [entityId, setEntityId] = useState("");
   const [creating, setCreating] = useState(false);
   // Kept here: a save reloads the entry and remounts the form below.
@@ -36,13 +43,26 @@ export function EntityEditorPanel({ token }: { token: string }) {
   const matches = useMemo(() => {
     const needle = query.trim().toLowerCase();
     return entities
+      .filter((item) => category === "all" || entityCategory(item) === category)
       .filter((item) =>
         [item.name.zh, item.name.en, item.slug, ...(item.aliases ?? [])].some((value) =>
           value.toLowerCase().includes(needle),
         ),
       )
-      .slice(0, 200);
-  }, [entities, query]);
+      .slice(0, 300);
+  }, [entities, query, category]);
+  // One option group per category; models are grouped again by family.
+  const groups = useMemo(() => {
+    const names = new Map(entities.map((item) => [item.id, item.name.zh]));
+    const byLabel = new Map<string, Entity[]>();
+    for (const item of matches) {
+      const kind = categoryDefinition(entityCategory(item)).zh;
+      const family = item.type === "model" ? names.get(item.familyId ?? item.id) : undefined;
+      const label = family ? `${kind} · ${family}` : kind;
+      byLabel.set(label, [...(byLabel.get(label) ?? []), item]);
+    }
+    return [...byLabel.entries()];
+  }, [entities, matches]);
   return (
     <section id="entity-editor" className="scroll-mt-6 paper-card p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -69,7 +89,24 @@ export function EntityEditorPanel({ token }: { token: string }) {
         />
       ) : (
         <>
-          <div className="mt-4 grid gap-2 md:grid-cols-2">
+          <div className="mt-4 grid gap-2 md:grid-cols-[12rem_1fr_1fr]">
+            <select
+              aria-label="按分类筛选"
+              className="entry-request-row__entity"
+              value={category}
+              onChange={(event) => {
+                setCategory(event.target.value as EntityCategory | "all");
+                setEntityId("");
+                setNotice("");
+              }}
+            >
+              <option value="all">全部分类</option>
+              {ENTITY_CATEGORIES.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.zh}
+                </option>
+              ))}
+            </select>
             <Input
               aria-label="搜索条目"
               placeholder="搜索名称或别名，例如 Opus 4.8、Dify"
@@ -87,11 +124,15 @@ export function EntityEditorPanel({ token }: { token: string }) {
               }}
             >
               <option value="">选择条目（{matches.length}）</option>
-              {matches.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.name.en} · {categoryDefinition(entityCategory(item)).zh}
-                  {item.release ? ` · ${stageName(item.release.stage)}` : ""}
-                </option>
+              {groups.map(([label, items]) => (
+                <optgroup key={label} label={label}>
+                  {items.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.name.en}
+                      {item.release ? ` · ${stageName(item.release.stage)}` : ""}
+                    </option>
+                  ))}
+                </optgroup>
               ))}
             </select>
           </div>

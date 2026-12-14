@@ -103,6 +103,25 @@
     { "id": "deprecated", "zh": "已弃用", "en": "Deprecated", "status": "deprecated" },
     { "id": "retired", "zh": "已退役", "en": "Retired", "status": "deprecated" }
   ],
+  "modelKinds": [
+    { "id": "chat", "zh": "对话与推理", "en": "Chat & reasoning" },
+    { "id": "image", "zh": "图像", "en": "Image" },
+    { "id": "video", "zh": "视频", "en": "Video" },
+    { "id": "speech", "zh": "语音", "en": "Speech" },
+    { "id": "music", "zh": "音乐", "en": "Music" },
+    { "id": "3d", "zh": "3D", "en": "3D" },
+    { "id": "embedding", "zh": "向量与重排", "en": "Embedding & rerank" },
+    { "id": "other", "zh": "其他", "en": "Other" }
+  ],
+  "modelKindRules": [
+    ["embedding", "embed|rerank"],
+    ["image", "image|banana|seedream|imagen|dall-?e"],
+    ["video", "video|veo|seedance|sora"],
+    ["music", "music|lyria"],
+    ["3d", "(^|[^a-z0-9])3d|hunyuan3d"],
+    ["speech", "tts|transcribe|asr|(^|-)live|realtime|audio|speech|voice"],
+    ["other", "ocr|robotics"]
+  ],
   "statuses": [
     { "id": "active", "zh": "可用", "en": "Active" },
     { "id": "preview", "zh": "预览", "en": "Preview" },

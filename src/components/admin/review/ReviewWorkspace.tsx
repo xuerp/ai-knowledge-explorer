@@ -233,9 +233,19 @@ export function ReviewWorkspace() {
           </div>
           <div className="flex flex-wrap gap-2">
             {user.role === "admin" && (
-              <Button asChild variant="outline">
-                <Link to="/admin/users">用户管理</Link>
-              </Button>
+              <>
+                <Button variant="outline" onClick={() => run("digest")} disabled={busy}>
+                  <Mail />
+                  生成摘要
+                </Button>
+                <Button variant="outline" onClick={() => run("delivery")} disabled={busy}>
+                  <Mail />
+                  投递 Outbox
+                </Button>
+                <Button asChild variant="outline">
+                  <Link to="/admin/users">用户管理</Link>
+                </Button>
+              </>
             )}
             <Button variant="ghost" onClick={logout}>
               <LogOut />
@@ -344,18 +354,6 @@ export function ReviewWorkspace() {
               <QualityPanel context={context} />
             </div>
             <div hidden={section !== "operations"} className="space-y-5">
-              {user.role === "admin" && (
-                <div className="flex flex-wrap gap-2">
-                  <Button variant="outline" onClick={() => run("digest")} disabled={busy}>
-                    <Mail />
-                    生成摘要
-                  </Button>
-                  <Button variant="outline" onClick={() => run("delivery")} disabled={busy}>
-                    <Mail />
-                    投递 Outbox
-                  </Button>
-                </div>
-              )}
               <section className="grid gap-3 sm:grid-cols-5">
                 <Metric label="待审核任务" value={pendingQueue.length} />
                 <Metric label="已登记信源" value={workspace.sources.length} />

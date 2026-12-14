@@ -58,7 +58,8 @@ def test_a_dropped_condition_is_not_one_click_approved():
         ADVISOR,
     )
     assert "restricting-words" in review_item_batch_blockers(item)
-    assert "undated" in review_item_batch_blockers(item)
+    # A standing property needs no date of its own.
+    assert "undated" not in review_item_batch_blockers(item)
 
 
 def test_a_date_the_source_does_not_state_is_not_one_click_approved():

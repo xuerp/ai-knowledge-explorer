@@ -306,7 +306,12 @@ def test_source_excerpt_requires_subject_and_object_in_the_same_segment():
 def test_source_excerpt_splits_chinese_sentences_without_spaces():
     content = "前一段不相关。MCP 使用 JSON-RPC 传输消息。后一段不相关。"
 
-    assert locate_source_excerpt(content, "MCP", "JSON-RPC") == ("MCP 使用 JSON-RPC 传输消息。")
+    # The neighbouring sentences on the same line are kept, so a dropped condition
+    # or subject stays visible to the reviewer.
+    assert locate_source_excerpt(content, "MCP", "JSON-RPC") == content
+    assert locate_source_excerpt(
+        "前一段不相关。\nMCP 使用 JSON-RPC 传输消息。\n后一段不相关。", "MCP", "JSON-RPC"
+    ) == ("MCP 使用 JSON-RPC 传输消息。")
 
 
 def test_source_excerpt_preserves_verbatim_spacing_and_table_rows():

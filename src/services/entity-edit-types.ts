@@ -13,6 +13,8 @@ export interface EntityEditFields {
   status?: string;
   /** "" clears the stored category so type and tags decide it again. */
   category?: string;
+  /** Model versions only. */
+  modelKind?: string;
   tags?: string[];
   aliases?: string[];
   officialUrl?: string;

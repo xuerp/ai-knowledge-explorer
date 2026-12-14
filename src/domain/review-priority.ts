@@ -2,7 +2,7 @@ import { canonicalPredicate, isDatedEventPredicate } from "@/domain/claim-normal
 import type { ReviewQueueItem } from "@/services/admin-api";
 
 export type ReviewRisk = "high" | "standard";
-export type ReviewFreshness = "fresh" | "aging" | "stale" | "undated";
+export type ReviewFreshness = "fresh" | "aging" | "stale" | "undated" | "standing";
 
 export type ReviewAssessment = {
   risk: ReviewRisk;
@@ -46,7 +46,13 @@ export function batchBlockers(item: ReviewQueueItem): string[] {
   const reasons: string[] = [];
   if (highRiskPredicate.test(canonicalPredicate(claim.predicate)))
     reasons.push("sensitive-predicate");
-  if (!claim.validFrom && !item.evidenceItems.some((evidence) => evidence.publishedAt)) {
+  // Only an event (release, shutdown, price change) needs its own date; a standing
+  // property such as a price or a limit holds as of the page it was read on.
+  if (
+    isDatedEventPredicate(claim.predicate) &&
+    !claim.validFrom &&
+    !item.evidenceItems.some((evidence) => evidence.publishedAt)
+  ) {
     reasons.push("undated");
   }
   if (claim.validFrom) {
@@ -103,14 +109,15 @@ export function assessReviewItem(item: ReviewQueueItem, now: Date = new Date()):
   const referenceAt = Number.isFinite(factAt) ? factAt : newestPublishedAt;
   const ageDays = Math.max(0, (now.getTime() - referenceAt) / 86_400_000);
   const freshness: ReviewFreshness = !Number.isFinite(referenceAt)
-    ? "undated"
+    ? isDatedEventPredicate(item.claim.predicate)
+      ? "undated"
+      : "standing"
     : ageDays <= 90
       ? "fresh"
       : ageDays <= 365
         ? "aging"
         : "stale";
-  const freshnessScore =
-    freshness === "fresh" ? 300 : freshness === "aging" || freshness === "undated" ? 100 : 0;
+  const freshnessScore = freshness === "fresh" ? 300 : freshness === "stale" ? 0 : 100;
   const riskScore = risk === "high" ? 200 : 0;
   const batchScore = batchSafe ? 25 : 0;
   const createdAt = Date.parse(item.createdAt);
@@ -129,13 +136,16 @@ export const reviewFreshnessLabels: Record<ReviewFreshness, string> = {
   aging: "较早",
   stale: "历史",
   undated: "缺日期",
+  standing: "长期属性",
 };
 
 export const reviewFreshnessHints: Record<ReviewFreshness, string> = {
   fresh: "事实生效日期在 90 天内",
   aging: "事实生效日期在 90 天到 1 年之间",
   stale: "事实生效日期超过 1 年",
-  undated: "这条事实没有生效日期，来源也没写发布日期；采集日期不代表事实发生的时间",
+  undated:
+    "这是一个事件（发布、下线、调价等），但事实和来源都没写日期；采集日期不代表事件发生的时间",
+  standing: "价格、规格这类长期属性不要求生效日期，以采集时的官方页面为准",
 };
 
 export function orderReviewItems(

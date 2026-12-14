@@ -341,6 +341,46 @@ def _fact_date(value: str | None) -> str | None:
             return None
 
 
+_CHANGE_TIMELINE_KIND = {"new": "release", "deprecated": "deprecation"}
+
+
+def project_claim_timeline(snapshot: KnowledgeSnapshot) -> None:
+    """Show approved dated facts on the version and family timelines.
+
+    /updates already lists them (change-claim-*); without this the entity pages
+    showed an empty timeline for models added from review. An entry with the same
+    date on the same version is kept as is, so curated history is never doubled.
+    """
+    entities = {entity.id: entity for entity in snapshot.entities}
+    for change in snapshot.changes:
+        entity = entities.get(change.entity_id)
+        if not change.id.startswith("change-claim-") or entity is None:
+            continue
+        owners = [entity.id] + ([entity.family_id] if entity.family_id else [])
+        for owner in owners:
+            entries = snapshot.timeline.setdefault(owner, [])
+            if any(
+                item.date == change.date and (item.release_entity_id or owner) == entity.id
+                for item in entries
+            ):
+                continue
+            entries.append(
+                TimelineEntry(
+                    id=f"t-{change.id}",
+                    date=change.date,
+                    date_kind="release" if change.kind == "new" else "announcement",
+                    release_entity_id=entity.id if owner != entity.id else None,
+                    change_kind=change.kind,
+                    detail=change.detail,
+                    title=change.summary,
+                    summary=change.summary,
+                    kind=_CHANGE_TIMELINE_KIND.get(change.kind, "update"),
+                    source_ids=list(change.source_ids or []),
+                    confidence="verified",
+                )
+            )
+
+
 def _traceable_evidence(evidence: Evidence) -> bool:
     try:
         url = urlparse(evidence.url)
@@ -1302,6 +1342,7 @@ class KnowledgeRepository:
         snapshot.changes = sorted(
             changes, key=lambda change: (change.date, change.id), reverse=True
         )
+        project_claim_timeline(snapshot)
         snapshot.review_candidates = []
         snapshot.sync_runs = []
         # User-owned activity belongs to authenticated endpoints, not public seeds.

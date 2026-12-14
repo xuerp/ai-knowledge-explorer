@@ -1,5 +1,10 @@
 import type { Entity } from "@/domain/types";
-import { categoryDefinition, entityCategory, type EntityCategory } from "@/domain/taxonomy";
+import {
+  categoryDefinition,
+  entityCategory,
+  modelKind,
+  type EntityCategory,
+} from "@/domain/taxonomy";
 import type { EntityEditFields } from "@/services/entity-edit-types";
 
 /** Everything the edit form shows, as plain strings. Lists are one item per line. */
@@ -12,6 +17,7 @@ export interface EntityFormValues {
   type: string;
   status: string;
   category: EntityCategory;
+  modelKind: string;
   tags: string;
   aliases: string;
   officialUrl: string;
@@ -49,6 +55,7 @@ export function entityFormValues(entity: Entity): EntityFormValues {
     type: entity.type,
     status: entity.status,
     category: entityCategory(entity),
+    modelKind: modelKind(entity) ?? "",
     tags: entity.tags.join("\n"),
     aliases: (entity.aliases ?? []).join("\n"),
     officialUrl: entity.knowledge?.officialUrl ?? "",
@@ -93,6 +100,7 @@ export function changedFields(
   if (SPEC_KEYS.some(differs))
     changed.specs = Object.fromEntries(SPEC_KEYS.map((key) => [key, values[key].trim()]));
   if (entity.release) {
+    if (differs("modelKind")) changed.modelKind = values.modelKind;
     if (differs("familyId")) changed.familyId = values.familyId;
     if (newProductLineName.trim()) {
       changed.familyId = values.familyId;
