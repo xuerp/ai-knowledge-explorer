@@ -108,6 +108,8 @@ export interface EntitySummary {
   tags: string[];
   /** Browse category chosen by staff; absent means it is derived from type and tags. */
   category?: string;
+  /** Model versions only: what the model makes (chat, image, speech…); absent means derived. */
+  modelKind?: string;
   latestVersion?: string;
   firstReleasedAt?: string;
   lastUpdatedAt: string;

@@ -630,7 +630,7 @@
       "tags": ["具体版本", "Kimi K 通用旗舰"],
       "firstReleasedAt": "2026-10-24",
       "lastUpdatedAt": "2026-11-20",
-      "aliases": ["kimi-k3.1-pro"],
+      "aliases": ["kimi-k3.1-pro", "kimi-k3.1-pro-highspeed"],
       "familyId": "e-kimi",
       "release": {
         "generation": "Kimi K3.1",
@@ -4643,7 +4643,7 @@
         "zh": "Gemini Omni Flash",
         "en": "Gemini Omni Flash"
       },
-      "aliases": ["gemini-omni-1.1-flash"],
+      "aliases": ["gemini-omni-1.1-flash", "gemini-omni-1.2-flash"],
       "familyId": "e-gemini",
       "vendor": "Google DeepMind",
       "origin": {
@@ -8440,7 +8440,7 @@
         "zh": "海外",
         "en": "Overseas"
       },
-      "aliases": ["gpt-live-1"],
+      "aliases": ["gpt-live-1", "gpt-live-1.1"],
       "summary": {
         "zh": "双向实时语音接口；可将后台推理与工具委派给其他模型。",
         "en": "Full-duplex voice with delegation of backend reasoning and tools to other models."
@@ -8585,7 +8585,7 @@
         "zh": "海外",
         "en": "Overseas"
       },
-      "aliases": ["gpt-realtime-2.1"],
+      "aliases": ["gpt-realtime-2.1", "gpt-realtime-2.1-mini"],
       "summary": {
         "zh": "支持语音推理、工具调用与可配置推理强度。",
         "en": "Speech reasoning with tools and configurable reasoning effort."
@@ -9870,7 +9870,7 @@
         "zh": "中国",
         "en": "China"
       },
-      "aliases": ["deepseek-flash"],
+      "aliases": ["deepseek-flash", "deepseek-v4.1-flash-economy"],
       "summary": {
         "zh": "当前 Flash API 别名为 deepseek-flash，底层为支持视觉的 V4.1-Flash。",
         "en": "The current deepseek-flash API serves vision-capable V4.1-Flash."
@@ -25220,7 +25220,7 @@
         "zh": "中国",
         "en": "China"
       },
-      "aliases": ["Doubao Seed 2.0 Code"],
+      "aliases": ["Doubao Seed 2.0 Code", "doubao-seed-2-0-code-preview-260215"],
       "summary": {
         "zh": "Doubao Seed 2.0 Code：Seed2.0 同期发布的专用 Code 模型；其方舟 Coding Plan 后续迁移目标为 Seed2.1 Turbo，不是同一型号。",
         "en": "Doubao Seed 2.0 Code is a documented historical release in the Doubao Seed Code / Turbo line."

@@ -6,6 +6,7 @@ import { DataStatePanel } from "@/components/data-state";
 import { ResearchReport } from "@/components/research/ResearchReport";
 import { DecisionBrief } from "@/components/research/DecisionBrief";
 import { DecisionValidationPanel } from "@/components/research/DecisionValidationPanel";
+import { DecisionRefresh } from "@/components/research/DecisionRefresh";
 import type { ResearchAnswer } from "@/domain/types";
 import { useKnowledgeSnapshot } from "@/hooks/use-knowledge";
 import { pick, useApp } from "@/lib/app-state";
@@ -127,6 +128,7 @@ function ResearchRecordPage() {
     return (
       <AppShell>
         <div className="mx-auto max-w-5xl px-4 pt-6 md:px-6">
+          <DecisionRefresh research={liveResearch} />
           {!liveResearch.publishedSlug && (
             <div className="mb-4 flex flex-wrap items-center gap-3">
               <Button

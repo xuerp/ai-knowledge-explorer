@@ -349,6 +349,63 @@ def test_requested_model_with_only_prices_becomes_a_pending_proposal(
         assert "新模型" in (job["reviewReason"] or "")
 
 
+def test_visitor_request_for_an_agent_adds_the_entry_and_attaches_its_facts(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """Not only models: an agent named verbatim on its official page is added."""
+    url = "https://example.com/opencode"
+    page = "OpenCode is an open source coding agent for the terminal."
+
+    def fake_fetch(self, target, **_):
+        return FetchedDocument(
+            content=page,
+            content_type="text/markdown",
+            etag=None,
+            last_modified=None,
+            final_url=target,
+        )
+
+    seen: list[list[str]] = []
+
+    def fake_extract(self, source, snapshot, max_candidates, catalog_entities=None, *a, **k):
+        seen.append([entity.id for entity in catalog_entities or []])
+        return []
+
+    monkeypatch.setattr(SafeHttpFetcher, "fetch", fake_fetch)
+    monkeypatch.setattr(StructuredExtractionService, "extract", fake_extract)
+    automation = {"X-Automation-Token": "test-automation-token-with-at-least-32-characters"}
+    admin = {"X-Admin-Token": "test-admin-token"}
+    with TestClient(create_app(_settings(tmp_path))) as client:
+        with client.app.state.database.session() as session:
+            row = _request("req-agent", url, "访客希望收录这个编程 Agent。", "OpenCode")
+            row.entity_type = "coding"
+            missing = _request("req-absent", url + "/x", "访客希望收录。", "NotOnPage")
+            missing.entity_type = "coding"
+            session.add_all([row, missing])
+            session.commit()
+        # One request per cycle (one daily slot each); run one cycle per request.
+        for _ in range(2):
+            cycle = client.post("/api/v2/automation/run-cycle", headers=automation)
+            assert cycle.status_code == 200, cycle.text
+        entities = {e["id"]: e for e in client.get("/api/v2/snapshot").json()["entities"]}
+        assert entities["e-opencode"]["type"] == "agent"
+        assert entities["e-opencode"]["knowledge"]["officialUrl"] == url
+        assert "e-notonpage" not in entities
+        # The new entry is in the catalog the extraction sees, so facts can attach.
+        assert any("e-opencode" in ids for ids in seen)
+        views = {
+            item["id"]: item
+            for item in client.get("/api/v2/admin/entry-requests", headers=admin).json()
+        }
+        assert views["req-agent"]["entityId"] == "e-opencode"
+        withdrawn = client.post(
+            "/api/v2/admin/entities/e-opencode/withdraw",
+            headers=admin,
+            json={"reason": "误收录"},
+        )
+        assert withdrawn.status_code == 200, withdrawn.text
+
+
 def test_request_skipped_for_its_host_is_retried_once_the_host_is_allowed(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):

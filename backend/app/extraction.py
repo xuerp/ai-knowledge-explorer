@@ -376,7 +376,7 @@ def locate_source_excerpt(
                 return context if len(context) <= max_characters else None
             break
     if len(excerpt) <= max_characters:
-        return excerpt
+        return _with_neighbour_sentences(content, excerpt, max_characters)
     excerpt_key = excerpt.casefold()
     subject_start = excerpt_key.find(subject_key)
     object_start = excerpt_key.find(object_key)
@@ -393,6 +393,28 @@ def locate_source_excerpt(
     window_start = max(0, window_end - max_characters)
     result = excerpt[window_start:window_end].strip()
     return result if anchor_matches(result) else None
+
+
+def _with_neighbour_sentences(content: str, excerpt: str, max_characters: int) -> str:
+    """Add the sentence before and after, from the same line, while it fits.
+
+    A single sentence dropped its condition ("only on Sonnet 5.5") or its subject
+    ("It supports..."). Neighbours never cross a line break, so a table row or a
+    list item is still quoted alone, and the quote stays verbatim.
+    """
+    for line in content.splitlines():
+        start = line.find(excerpt)
+        if start < 0 or excerpt.startswith("|"):
+            continue
+        parts = [part for part in re.split(r"(?<=[。！？!?])|(?<=\.)(?=\s)", line) if part.strip()]
+        index = next((i for i, part in enumerate(parts) if part.strip() == excerpt.strip()), None)
+        if index is None:
+            return excerpt
+        before = parts[index - 1] if index > 0 else ""
+        after = parts[index + 1] if index + 1 < len(parts) else ""
+        widened = (before + parts[index] + after).strip()
+        return widened if len(widened) <= max_characters else excerpt
+    return excerpt
 
 
 class StructuredExtractionService:

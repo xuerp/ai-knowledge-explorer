@@ -69,6 +69,24 @@ export function derivedCategory(entity: Pick<Entity, "id" | "type" | "tags">): E
   return entity.type === "api" ? "infrastructure" : "work";
 }
 
+export type ModelKind =
+  "chat" | "image" | "video" | "speech" | "music" | "3d" | "embedding" | "other";
+export const MODEL_KINDS = taxonomy.modelKinds as Array<{ id: ModelKind } & LocalizedText>;
+const MODEL_KIND_RULES = (taxonomy.modelKindRules as [ModelKind, string][]).map(
+  ([kind, pattern]) => [kind, new RegExp(pattern, "i")] as const,
+);
+
+/** What a concrete model version makes. Mirrors model_kind in backend/app/entity_taxonomy.py. */
+export function modelKind(
+  entity: Pick<Entity, "slug" | "type" | "familyId" | "release"> & { modelKind?: string },
+): ModelKind | undefined {
+  if (entity.type !== "model" || !entity.familyId) return undefined;
+  if (MODEL_KINDS.some((item) => item.id === entity.modelKind))
+    return entity.modelKind as ModelKind;
+  const key = `${entity.slug} ${entity.release?.productLine?.id ?? ""}`.toLowerCase();
+  return MODEL_KIND_RULES.find(([, pattern]) => pattern.test(key))?.[0] ?? "chat";
+}
+
 export function entityCategory(
   entity: Pick<Entity, "id" | "type" | "tags"> & { category?: string | null },
 ): EntityCategory {

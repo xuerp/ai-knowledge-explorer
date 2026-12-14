@@ -61,6 +61,78 @@ class EntryRequestServices:
                 break
         return summary
 
+    def create_requested_entry(
+        self,
+        session: Session,
+        row: EntryRequestRecord,
+        source,
+        snapshot: DocumentSnapshotRecord,
+    ) -> None:
+        """Add the agent, app or framework a visitor asked for, before its facts.
+
+        Models keep their own rule (a release fact adds them). Any other category
+        is added when its official page names it verbatim and the catalog has no
+        entry of that name; facts from the page then attach to it. It can be
+        withdrawn like a model added from review.
+        """
+        from fastapi import HTTPException
+
+        from ..entity_aliases import normalize_entity_alias
+        from ..entity_editor import EntityCreate, EntityEditFields, new_entry
+        from ..entry_request_models import request_category
+        from ..schemas import EntityKnowledge, LocalizedText
+
+        category = request_category(row.entity_type)
+        name = " ".join((row.name or "").split())
+        if not category or category == "model" or row.entity_id or len(name) < 2:
+            return
+        if request_kind(row) != "visitor":
+            return
+        if name.casefold() not in " ".join((snapshot.content_text or "").split()).casefold():
+            return
+        entities = self.get_catalog_snapshot(session).entities
+        key = normalize_entity_alias(name)
+        if any(
+            key in {normalize_entity_alias(value) for value in (e.name.en, e.name.zh, e.slug)}
+            or key in {normalize_entity_alias(value) for value in e.aliases or []}
+            for e in entities
+        ):
+            return
+        try:
+            entry = new_entry(
+                entities,
+                EntityCreate(
+                    fields=EntityEditFields(name_en=name, name_zh=name, category=category)
+                ),
+                datetime.now(UTC).date().isoformat(),
+            )
+        except HTTPException:
+            return  # A name that cannot become an entry stays with staff.
+        entry.summary = LocalizedText(
+            zh=f"{name}，按访客请求从官方页面收录，资料待审核补充。",
+            en=f"{name}, added from its official page on request; details pending review.",
+        )
+        entry.knowledge = EntityKnowledge(
+            introduction=[],
+            significance=LocalizedText(zh="", en=""),
+            key_points=[],
+            use_cases=[],
+            limitations=[],
+            official_url=source.url,
+        )
+        created = self.repository.upsert_entity(session, entry)
+        row.entity_id = created.id
+        self.audit.record(
+            session,
+            AUTOMATION,
+            # Same action as review-created models, so the existing withdraw works.
+            "catalog.entity.created-from-review",
+            "entity",
+            created.id,
+            {"entryRequestId": row.id, "category": category, "name": name},
+        )
+        session.flush()
+
     def attempt_entry_request(
         self,
         session: Session,
@@ -89,6 +161,7 @@ class EntryRequestServices:
                 session, source.id, DocumentIngestRequest(content=document.content)
             )
             snapshot = session.get(DocumentSnapshotRecord, ingested.snapshot_id)
+            self.create_requested_entry(session, row, source, snapshot)
             created, duplicates = self.create_extraction_candidates(
                 session,
                 source,

@@ -217,6 +217,8 @@ class Entity(CamelModel):
     tags: list[str]
     # Browse category chosen by staff; None derives it from type and tags.
     category: str | None = Field(default=None, exclude_if=lambda value: value is None)
+    # Model versions only: chat, image, speech...; None derives it from slug and product line.
+    model_kind: str | None = Field(default=None, exclude_if=lambda value: value is None)
     latest_version: str | None = None
     first_released_at: str | None = None
     last_updated_at: str

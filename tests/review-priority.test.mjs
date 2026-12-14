@@ -229,7 +229,15 @@ test("新鲜度按事实生效日期算，不按采集日期", () => {
     claim: { ...item().claim, predicate: "output-price" },
     evidenceItems: [evidence],
   });
-  assert.equal(assessReviewItem(undatedPrice, now).freshness, "undated");
+  assert.equal(assessReviewItem(undatedPrice, now).freshness, "standing");
+  assert.equal(batchBlockers(undatedPrice).includes("undated"), false);
+  assert.equal(batchBlockers(undatedLaunch).includes("undated"), false);
+  const bareLaunch = item({
+    claim: { ...item().claim, predicate: "released-on" },
+    evidenceItems: [evidence],
+  });
+  assert.equal(assessReviewItem(bareLaunch, now).freshness, "undated");
+  assert.equal(batchBlockers(bareLaunch).includes("undated"), true);
   const publishedPrice = item({
     claim: { ...item().claim, predicate: "output-price" },
     evidenceItems: [{ ...evidence, publishedAt: "2026-11-30" }],

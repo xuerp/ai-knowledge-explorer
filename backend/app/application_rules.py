@@ -52,6 +52,11 @@ _HIGH_RISK_PREDICATE = re.compile(
     r"|deprecat|retire|shutdown|sunset|price|pricing|cost|benchmark|context|token"
     r"|limit|status|availab|reject|unsupported|not-supported"
 )
+# Mirrors isDatedEventPredicate in src/domain/claim-normalization.ts.
+_DATED_EVENT_PREDICATE = re.compile(
+    r"^(release|released|launched|announced|introduced)|-(on|at)$|-date$"
+    r"|deprecat|retire|shutdown|changed"
+)
 # Words that restrict who, when or how a fact holds. "The advisor tool rejects
 # Claude Opus 4.8" held only on Claude Sonnet 5.5, a condition the claim dropped.
 _RESTRICTING_WORDS = re.compile(
@@ -106,8 +111,13 @@ def review_item_batch_blockers(item: ReviewQueueItem) -> list[str]:
         reasons.append("weak-source")
     if _HIGH_RISK_PREDICATE.search(canonical_predicate(claim.predicate)):
         reasons.append("sensitive-predicate")
-    if not claim.valid_from and not any(e.published_at for e in item.evidence_items):
-        # Matches the queue's "缺日期" tag: neither the fact nor its source is dated.
+    if (
+        _DATED_EVENT_PREDICATE.search(canonical_predicate(claim.predicate))
+        and not claim.valid_from
+        and not any(e.published_at for e in item.evidence_items)
+    ):
+        # Matches the queue's "缺日期" tag: an event whose fact and source are both undated.
+        # A standing property (price, limit) holds as of the page and needs no date.
         reasons.append("undated")
     if claim.valid_from:
         excerpts = " ".join(e.source_excerpt or "" for e in item.evidence_items)

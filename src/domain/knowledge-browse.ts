@@ -1,5 +1,11 @@
 import type { Entity } from "@/domain/types";
-import { ENTITY_CATEGORIES, entityCategory, type EntityCategory } from "@/domain/taxonomy";
+import {
+  ENTITY_CATEGORIES,
+  MODEL_KINDS,
+  entityCategory,
+  type EntityCategory,
+  type ModelKind,
+} from "@/domain/taxonomy";
 import type { SearchSchemaInput } from "@tanstack/react-router";
 
 export type KnowledgeCategory = EntityCategory | "all";
@@ -9,6 +15,8 @@ export type KnowledgeSearch = {
   category: KnowledgeCategory;
   region: KnowledgeRegion;
   signal: KnowledgeSignal;
+  /** Models only: "all" lists families, a kind lists concrete versions of that kind. */
+  kind: "all" | ModelKind;
   q: string;
 };
 
@@ -40,6 +48,10 @@ export function parseKnowledgeSearch(search: Record<string, unknown>): Knowledge
     signal:
       category === "model" && ["multimodal", "context", "open"].includes(String(search.signal))
         ? (search.signal as KnowledgeSignal)
+        : "all",
+    kind:
+      category === "model" && MODEL_KINDS.some((item) => item.id === search.kind)
+        ? (search.kind as ModelKind)
         : "all",
     q: typeof search.q === "string" ? search.q.slice(0, 200) : "",
   };

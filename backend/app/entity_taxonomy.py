@@ -50,6 +50,24 @@ def derived_category(entity_type: str, tags: list[str], entity_id: str | None = 
     return "infrastructure" if entity_type == "api" else "work"
 
 
+def model_kind_ids() -> list[str]:
+    return [item["id"] for item in taxonomy()["modelKinds"]]
+
+
+def model_kind(entity) -> str | None:
+    """What a concrete model version makes; mirrors modelKind in src/domain/taxonomy.ts."""
+    if entity.type != "model" or not entity.family_id:
+        return None
+    if entity.model_kind in model_kind_ids():
+        return entity.model_kind
+    line = entity.release.product_line.id if entity.release and entity.release.product_line else ""
+    key = f"{entity.slug} {line}".casefold()
+    for kind, pattern in taxonomy()["modelKindRules"]:
+        if re.search(pattern, key, re.IGNORECASE):
+            return kind
+    return "chat"
+
+
 def effective_category(entity) -> str:
     return entity.category or derived_category(entity.type, entity.tags, entity.id)
 

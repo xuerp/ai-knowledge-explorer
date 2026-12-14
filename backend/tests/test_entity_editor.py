@@ -5,8 +5,9 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 
 from app.database import AuditLogRecord
-from app.entity_taxonomy import derived_category, taxonomy
+from app.entity_taxonomy import derived_category, model_kind, taxonomy
 from app.main import create_app
+from app.schemas import Entity
 
 from .test_entry_requests import HEADERS, settings
 
@@ -104,6 +105,26 @@ def test_category_change_moves_an_entry_and_back(client):
     assert edit(client, "e-cursor", category="coding").status_code == 200
     assert "category" not in entity(client, "e-cursor")
     assert edit(client, "e-cursor", category="organizations").status_code == 422
+
+
+def test_every_model_version_gets_one_model_kind_and_staff_can_change_it(client):
+    kinds = {item["id"] for item in taxonomy()["modelKinds"]}
+    payload = client.get("/api/v2/snapshot").json()["entities"]
+    versions = [
+        Entity.model_validate(e) for e in payload if e["type"] == "model" and e.get("familyId")
+    ]
+    assert versions and all(model_kind(e) in kinds for e in versions)
+    by_id = {e.id: model_kind(e) for e in versions}
+    assert by_id["e-gpt-image-2"] == "image"
+    assert by_id["e-gpt-realtime-2-1"] == "speech"
+    assert by_id["e-gemini-embedding-2"] == "embedding"
+    assert by_id["e-kimi-k3-1-pro"] == "chat"
+    assert edit(client, "e-kimi-k3-1-pro", modelKind="video").json()["modelKind"] == "video"
+    # Choosing the derived kind again stores nothing.
+    assert edit(client, "e-kimi-k3-1-pro", modelKind="chat").status_code == 200
+    assert "modelKind" not in entity(client, "e-kimi-k3-1-pro")
+    assert edit(client, "e-kimi-k3-1-pro", modelKind="nope").status_code == 422
+    assert edit(client, "e-kimi", modelKind="image").status_code == 422
 
 
 def test_manual_stage_replaces_an_automatic_update_and_backfill_keeps_it(client):

@@ -19,7 +19,14 @@ from pydantic import Field, field_validator
 from sqlalchemy.orm import Session
 
 from .database import KnowledgeEntityRecord
-from .entity_taxonomy import category_ids, check_category, derived_category, stage_status
+from .entity_taxonomy import (
+    category_ids,
+    check_category,
+    derived_category,
+    model_kind,
+    model_kind_ids,
+    stage_status,
+)
 from .lifecycle_sync import applied_claim_ids
 from .model_placement import resolve_line
 from .new_models import _slug
@@ -41,6 +48,8 @@ class EntityEditFields(CamelModel):
     status: str | None = None
     # "" clears the stored category so it is derived from type and tags again.
     category: str | None = None
+    # Model versions only. "" clears the stored kind so it is derived again.
+    model_kind: str | None = None
     tags: list[str] | None = Field(default=None, max_length=12)
     aliases: list[str] | None = Field(default=None, max_length=40)
     official_url: str | None = Field(default=None, max_length=2048)
@@ -160,6 +169,14 @@ def apply_fields(entity: Entity, fields: EntityEditFields, entities: list[Entity
             data.knowledge.official_url = url
         elif url:
             raise _fail("这个条目还没有资料正文，官方页面请写在收录请求或来源里。")
+    if "model_kind" in sent:
+        if data.type != "model" or not data.family_id:
+            raise _fail("只有具体模型版本有模型类别。")
+        kind = fields.model_kind or None
+        if kind is not None and kind not in model_kind_ids():
+            raise _fail(f"未知的模型类别：{kind}")
+        data.model_kind = None
+        data.model_kind = None if kind == model_kind(data) else kind
     if "status" in sent and fields.status:
         if data.release is not None:
             raise _fail("模型版本的状态由“发布阶段”决定。")

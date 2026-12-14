@@ -9161,7 +9161,7 @@
       "tags": ["LLM", "开源", "推理", "代码"],
       "firstReleasedAt": null,
       "lastUpdatedAt": "2026-10-03",
-      "aliases": ["智谱", "Zhipu", "ChatGLM", "Z.ai"],
+      "aliases": ["智谱", "Zhipu", "ChatGLM", "Z.ai", "glm-5.2-fast-preview"],
       "familyId": "e-glm",
       "release": {
         "generation": "5.2",
@@ -9829,6 +9829,7 @@
     {
       "id": "e-minimax-m3-1-flash-preview",
       "slug": "minimax-m3-1-flash-preview",
+      "aliases": ["minimax-m3.1-flash"],
       "type": "model",
       "name": { "zh": "MiniMax M3.1 Flash Preview", "en": "MiniMax M3.1 Flash Preview" },
       "vendor": "MiniMax",
@@ -11313,7 +11314,7 @@
       "tags": ["具体版本", "Kimi K 通用旗舰"],
       "firstReleasedAt": "2026-10-24",
       "lastUpdatedAt": "2026-11-20",
-      "aliases": ["kimi-k3.1-pro"],
+      "aliases": ["kimi-k3.1-pro", "kimi-k3.1-pro-highspeed"],
       "familyId": "e-kimi",
       "release": {
         "generation": "Kimi K3.1",
@@ -14193,7 +14194,7 @@
       "type": "model",
       "slug": "gemini-omni-flash",
       "name": { "zh": "Gemini Omni Flash", "en": "Gemini Omni Flash" },
-      "aliases": ["gemini-omni-1.1-flash"],
+      "aliases": ["gemini-omni-1.1-flash", "gemini-omni-1.2-flash"],
       "familyId": "e-gemini",
       "vendor": "Google DeepMind",
       "origin": { "zh": "海外", "en": "Overseas" },
@@ -16335,7 +16336,7 @@
       "name": { "zh": "GPT Live 1", "en": "GPT Live 1" },
       "vendor": "OpenAI",
       "origin": { "zh": "海外", "en": "Overseas" },
-      "aliases": ["gpt-live-1"],
+      "aliases": ["gpt-live-1", "gpt-live-1.1"],
       "summary": {
         "zh": "双向实时语音接口；可将后台推理与工具委派给其他模型。",
         "en": "Full-duplex voice with delegation of backend reasoning and tools to other models."
@@ -16465,7 +16466,7 @@
       "name": { "zh": "GPT Realtime 2.1", "en": "GPT Realtime 2.1" },
       "vendor": "OpenAI",
       "origin": { "zh": "海外", "en": "Overseas" },
-      "aliases": ["gpt-realtime-2.1"],
+      "aliases": ["gpt-realtime-2.1", "gpt-realtime-2.1-mini"],
       "summary": {
         "zh": "支持语音推理、工具调用与可配置推理强度。",
         "en": "Speech reasoning with tools and configurable reasoning effort."
@@ -17179,7 +17180,7 @@
       "name": { "zh": "DeepSeek V4.1 Flash", "en": "DeepSeek V4.1 Flash" },
       "vendor": "DeepSeek",
       "origin": { "zh": "中国", "en": "China" },
-      "aliases": ["deepseek-flash"],
+      "aliases": ["deepseek-flash", "deepseek-v4.1-flash-economy"],
       "summary": {
         "zh": "当前 Flash API 别名为 deepseek-flash，底层为支持视觉的 V4.1-Flash。",
         "en": "The current deepseek-flash API serves vision-capable V4.1-Flash."
@@ -28915,7 +28916,7 @@
       "name": { "zh": "Doubao Seed 2.0 Code", "en": "Doubao Seed 2.0 Code" },
       "vendor": "ByteDance Seed",
       "origin": { "zh": "中国", "en": "China" },
-      "aliases": ["Doubao Seed 2.0 Code"],
+      "aliases": ["Doubao Seed 2.0 Code", "doubao-seed-2-0-code-preview-260215"],
       "summary": {
         "zh": "Doubao Seed 2.0 Code：Seed2.0 同期发布的专用 Code 模型；其方舟 Coding Plan 后续迁移目标为 Seed2.1 Turbo，不是同一型号。",
         "en": "Doubao Seed 2.0 Code is a documented historical release in the Doubao Seed Code / Turbo line."

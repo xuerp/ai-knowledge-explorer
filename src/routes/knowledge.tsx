@@ -9,7 +9,13 @@ import type { Entity, KnowledgeSnapshot } from "@/domain/types";
 import { useApp, pick } from "@/lib/app-state";
 import { modelDisplayName } from "@/lib/model-display";
 import { ENTITY_TYPE_LABELS } from "@/domain/labels";
-import { ENTITY_CATEGORIES, categoryDefinition, entityCategory } from "@/domain/taxonomy";
+import {
+  ENTITY_CATEGORIES,
+  MODEL_KINDS,
+  categoryDefinition,
+  entityCategory,
+  modelKind,
+} from "@/domain/taxonomy";
 import {
   inCategory,
   knowledgeKeywordMatches,
@@ -79,7 +85,7 @@ function KnowledgePage() {
 function KnowledgeContent({ snapshot }: { snapshot: KnowledgeSnapshot }) {
   const { t, lang } = useApp();
   const search = Route.useSearch();
-  const { q: query, category, region, signal } = search;
+  const { q: query, category, region, signal, kind } = search;
   const navigate = useNavigate({ from: "/knowledge" });
   const updateSearch = (patch: Partial<KnowledgeSearch>) => {
     void navigate({
@@ -102,13 +108,24 @@ function KnowledgeContent({ snapshot }: { snapshot: KnowledgeSnapshot }) {
       counts[item.id] = topLevel.filter((entity) => inCategory(entity, item.id)).length;
     return counts;
   }, [entities]);
+  const kindCounts = useMemo(() => {
+    const counts: Record<string, number> = {};
+    for (const entity of entities ?? []) {
+      const value = modelKind(entity);
+      if (value) counts[value] = (counts[value] ?? 0) + 1;
+    }
+    return counts;
+  }, [entities]);
 
   const filtered = useMemo(() => {
     const keyword = query.trim().toLowerCase();
     const filter = SIGNAL_FILTERS.find((item) => item.id === signal);
 
     return (entities ?? []).filter((entity) => {
-      if (!inCategory(entity, category)) return false;
+      if (kind !== "all") {
+        // A kind lists concrete versions, not families.
+        if (modelKind(entity) !== kind) return false;
+      } else if (!inCategory(entity, category)) return false;
       if (region === "domestic" && !isDomestic(entity)) return false;
       if (region === "overseas" && isDomestic(entity)) return false;
 
@@ -124,6 +141,7 @@ function KnowledgeContent({ snapshot }: { snapshot: KnowledgeSnapshot }) {
         .join(" ")
         .toLowerCase();
 
+      if (kind !== "all" && !keyword) return true;
       if (!knowledgeKeywordMatches(entity, keyword, searchable)) return false;
       if (
         filter &&
@@ -134,13 +152,13 @@ function KnowledgeContent({ snapshot }: { snapshot: KnowledgeSnapshot }) {
       }
       return true;
     });
-  }, [category, entities, query, region, signal]);
+  }, [category, entities, query, region, signal, kind]);
 
   const anchors = filtered.filter(
-    (entity) => entity.type === "model" && ANCHOR_SLUGS.includes(entity.slug),
+    (entity) => kind === "all" && entity.type === "model" && ANCHOR_SLUGS.includes(entity.slug),
   );
   const remaining =
-    category === "model"
+    category === "model" && kind === "all"
       ? filtered.filter((entity) => !ANCHOR_SLUGS.includes(entity.slug))
       : filtered;
   const lastUpdated = [...entities]
@@ -153,6 +171,7 @@ function KnowledgeContent({ snapshot }: { snapshot: KnowledgeSnapshot }) {
     { id: "all", zh: "全部实体", en: "All entities" },
   ];
   const current = category === "all" ? undefined : categoryDefinition(category);
+  const currentKind = MODEL_KINDS.find((item) => item.id === kind);
 
   return (
     <AppShell>
@@ -192,23 +211,13 @@ function KnowledgeContent({ snapshot }: { snapshot: KnowledgeSnapshot }) {
                     updateSearch({
                       category: item.id,
                       signal: item.id === "model" ? signal : "all",
+                      kind: "all",
                     });
                   }}
                 >
                   {t(item.zh, item.en)} <span>({categoryCounts[item.id]})</span>
                 </button>
               ))}
-            </div>
-            <div className="knowledge-landing__freshness">
-              <span className="knowledge-landing__freshness-copy">
-                <CheckCircle2 aria-hidden="true" />
-                <span>{t("内容可追溯", "Traceable evidence")}</span>
-                <span>
-                  {t("最后更新", "Updated")}{" "}
-                  {lastUpdated ? <time dateTime={lastUpdated}>{lastUpdated}</time> : "—"}
-                </span>
-              </span>
-              <DemoBadge mode={snapshot.meta.mode} retrievedAt={snapshot.meta.retrievedAt} />
             </div>
           </section>
 
@@ -261,6 +270,41 @@ function KnowledgeContent({ snapshot }: { snapshot: KnowledgeSnapshot }) {
                 </div>
               </div>
             )}
+            {category === "model" && (
+              <div
+                className="knowledge-landing__filter-group"
+                role="group"
+                aria-label={t("模型类别", "Model kind")}
+              >
+                <span aria-hidden="true">{t("类别", "Kind")}</span>
+                <div className="knowledge-landing__filter-options">
+                  {MODEL_KINDS.filter((item) => kindCounts[item.id]).map((item) => (
+                    <button
+                      type="button"
+                      key={item.id}
+                      className={kind === item.id ? "is-active" : undefined}
+                      aria-pressed={kind === item.id}
+                      onClick={() => updateSearch({ kind: kind === item.id ? "all" : item.id })}
+                    >
+                      {kind === item.id && <Check aria-hidden="true" />}
+                      {t(item.zh, item.en)} <span>({kindCounts[item.id]})</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+            {/* Beside the filters, not the tabs: a two-line block there pushed the tab row down. */}
+            <div className="knowledge-landing__freshness">
+              <span className="knowledge-landing__freshness-copy">
+                <CheckCircle2 aria-hidden="true" />
+                <span>{t("内容可追溯", "Traceable evidence")}</span>
+                <span>
+                  {t("最后更新", "Updated")}{" "}
+                  {lastUpdated ? <time dateTime={lastUpdated}>{lastUpdated}</time> : "—"}
+                </span>
+              </span>
+              <DemoBadge mode={snapshot.meta.mode} retrievedAt={snapshot.meta.retrievedAt} />
+            </div>
           </section>
 
           {category === "model" && anchors.length > 0 && (
@@ -286,11 +330,13 @@ function KnowledgeContent({ snapshot }: { snapshot: KnowledgeSnapshot }) {
           <section className="knowledge-landing__section">
             <div className="knowledge-landing__section-heading">
               <h2>
-                {category === "model"
-                  ? t("核心模型", "Core models")
-                  : current
-                    ? t(current.zh, current.en)
-                    : t("全部实体", "All entities")}
+                {currentKind
+                  ? t(`${currentKind.zh}模型`, `${currentKind.en} models`)
+                  : category === "model"
+                    ? t("核心模型", "Core models")
+                    : current
+                      ? t(current.zh, current.en)
+                      : t("全部实体", "All entities")}
               </h2>
               <span>{t(`共 ${remaining.length} 个结果`, `${remaining.length} results`)}</span>
             </div>
@@ -302,7 +348,7 @@ function KnowledgeContent({ snapshot }: { snapshot: KnowledgeSnapshot }) {
                     className="knowledge-directory__group"
                     data-count={group.entities.length}
                   >
-                    {category !== "model" && (
+                    {category === "all" && (
                       <header className="knowledge-directory__heading">
                         <h3>
                           {group.title} <span>({group.entities.length})</span>

@@ -2054,6 +2054,14 @@ def test_changes_project_only_current_approved_dated_claims_with_anchored_eviden
     ]
     assert any(item["id"] == "evidence-change-valid" for item in payload["evidence"])
     assert all(change["entityId"] != "e-gpt-61-sol" for change in payload["changes"])
+    # The same approved fact also appears on the entity timeline.
+    timeline = payload["timeline"]["e-gpt"]
+    projected = [item for item in timeline if item["id"] == "t-change-claim-claim-change-valid"]
+    assert len(projected) == 1
+    assert projected[0]["date"] == "2026-08-20"
+    assert projected[0]["confidence"] == "verified"
+    assert projected[0]["sourceIds"] == ["evidence-change-valid"]
+    assert not any(item["id"] == "t-change-claim-claim-change-undated" for item in timeline)
 
 
 def test_live_mode_fails_closed_until_data_quality_is_ready(tmp_path: Path):

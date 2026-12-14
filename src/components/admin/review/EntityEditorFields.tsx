@@ -4,6 +4,7 @@ import {
   ENTITY_CATEGORIES,
   ENTITY_STATUS_OPTIONS,
   ENTITY_TYPE_OPTIONS,
+  MODEL_KINDS,
   MODEL_STAGE_OPTIONS,
   categoryDefinition,
 } from "@/domain/taxonomy";
@@ -259,6 +260,23 @@ export function ReleaseFields({
             onChange={(event) => setNewLine(event.target.value)}
           />
         )}
+      </Field>
+      <Field
+        id="edit-model-kind"
+        label="模型类别"
+        hint="知识库按它把型号分到对话、图像、语音等栏。"
+      >
+        <Select
+          id="edit-model-kind"
+          value={values.modelKind}
+          onChange={(value) => set("modelKind", value)}
+        >
+          {MODEL_KINDS.map((item) => (
+            <option key={item.id} value={item.id}>
+              {item.zh}
+            </option>
+          ))}
+        </Select>
       </Field>
       <Field id="edit-stage" label="发布阶段" hint="型号的可用状态跟随阶段。">
         <Select id="edit-stage" value={values.stage} onChange={(value) => set("stage", value)}>

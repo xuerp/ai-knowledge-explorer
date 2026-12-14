@@ -6075,7 +6075,7 @@
       "tags": ["LLM", "开源", "推理", "代码"],
       "firstReleasedAt": null,
       "lastUpdatedAt": "2026-10-03",
-      "aliases": ["智谱", "Zhipu", "ChatGLM", "Z.ai"],
+      "aliases": ["智谱", "Zhipu", "ChatGLM", "Z.ai", "glm-5.2-fast-preview"],
       "familyId": "e-glm",
       "release": {
         "generation": "5.2",
@@ -6857,6 +6857,7 @@
     {
       "id": "e-minimax-m3-1-flash-preview",
       "slug": "minimax-m3-1-flash-preview",
+      "aliases": ["minimax-m3.1-flash"],
       "type": "model",
       "name": {
         "zh": "MiniMax M3.1 Flash Preview",
