@@ -1,14 +1,15 @@
 import hmac
+import json
 from urllib.parse import urlsplit
 
 from fastapi import Response
-from sqlalchemy import text
+from sqlalchemy import select, text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from ..application_rules import DATABASE_SCHEMA_REVISION, SERVICE_RELEASE
 from ..auth import Principal
-from ..database import ModelBudgetRecord
+from ..database import ModelBudgetRecord, ModelCallRecord
 from ..extraction import (
     EXTRACTION_PIPELINE_VERSION,
 )
@@ -122,6 +123,13 @@ class SystemServices:
         )
         changed = bool(row and budget and row.profile_sha256 != budget.profile)
         refusal = budget_refusal_reason(cfg, row, budget.profile) if budget else None
+        last_call = session.scalars(
+            select(ModelCallRecord)
+            .where(ModelCallRecord.budget_id == cfg.budget_id)
+            .order_by(ModelCallRecord.created_at.desc())
+            .limit(1)
+        ).first()
+        last_receipt = json.loads(last_call.receipt_json or "{}") if last_call else {}
         return ExtractionBudgetStatus(
             endpoint_host=endpoint.hostname,
             endpoint_path=endpoint.path or "/",
@@ -141,6 +149,8 @@ class SystemServices:
             blocked=bool(row and row.blocked) or changed,
             in_flight=bool(row and row.active_attempt_id),
             refusal_reason=refusal,
+            last_call_state=last_call.state if last_call else None,
+            last_error_type=last_receipt.get("errorType"),
         )
 
     def production_readiness(

@@ -66,6 +66,26 @@ def canonical_predicate(predicate: str | None) -> str:
     return _CANONICAL_PREDICATE.get(key, key)
 
 
+# A fact that records a dated event (release, deprecation, a change); without its own
+# date it cannot be placed in time. Mirrored in src/domain/claim-normalization.ts.
+_DATED_EVENT_PREDICATE = re.compile(
+    r"^(release|released|launched|announced|introduced)|-(on|at)$|-date$"
+    r"|deprecat|retire|shutdown|changed"
+)
+# Matched by the pattern above but describing a standing property, not an event.
+_STANDING_LOOKALIKE_PREDICATE = re.compile(
+    r"^(based|trained|focuses|collaborates|benchmarked)-on$|^(signup|accessed)-at$"
+    r"|^release-(stage|status|type|model)$|-status-code$"
+)
+
+
+def is_dated_event_predicate(predicate: str | None) -> bool:
+    key = canonical_predicate(predicate)
+    return bool(_DATED_EVENT_PREDICATE.search(key)) and not (
+        _STANDING_LOOKALIKE_PREDICATE.search(key)
+    )
+
+
 def _plain_number(raw: str) -> str:
     value = float(raw.replace(",", ""))
     return f"{value:.10g}"

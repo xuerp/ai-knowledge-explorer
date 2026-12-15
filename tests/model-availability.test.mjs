@@ -91,4 +91,13 @@ test("抽取预算显示已用次数和金额", () => {
     describeExtractionBudget({ ...budget, refusalReason: "budget-month-expired" }),
     /已暂停/,
   );
+  assert.equal(
+    describeExtractionBudget({
+      ...budget,
+      blocked: true,
+      lastCallState: "usage-out-of-bounds",
+      lastErrorType: null,
+    }),
+    "预算 extraction-2026-12（2026-12）已用 12 / 300 次，金额已用 3.45 / 50.00 CNY · 已暂停，原因见下方运行状态 · 最近一次调用：usage-out-of-bounds",
+  );
 });

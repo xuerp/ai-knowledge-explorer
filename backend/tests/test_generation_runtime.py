@@ -60,17 +60,57 @@ def test_atomic_reservation_across_instances_and_process_restart(setup):
         assert row.used_calls == 1 and row.charged_units == 500
 
 
-def test_unknown_receipt_retains_money_and_closes_budget(setup):
+def test_provider_error_keeps_money_and_the_budget_open(setup):
+    """Live 2026-12: one timeout locked the budget and forced a new BUDGET_ID daily."""
     database, cfg = setup
     budget = ModelBudget(database, cfg)
+    attempt = budget.reserve("test-owner", "answer", 100, 200)
+    budget.finish(
+        attempt, {"errorType": "ReadTimeout"}, validated=False, input_bound=100, output_bound=200
+    )
+    with database.session() as session:
+        row = session.get(ModelBudgetRecord, cfg.budget_id)
+        call = session.get(ModelCallRecord, attempt)
+        assert row.blocked is False and row.charged_units == 500
+        assert call.state == "provider-error" and call.charged_units == 500
+        assert json.loads(call.receipt_json)["errorType"] == "ReadTimeout"
+    assert ModelBudget(database, cfg).reserve("test-owner", "answer", 100, 200)
+
+
+def test_third_unmetered_call_in_a_row_closes_the_budget(setup):
+    database, cfg = setup
+    cfg = replace(cfg, max_calls=10, user_daily_calls=10, limit_units=100_000_000)
+    budget = ModelBudget(database, cfg)
+    receipts = [
+        {"httpStatus": 503, "errorType": "HTTPStatusError"},
+        {"httpStatus": 200, "usageMissing": True, "returnedModel": cfg.model},
+    ]
+    for receipt in receipts:
+        attempt = budget.reserve("test-owner", "answer", 100, 200)
+        budget.finish(attempt, receipt, validated=False, input_bound=100, output_bound=200)
     attempt = budget.reserve("test-owner", "answer", 100, 200)
     with pytest.raises(ValueError):
         budget.finish(attempt, {}, validated=False, input_bound=100, output_bound=200)
     with database.session() as session:
-        assert session.get(ModelBudgetRecord, cfg.budget_id).charged_units == 500
-        assert session.get(ModelCallRecord, attempt).state == "usage-unknown"
-    with pytest.raises(ValueError):
-        ModelBudget(database, cfg).reserve("test-owner", "answer", 100, 200)
+        assert session.get(ModelBudgetRecord, cfg.budget_id).blocked is True
+        assert session.get(ModelCallRecord, attempt).state == "provider-error"
+
+
+def test_a_metered_call_resets_the_provider_error_streak(setup):
+    database, cfg = setup
+    cfg = replace(cfg, max_calls=10, user_daily_calls=10, limit_units=100_000_000)
+    budget = ModelBudget(database, cfg)
+    metered = {
+        "promptTokens": 20,
+        "completionTokens": 10,
+        "totalTokens": 30,
+        "returnedModel": cfg.model,
+    }
+    for receipt in ({}, {}, metered, {}, {}):
+        attempt = budget.reserve("test-owner", "answer", 100, 200)
+        budget.finish(attempt, receipt, validated=True, input_bound=100, output_bound=200)
+    with database.session() as session:
+        assert session.get(ModelBudgetRecord, cfg.budget_id).blocked is False
 
 
 def test_receipt_settles_once_and_daily_cap_cannot_be_bypassed(setup):

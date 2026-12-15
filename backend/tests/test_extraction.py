@@ -800,8 +800,8 @@ def test_budgeted_extraction_reports_provider_http_status_not_invalid_response(t
     assert segment["requestCount"] == 1
     assert segment["responses"][0]["httpStatus"] == 404
     with database.session() as session:
-        # No usage receipt: the allocation stays closed until a new budget id is approved.
-        assert session.get(ModelBudgetRecord, cfg.budget_id).blocked is True
+        # No usage receipt from an HTTP 404: charged its reservation, budget stays open.
+        assert session.get(ModelBudgetRecord, cfg.budget_id).blocked is False
 
 
 @pytest.mark.parametrize(
