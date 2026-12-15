@@ -52,6 +52,9 @@ const singleValuedPredicates = new Set([
 /** Facts that record a dated event; without a date they cannot be placed in time. */
 const datedEventPredicate =
   /^(release|released|launched|announced|introduced)|-(on|at)$|-date$|deprecat|retire|shutdown|changed/;
+/** Matched by the pattern above but describing a standing property, not an event. */
+const standingLookalikePredicate =
+  /^(based|trained|focuses|collaborates|benchmarked)-on$|^(signup|accessed)-at$|^release-(stage|status|type|model)$|-status-code$/;
 
 export function canonicalPredicate(predicate: string | null | undefined): string {
   const key = (predicate ?? "")
@@ -66,5 +69,6 @@ export function isSingleValuedPredicate(predicate: string | null | undefined): b
 }
 
 export function isDatedEventPredicate(predicate: string | null | undefined): boolean {
-  return datedEventPredicate.test(canonicalPredicate(predicate));
+  const key = canonicalPredicate(predicate);
+  return datedEventPredicate.test(key) && !standingLookalikePredicate.test(key);
 }

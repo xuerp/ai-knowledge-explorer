@@ -14,31 +14,34 @@ export function QualityPanel({ context }: { context: ReviewViewModel }) {
     user,
     workspace,
   } = context;
-  const ids = workspace.quality?.claimsWithMissingFactDate;
+  const ids = workspace.quality?.eventsWithMissingFactDate;
   const csv = ids?.map((id) => '"' + id.replaceAll('"', '""') + '"').join("\r\n");
   return (
     <>
       {ids ? (
         <section className="paper-card flex flex-wrap items-center justify-between gap-4 p-5">
           <div>
-            <h2 className="font-serif text-xl font-semibold">缺生效日期（{ids.length} 条）</h2>
+            <h2 className="font-serif text-xl font-semibold">
+              缺生效日期的事件（{ids.length} 条）
+            </h2>
             <p className="mt-1 text-sm text-muted-foreground">
-              事实未标注生效日期，来源也没有发布日期。清单仅包含事实 ID。
+              发布、下线、调价这类事件没有生效日期，来源也没有发布日期。价格、规格等长期属性不计入。清单仅包含事实
+              ID。
             </p>
           </div>
           {ids.length > 0 && (
             <Button asChild variant="outline">
               <a
-                download="missing-fact-date-ids.csv"
+                download="missing-event-date-ids.csv"
                 href={`data:text/csv;charset=utf-8,${encodeURIComponent("\uFEFFclaimId\r\n" + csv)}`}
               >
-                导出缺生效日期清单（CSV）
+                导出缺生效日期的事件（CSV）
               </a>
             </Button>
           )}
         </section>
       ) : (
-        <p className="text-sm text-muted-foreground">缺生效日期清单暂不可用。</p>
+        <p className="text-sm text-muted-foreground">缺生效日期的事件清单暂不可用。</p>
       )}
       {workspace.quality && !workspace.quality.liveReady && (
         <section className="rounded-lg border border-amber-400/40 bg-amber-400/5 p-5">

@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from urllib.parse import urlparse
 
-from .claim_normalization import canonical_predicate, canonical_value
+from .claim_normalization import canonical_predicate, canonical_value, is_dated_event_predicate
 from .schemas import (
     CandidateAssessment,
     CandidateCreate,
@@ -326,6 +326,14 @@ class KnowledgeQualityGate:
                 if source_id in evidence_by_id
             )
         ]
+        # The admin list: only an event needs its own date; a price or limit holds as
+        # of the page it was read on. The live gate above still counts every claim.
+        claims_by_id = {claim.id: claim for claim in snapshot.claims}
+        events_with_missing_fact_date = [
+            claim_id
+            for claim_id in claims_with_missing_fact_date
+            if is_dated_event_predicate(claims_by_id[claim_id].predicate)
+        ]
         relations_with_missing_evidence = [
             edge.id
             for edge in snapshot.graph.edges
@@ -468,6 +476,7 @@ class KnowledgeQualityGate:
             claims_with_missing_evidence=claims_with_missing_evidence,
             claims_with_missing_entity=claims_with_missing_entity,
             claims_with_missing_fact_date=claims_with_missing_fact_date,
+            events_with_missing_fact_date=events_with_missing_fact_date,
             relations_with_missing_evidence=relations_with_missing_evidence,
             timeline_entries_with_missing_evidence=timeline_entries_with_missing_evidence,
             live_ready=not issues,

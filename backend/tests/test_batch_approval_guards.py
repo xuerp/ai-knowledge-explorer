@@ -86,3 +86,22 @@ def test_a_plain_standing_property_is_still_one_click_approved():
         published_at="2026-11-20",
     )
     assert review_item_batch_blockers(item) == []
+
+
+def test_trained_on_and_release_stage_are_standing_properties():
+    """Live 2026-12-15: 13 of 32 'undated events' on staging were standing properties."""
+    from app.claim_normalization import is_dated_event_predicate
+
+    for predicate in ("released-on", "deprecated-on", "capability-updated-on", "available-on"):
+        assert is_dated_event_predicate(predicate), predicate
+    for predicate in (
+        "trained-on",
+        "based-on",
+        "benchmarked-on",
+        "signup-at",
+        "release-stage",
+        "release-model",
+        "retired-endpoint-status-code",
+        "output-price",
+    ):
+        assert not is_dated_event_predicate(predicate), predicate

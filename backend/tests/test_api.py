@@ -4801,6 +4801,8 @@ def test_integration_status_describes_budgeted_extraction_without_secrets(tmp_pa
         "blocked": False,
         "inFlight": False,
         "refusalReason": None,
+        "lastCallState": None,
+        "lastErrorType": None,
     }
 
 

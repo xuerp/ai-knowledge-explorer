@@ -584,6 +584,9 @@ class ExtractionBudgetStatus(CamelModel):
     in_flight: bool
     # Why the next call would be refused, e.g. budget-month-expired; None when it can run.
     refusal_reason: str | None = None
+    # The latest call on this budget, e.g. provider-error / ReadTimeout; None before any call.
+    last_call_state: str | None = None
+    last_error_type: str | None = None
 
 
 class IntegrationStatus(CamelModel):
@@ -1883,6 +1886,7 @@ class DataQualityReport(CamelModel):
     claims_with_missing_evidence: list[str]
     claims_with_missing_entity: list[str]
     claims_with_missing_fact_date: list[str]
+    events_with_missing_fact_date: list[str] = Field(default_factory=list)
     relations_with_missing_evidence: list[str]
     timeline_entries_with_missing_evidence: list[str]
     live_ready: bool

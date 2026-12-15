@@ -289,3 +289,16 @@ test("丢掉前提条件或日期对不上原文的事实不能一键批准", ()
   assert.ok(batchBlockers(wrongDate).includes("date-not-in-source"));
   assert.equal(assessReviewItem(wrongDate, now).batchSafe, false);
 });
+
+test("训练平台、发布阶段这类属性不按事件要求日期", () => {
+  const now = new Date("2026-12-07T00:00:00Z");
+  const undatedEvidence = { ...item().evidenceItems[0], publishedAt: "" };
+  for (const predicate of ["trained-on", "release-stage", "retired-endpoint-status-code"]) {
+    const standing = item({
+      claim: { ...item().claim, predicate },
+      evidenceItems: [undatedEvidence],
+    });
+    assert.equal(assessReviewItem(standing, now).freshness, "standing", predicate);
+    assert.equal(batchBlockers(standing).includes("undated"), false, predicate);
+  }
+});

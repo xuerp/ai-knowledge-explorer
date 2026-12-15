@@ -1,6 +1,6 @@
 import re
 
-from .claim_normalization import canonical_predicate
+from .claim_normalization import canonical_predicate, is_dated_event_predicate
 from .schemas import (
     RELATION_KINDS,
     ReviewBatchDecision,
@@ -51,11 +51,6 @@ _HIGH_RISK_PREDICATE = re.compile(
     r"^(release|released|launch|announced|introduced|available)|-(on|at|date)$"
     r"|deprecat|retire|shutdown|sunset|price|pricing|cost|benchmark|context|token"
     r"|limit|status|availab|reject|unsupported|not-supported"
-)
-# Mirrors isDatedEventPredicate in src/domain/claim-normalization.ts.
-_DATED_EVENT_PREDICATE = re.compile(
-    r"^(release|released|launched|announced|introduced)|-(on|at)$|-date$"
-    r"|deprecat|retire|shutdown|changed"
 )
 # Words that restrict who, when or how a fact holds. "The advisor tool rejects
 # Claude Opus 4.8" held only on Claude Sonnet 5.5, a condition the claim dropped.
@@ -112,7 +107,7 @@ def review_item_batch_blockers(item: ReviewQueueItem) -> list[str]:
     if _HIGH_RISK_PREDICATE.search(canonical_predicate(claim.predicate)):
         reasons.append("sensitive-predicate")
     if (
-        _DATED_EVENT_PREDICATE.search(canonical_predicate(claim.predicate))
+        is_dated_event_predicate(claim.predicate)
         and not claim.valid_from
         and not any(e.published_at for e in item.evidence_items)
     ):

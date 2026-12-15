@@ -368,6 +368,7 @@ export interface DataQualityReport {
   claimsWithMissingEvidence: string[];
   claimsWithMissingEntity: string[];
   claimsWithMissingFactDate: string[];
+  eventsWithMissingFactDate?: string[];
   relationsWithMissingEvidence: string[];
   timelineEntriesWithMissingEvidence: string[];
   liveReady: boolean;
@@ -453,6 +454,8 @@ export interface IntegrationStatus {
     blocked: boolean;
     inFlight: boolean;
     refusalReason?: string | null;
+    lastCallState?: string | null;
+    lastErrorType?: string | null;
   } | null;
 }
 

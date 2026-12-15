@@ -1,16 +1,16 @@
 """Durable monetary reservation. One in-flight call per approved budget.
 
-Amounts are integer millionths of the configured currency. An unreceipted call,
-or one whose receipt exceeds its bounds, retains its maximum reservation and
-closes the budget: spend can no longer be reconciled. A call whose process
+Amounts are integer millionths of the configured currency.
+A call the provider failed before returning usage (timeout, connection error,
+HTTP 4xx/5xx) and a successful response whose provider omitted usage are both charged
+their full reservation and keep the budget open, unless MISSING_USAGE_LOCK_STREAK such
+calls happen in a row. A receipt with malformed usage, a different model or usage beyond
+its bounds still closes the budget at once: spend can no longer be reconciled. A call whose process
 stopped mid-call (no finish after STALE_RESERVATION_SECONDS) also keeps its
 maximum reservation, but only frees the in-flight slot: otherwise every later
 call reads "another call is in progress" forever. A fully
 receipted call whose output fails validation is charged its actual cost and
-recorded as failed; it does not close the budget. A successful response whose
-provider omitted usage is charged its full reservation (an upper bound, so spend
-is never under-recorded) and keeps the budget open, unless that has happened
-MISSING_USAGE_LOCK_STREAK times in a row. The total call cap and the
+recorded as failed; it does not close the budget. The total call cap and the
 per-user daily cap bound repeated failures. No retry or automatic month rollover
 can replenish an explicitly approved allocation.
 """
@@ -27,7 +27,11 @@ from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from .database import ModelBudgetRecord as Budget
 from .database import ModelCallRecord as Call
 
-# Consecutive successful-but-unmetered responses tolerated before the budget closes.
+# Call states charged their full reservation without closing the budget, unless
+# MISSING_USAGE_LOCK_STREAK of them happen in a row.
+TOLERATED_UNMETERED_STATES = ("usage-missing", "provider-error")
+
+# Consecutive unmetered calls (no usage receipt) tolerated before the budget closes.
 MISSING_USAGE_LOCK_STREAK = 3
 # No call waits longer than 300 seconds for a response, so a reservation older than
 # this belongs to a process that stopped (a restart or crash mid-call).
@@ -226,6 +230,15 @@ class ModelBudget:
             and receipt.get("httpStatus") == 200
             and returned_model in (None, self.config.model)
         )
+        # The provider failed before answering (timeout, connection error, HTTP
+        # 4xx/5xx): no token count at all. Also charged its full reservation.
+        provider_error = (
+            not known
+            and not unmetered
+            and all(value is None for value in counts)
+            and (receipt.get("httpStatus") is None or receipt.get("httpStatus") >= 400)
+            and returned_model in (None, self.config.model)
+        )
         with self.database.session() as session:
             row = session.get(Call, attempt_id)
             if row is None or row.state != "reserved":
@@ -234,18 +247,17 @@ class ModelBudget:
             # A provider overage is neither a validated call nor a missing
             # receipt. Record the full observed estimate and close allocation.
             reserved_charge = actual if in_bounds else row.reserved_units
-            if unmetered:
+            if unmetered or provider_error:
                 previous = session.scalars(
                     select(Call.state)
                     .where(Call.budget_id == row.budget_id, Call.id != attempt_id)
                     .order_by(Call.created_at.desc())
                     .limit(MISSING_USAGE_LOCK_STREAK - 1)
                 ).all()
-                # This is the third unmetered call in a row only if the two
-                # calls before it were unmetered too.
+                # Third unmetered call in a row only if the two before it were unmetered too.
                 tolerated = not (
                     len(previous) == MISSING_USAGE_LOCK_STREAK - 1
-                    and all(state == "usage-missing" for state in previous)
+                    and all(state in TOLERATED_UNMETERED_STATES for state in previous)
                 )
             else:
                 tolerated = False
@@ -269,6 +281,8 @@ class ModelBudget:
             row.charged_units = actual
             if unmetered:
                 row.state = "usage-missing"
+            elif provider_error:
+                row.state = "provider-error"
             elif not known:
                 row.state = "usage-unknown"
             elif not in_bounds:
@@ -290,6 +304,7 @@ class ModelBudget:
                         "finishReason",
                         "elapsedMs",
                         "usageMissing",
+                        "errorType",
                     )
                     if key in receipt
                 }

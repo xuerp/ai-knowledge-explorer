@@ -268,6 +268,19 @@ def test_quality_report_blocks_stale_unreviewed_non_official_evidence():
     assert any("within 180 days" in issue for issue in report.issues)
 
 
+def test_admin_missing_date_list_counts_only_events():
+    snapshot = KnowledgeRepository(SEED_PATH).load_seed()
+    report = KnowledgeQualityGate().report(snapshot)
+    # Seed facts without a date are all prices and limits: the gate still counts them,
+    # the admin list does not.
+    assert len(report.claims_with_missing_fact_date) == 61
+    assert report.events_with_missing_fact_date == []
+    claim = next(c for c in snapshot.claims if c.id == report.claims_with_missing_fact_date[0])
+    claim.predicate = "deprecated-on"
+    report = KnowledgeQualityGate().report(snapshot)
+    assert report.events_with_missing_fact_date == [claim.id]
+
+
 def test_core_relation_coverage_ignores_edges_without_resolved_evidence():
     snapshot = KnowledgeRepository(SEED_PATH).load_seed()
     baseline = KnowledgeQualityGate().report(snapshot)
