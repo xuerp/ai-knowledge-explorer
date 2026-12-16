@@ -6048,9 +6048,11 @@ a.decision-brief__claims {
   }
 
   .knowledge-landing__tab-list {
-    flex-wrap: wrap;
-    gap: 0.15rem 0.9rem;
-    overflow: visible;
+    flex-wrap: nowrap;
+    gap: 0.9rem;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
   }
 
   .knowledge-landing__tab-list button {

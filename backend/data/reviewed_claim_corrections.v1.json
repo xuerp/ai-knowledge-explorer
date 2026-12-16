@@ -4985,6 +4985,482 @@
           "contradictsClaimIds": null
         }
       ]
+    },
+    {
+      "reviewedAt": "2026-12-15",
+      "reason": "Event date read from the cited official page; validFrom was empty. moonshot.ai research list shows \"2026-07-16 Kimi K3\".",
+      "sourceUrl": "https://www.moonshot.ai",
+      "expectedClaim": {
+        "id": "claim-0e5a6ff66b216bfd5043",
+        "entityId": "e-kimi-k3",
+        "text": {
+          "zh": "月之暗面将 Kimi K3 的研究条目标注为 2026 年 7 月 16 日。",
+          "en": "Moonshot AI dates its Kimi K3 research entry July 16, 2026.",
+          "technical": null
+        },
+        "confidence": "verified",
+        "sourceIds": [
+          "evidence-0e5a6ff66b216bfd5043"
+        ],
+        "updatedAt": "2026-12-03",
+        "subject": "Kimi K3",
+        "predicate": "research-entry-date",
+        "objectOrValue": "2026-07-16",
+        "validFrom": null,
+        "validTo": null,
+        "observedAt": "2026-12-02"
+      },
+      "correctedClaim": {
+        "id": "claim-0e5a6ff66b216bfd5043",
+        "entityId": "e-kimi-k3",
+        "text": {
+          "zh": "月之暗面将 Kimi K3 的研究条目标注为 2026 年 7 月 16 日。",
+          "en": "Moonshot AI dates its Kimi K3 research entry July 16, 2026.",
+          "technical": null
+        },
+        "confidence": "verified",
+        "sourceIds": [
+          "evidence-0e5a6ff66b216bfd5043"
+        ],
+        "updatedAt": "2026-12-03",
+        "subject": "Kimi K3",
+        "predicate": "research-entry-date",
+        "objectOrValue": "2026-07-16",
+        "validFrom": "2026-07-16",
+        "validTo": null,
+        "observedAt": "2026-12-02"
+      },
+      "expectedEvidence": [
+        {
+          "id": "evidence-0e5a6ff66b216bfd5043",
+          "title": {
+            "zh": "Moonshot AI 模型与研究动态",
+            "en": "Moonshot AI 模型与研究动态"
+          },
+          "url": "https://www.moonshot.ai",
+          "publisher": "Moonshot AI",
+          "publishedAt": "",
+          "collectedAt": "2026-12-02",
+          "verifiedAt": "2026-12-03T05:30:53.423502+00:00",
+          "sourceExcerpt": "2026-07-16\nKimi K3",
+          "sourceExcerptKind": "unclassified",
+          "originalLanguage": null,
+          "type": "official",
+          "supportsClaimIds": [
+            "claim-0e5a6ff66b216bfd5043"
+          ],
+          "contradictsClaimIds": null
+        }
+      ],
+      "correctedEvidence": []
+    },
+    {
+      "reviewedAt": "2026-12-15",
+      "reason": "Event date read from the cited official page; validFrom was empty. moonshot.ai research list shows \"2026-10-24 Kimi K3.1 Pro\".",
+      "sourceUrl": "https://www.moonshot.ai",
+      "expectedClaim": {
+        "id": "claim-4c610e8896da3c0ecebb",
+        "entityId": "e-kimi-k3-1-pro",
+        "text": {
+          "zh": "月之暗面将 Kimi K3.1 Pro 的研究条目标注为 2026 年 10 月 24 日。",
+          "en": "Moonshot AI dates its Kimi K3.1 Pro research entry October 24, 2026.",
+          "technical": null
+        },
+        "confidence": "verified",
+        "sourceIds": [
+          "evidence-4c610e8896da3c0ecebb"
+        ],
+        "updatedAt": "2026-12-03",
+        "subject": "Kimi K3.1 Pro",
+        "predicate": "research-entry-date",
+        "objectOrValue": "2026-10-24",
+        "validFrom": null,
+        "validTo": null,
+        "observedAt": "2026-12-02"
+      },
+      "correctedClaim": {
+        "id": "claim-4c610e8896da3c0ecebb",
+        "entityId": "e-kimi-k3-1-pro",
+        "text": {
+          "zh": "月之暗面将 Kimi K3.1 Pro 的研究条目标注为 2026 年 10 月 24 日。",
+          "en": "Moonshot AI dates its Kimi K3.1 Pro research entry October 24, 2026.",
+          "technical": null
+        },
+        "confidence": "verified",
+        "sourceIds": [
+          "evidence-4c610e8896da3c0ecebb"
+        ],
+        "updatedAt": "2026-12-03",
+        "subject": "Kimi K3.1 Pro",
+        "predicate": "research-entry-date",
+        "objectOrValue": "2026-10-24",
+        "validFrom": "2026-10-24",
+        "validTo": null,
+        "observedAt": "2026-12-02"
+      },
+      "expectedEvidence": [
+        {
+          "id": "evidence-4c610e8896da3c0ecebb",
+          "title": {
+            "zh": "Moonshot AI 模型与研究动态",
+            "en": "Moonshot AI 模型与研究动态"
+          },
+          "url": "https://www.moonshot.ai",
+          "publisher": "Moonshot AI",
+          "publishedAt": "",
+          "collectedAt": "2026-12-02",
+          "verifiedAt": "2026-12-03T05:30:53.504357+00:00",
+          "sourceExcerpt": "2026-10-24\nKimi K3.1 Pro",
+          "sourceExcerptKind": "unclassified",
+          "originalLanguage": null,
+          "type": "official",
+          "supportsClaimIds": [
+            "claim-4c610e8896da3c0ecebb"
+          ],
+          "contradictsClaimIds": null
+        }
+      ],
+      "correctedEvidence": []
+    },
+    {
+      "reviewedAt": "2026-12-15",
+      "reason": "Event date read from the cited official page; validFrom was empty. Claude release notes: the launch bullet sits under \"### September 28, 2026\".",
+      "sourceUrl": "https://platform.claude.com/docs/en/release-notes/overview.md",
+      "expectedClaim": {
+        "id": "claim-9fa93bc23cce2b5e9913",
+        "entityId": "e-claude-sonnet-55",
+        "text": {
+          "zh": "Anthropic 发布了 Claude Sonnet 5.5，模型 ID 为 claude-sonnet-5-5。",
+          "en": "Anthropic launched Claude Sonnet 5.5 under the model ID claude-sonnet-5-5.",
+          "technical": null
+        },
+        "confidence": "verified",
+        "sourceIds": [
+          "evidence-9fa93bc23cce2b5e9913"
+        ],
+        "updatedAt": "2026-12-14",
+        "subject": "Claude Sonnet 5.5",
+        "predicate": "released-on",
+        "objectOrValue": "claude-sonnet-5-5",
+        "validFrom": null,
+        "validTo": null,
+        "observedAt": "2026-12-08"
+      },
+      "correctedClaim": {
+        "id": "claim-9fa93bc23cce2b5e9913",
+        "entityId": "e-claude-sonnet-55",
+        "text": {
+          "zh": "Anthropic 发布了 Claude Sonnet 5.5，模型 ID 为 claude-sonnet-5-5。",
+          "en": "Anthropic launched Claude Sonnet 5.5 under the model ID claude-sonnet-5-5.",
+          "technical": null
+        },
+        "confidence": "verified",
+        "sourceIds": [
+          "evidence-9fa93bc23cce2b5e9913"
+        ],
+        "updatedAt": "2026-12-14",
+        "subject": "Claude Sonnet 5.5",
+        "predicate": "released-on",
+        "objectOrValue": "claude-sonnet-5-5",
+        "validFrom": "2026-09-28",
+        "validTo": null,
+        "observedAt": "2026-12-08"
+      },
+      "expectedEvidence": [
+        {
+          "id": "evidence-9fa93bc23cce2b5e9913",
+          "title": {
+            "zh": "Anthropic Claude API 更新日志",
+            "en": "Anthropic Claude API 更新日志"
+          },
+          "url": "https://platform.claude.com/docs/en/release-notes/overview.md",
+          "publisher": "Anthropic",
+          "publishedAt": "",
+          "collectedAt": "2026-12-08",
+          "verifiedAt": "2026-12-14T15:11:16.994578+00:00",
+          "sourceExcerpt": "* We’ve launched **Claude Sonnet 5.5** (`claude-sonnet-5-5`).",
+          "sourceExcerptKind": "unclassified",
+          "originalLanguage": null,
+          "type": "official",
+          "supportsClaimIds": [
+            "claim-9fa93bc23cce2b5e9913"
+          ],
+          "contradictsClaimIds": null
+        }
+      ],
+      "correctedEvidence": []
+    },
+    {
+      "reviewedAt": "2026-12-15",
+      "reason": "Event date read from the cited official page; validFrom was empty. Claude release notes: the retirement bullet sits under \"### November 30, 2026\".",
+      "sourceUrl": "https://platform.claude.com/docs/en/release-notes/overview.md",
+      "expectedClaim": {
+        "id": "claim-f975f6673716d907d7d0",
+        "entityId": "e-claude-45",
+        "text": {
+          "zh": "Anthropic 已在 Claude API 上停用 Claude Sonnet 4.5。",
+          "en": "Anthropic retired Claude Sonnet 4.5 on the Claude API.",
+          "technical": null
+        },
+        "confidence": "verified",
+        "sourceIds": [
+          "evidence-f975f6673716d907d7d0"
+        ],
+        "updatedAt": "2026-12-01",
+        "subject": "Claude Sonnet 4.5",
+        "predicate": "retired-on-platform",
+        "objectOrValue": "Claude API",
+        "validFrom": null,
+        "validTo": null,
+        "observedAt": "2026-12-01"
+      },
+      "correctedClaim": {
+        "id": "claim-f975f6673716d907d7d0",
+        "entityId": "e-claude-45",
+        "text": {
+          "zh": "Anthropic 已在 Claude API 上停用 Claude Sonnet 4.5。",
+          "en": "Anthropic retired Claude Sonnet 4.5 on the Claude API.",
+          "technical": null
+        },
+        "confidence": "verified",
+        "sourceIds": [
+          "evidence-f975f6673716d907d7d0"
+        ],
+        "updatedAt": "2026-12-01",
+        "subject": "Claude Sonnet 4.5",
+        "predicate": "retired-on-platform",
+        "objectOrValue": "Claude API",
+        "validFrom": "2026-11-30",
+        "validTo": null,
+        "observedAt": "2026-12-01"
+      },
+      "expectedEvidence": [
+        {
+          "id": "evidence-f975f6673716d907d7d0",
+          "title": {
+            "zh": "Anthropic Claude API 更新日志",
+            "en": "Anthropic Claude API 更新日志"
+          },
+          "url": "https://platform.claude.com/docs/en/release-notes/overview.md",
+          "publisher": "Anthropic",
+          "publishedAt": "",
+          "collectedAt": "2026-12-01",
+          "verifiedAt": "2026-12-01T10:58:41.385334+00:00",
+          "sourceExcerpt": "* We’ve retired the Claude Sonnet 4.5 model (`claude-sonnet-4-5-20250929` and `claude-sonnet-4-5`) on the Claude API.",
+          "sourceExcerptKind": "unclassified",
+          "originalLanguage": null,
+          "type": "official",
+          "supportsClaimIds": [
+            "claim-f975f6673716d907d7d0"
+          ],
+          "contradictsClaimIds": null
+        }
+      ],
+      "correctedEvidence": []
+    },
+    {
+      "reviewedAt": "2026-12-15",
+      "reason": "Event date read from the cited official page; validFrom was empty. Claude release notes: the system_actor bullet sits under \"### September 28, 2026\".",
+      "sourceUrl": "https://platform.claude.com/docs/en/release-notes/overview.md",
+      "expectedClaim": {
+        "id": "claim-5969c7860af8956c0502",
+        "entityId": "e-anthropic",
+        "text": {
+          "zh": "合规 API 的活动记录现在会为 Anthropic 从旧版记忆功能批量迁移所产生的记忆活动记录 system_actor。",
+          "en": "The Compliance API Activity Feed now records a system_actor for memory activities from Anthropic’s bulk migration off the legacy memory experience.",
+          "technical": null
+        },
+        "confidence": "verified",
+        "sourceIds": [
+          "evidence-5969c7860af8956c0502"
+        ],
+        "updatedAt": "2026-12-14",
+        "subject": "Anthropic",
+        "predicate": "capability-updated-on",
+        "objectOrValue": "system_actor",
+        "validFrom": null,
+        "validTo": null,
+        "observedAt": "2026-12-08"
+      },
+      "correctedClaim": {
+        "id": "claim-5969c7860af8956c0502",
+        "entityId": "e-anthropic",
+        "text": {
+          "zh": "合规 API 的活动记录现在会为 Anthropic 从旧版记忆功能批量迁移所产生的记忆活动记录 system_actor。",
+          "en": "The Compliance API Activity Feed now records a system_actor for memory activities from Anthropic’s bulk migration off the legacy memory experience.",
+          "technical": null
+        },
+        "confidence": "verified",
+        "sourceIds": [
+          "evidence-5969c7860af8956c0502"
+        ],
+        "updatedAt": "2026-12-14",
+        "subject": "Anthropic",
+        "predicate": "capability-updated-on",
+        "objectOrValue": "system_actor",
+        "validFrom": "2026-09-28",
+        "validTo": null,
+        "observedAt": "2026-12-08"
+      },
+      "expectedEvidence": [
+        {
+          "id": "evidence-5969c7860af8956c0502",
+          "title": {
+            "zh": "Anthropic Claude API 更新日志",
+            "en": "Anthropic Claude API 更新日志"
+          },
+          "url": "https://platform.claude.com/docs/en/release-notes/overview.md",
+          "publisher": "Anthropic",
+          "publishedAt": "",
+          "collectedAt": "2026-12-08",
+          "verifiedAt": "2026-12-14T15:11:10.794661+00:00",
+          "sourceExcerpt": "* The [Compliance API](https://platform.claude.com/docs/en/manage-claude/compliance-api) Activity Feed now records a `system_actor` on memory activities from Anthropic’s bulk migration off the [legacy memory experience](https://support.claude.com/en/articles/11817273).",
+          "sourceExcerptKind": "unclassified",
+          "originalLanguage": null,
+          "type": "official",
+          "supportsClaimIds": [
+            "claim-5969c7860af8956c0502"
+          ],
+          "contradictsClaimIds": null
+        }
+      ],
+      "correctedEvidence": []
+    },
+    {
+      "reviewedAt": "2026-12-15",
+      "reason": "Event date read from the cited official page; validFrom was empty. DeepSeek docs sidebar: \"DeepSeek-V4.1-Flash-1214 Release 2026/12/14\".",
+      "sourceUrl": "https://api-docs.deepseek.com/news/news260424",
+      "expectedClaim": {
+        "id": "claim-0e84b97b9c48991db56e",
+        "entityId": "e-deepseek-v41-flash",
+        "text": {
+          "zh": "DeepSeek 表示，DeepSeek V4.1 Flash 的此次更新重点提升了处理长程复杂任务的智能体能力。",
+          "en": "DeepSeek says the DeepSeek V4.1 Flash update focused on improving its agent capabilities for long-horizon complex tasks.",
+          "technical": null
+        },
+        "confidence": "verified",
+        "sourceIds": [
+          "evidence-0e84b97b9c48991db56e"
+        ],
+        "updatedAt": "2026-12-15",
+        "subject": "DeepSeek V4.1 Flash",
+        "predicate": "capability-updated-on",
+        "objectOrValue": "long-horizon complex tasks",
+        "validFrom": null,
+        "validTo": null,
+        "observedAt": "2026-12-14"
+      },
+      "correctedClaim": {
+        "id": "claim-0e84b97b9c48991db56e",
+        "entityId": "e-deepseek-v41-flash",
+        "text": {
+          "zh": "DeepSeek 表示，DeepSeek V4.1 Flash 的此次更新重点提升了处理长程复杂任务的智能体能力。",
+          "en": "DeepSeek says the DeepSeek V4.1 Flash update focused on improving its agent capabilities for long-horizon complex tasks.",
+          "technical": null
+        },
+        "confidence": "verified",
+        "sourceIds": [
+          "evidence-0e84b97b9c48991db56e"
+        ],
+        "updatedAt": "2026-12-15",
+        "subject": "DeepSeek V4.1 Flash",
+        "predicate": "capability-updated-on",
+        "objectOrValue": "long-horizon complex tasks",
+        "validFrom": "2026-12-14",
+        "validTo": null,
+        "observedAt": "2026-12-14"
+      },
+      "expectedEvidence": [
+        {
+          "id": "evidence-0e84b97b9c48991db56e",
+          "title": {
+            "zh": "deepseek-news260424 · 官方规格与计费资料",
+            "en": "deepseek-news260424 · 官方规格与计费资料"
+          },
+          "url": "https://api-docs.deepseek.com/news/news260424",
+          "publisher": "DeepSeek",
+          "publishedAt": "",
+          "collectedAt": "2026-12-14",
+          "verifiedAt": "2026-12-15T10:27:10.399444+00:00",
+          "sourceExcerpt": "DeepSeek V4.1 Flash has been updated to version V4.1-Flash-1214, with comprehensive enhancement of agent capabilities, focusing on long-horizon complex tasks. Click for details.",
+          "sourceExcerptKind": "unclassified",
+          "originalLanguage": null,
+          "type": "official",
+          "supportsClaimIds": [
+            "claim-0e84b97b9c48991db56e"
+          ],
+          "contradictsClaimIds": null
+        }
+      ],
+      "correctedEvidence": []
+    },
+    {
+      "reviewedAt": "2026-12-15",
+      "reason": "Event date read from the cited official page; validFrom was empty. Anthropic Claude Opus 4.8 announcement: \"Published May 28, 2026\".",
+      "sourceUrl": "https://www.anthropic.com/news/claude-opus-4-8",
+      "expectedClaim": {
+        "id": "claim-1842bc38b49de1b4450e",
+        "entityId": "e-claude-code",
+        "text": {
+          "zh": "Claude Code 新增了名为“dynamic workflows”的功能。",
+          "en": "Claude Code added a feature called “dynamic workflows”.",
+          "technical": null
+        },
+        "confidence": "verified",
+        "sourceIds": [
+          "evidence-1842bc38b49de1b4450e"
+        ],
+        "updatedAt": "2026-12-14",
+        "subject": "Claude Code",
+        "predicate": "capability-updated-on",
+        "objectOrValue": "dynamic workflows",
+        "validFrom": null,
+        "validTo": null,
+        "observedAt": "2026-12-10"
+      },
+      "correctedClaim": {
+        "id": "claim-1842bc38b49de1b4450e",
+        "entityId": "e-claude-code",
+        "text": {
+          "zh": "Claude Code 新增了名为“dynamic workflows”的功能。",
+          "en": "Claude Code added a feature called “dynamic workflows”.",
+          "technical": null
+        },
+        "confidence": "verified",
+        "sourceIds": [
+          "evidence-1842bc38b49de1b4450e"
+        ],
+        "updatedAt": "2026-12-14",
+        "subject": "Claude Code",
+        "predicate": "capability-updated-on",
+        "objectOrValue": "dynamic workflows",
+        "validFrom": "2026-05-28",
+        "validTo": null,
+        "observedAt": "2026-12-10"
+      },
+      "expectedEvidence": [
+        {
+          "id": "evidence-1842bc38b49de1b4450e",
+          "title": {
+            "zh": "Claude Opus 4.8 官方发布记录",
+            "en": "Claude Opus 4.8 官方发布记录"
+          },
+          "url": "https://www.anthropic.com/news/claude-opus-4-8",
+          "publisher": "Anthropic",
+          "publishedAt": "",
+          "collectedAt": "2026-12-10",
+          "verifiedAt": "2026-12-14T15:10:36.627362+00:00",
+          "sourceExcerpt": "Claude Code has a new “dynamic workflows” feature that allows it to tackle very large-scale problems.",
+          "sourceExcerptKind": "unclassified",
+          "originalLanguage": null,
+          "type": "official",
+          "supportsClaimIds": [
+            "claim-1842bc38b49de1b4450e"
+          ],
+          "contradictsClaimIds": null
+        }
+      ],
+      "correctedEvidence": []
     }
   ],
   "reviewer": "Codex source comparison; not an independent human audit"
