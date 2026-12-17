@@ -85,6 +85,23 @@ def test_resolves_alias_and_detects_overlapping_structured_conflict():
     assert assessment.queue_status == "needs-more-evidence"
 
 
+def test_event_facts_conflict_only_on_a_different_date():
+    snapshot = KnowledgeRepository(SEED_PATH).load_seed()
+    existing = _candidate("claude-api").claim
+    existing.id = "published-retirement"
+    existing.predicate = "deprecated-on"
+    snapshot.claims.append(existing)
+    beta = _candidate("1m-context-beta")
+    beta.claim.predicate = "deprecated-on"
+    assert KnowledgeQualityGate().assess(beta, snapshot).conflicting_claim_ids == []
+    existing.object_or_value = "2026-11-30"
+    dated = _candidate("2026-04-30")
+    dated.claim.predicate = "deprecated-on"
+    assert KnowledgeQualityGate().assess(dated, snapshot).conflicting_claim_ids == [
+        "published-retirement"
+    ]
+
+
 def test_non_overlapping_fact_does_not_conflict():
     snapshot = KnowledgeRepository(SEED_PATH).load_seed()
     existing = _candidate("1M").claim

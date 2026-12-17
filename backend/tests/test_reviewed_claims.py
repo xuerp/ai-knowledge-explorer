@@ -149,3 +149,19 @@ def test_corrections_reject_evidence_removal_or_unguarded_additions(tmp_path, in
     path.write_text(json.dumps({"corrections": [row]}), encoding="utf-8")
     with pytest.raises(ValueError, match="remove|exact evidence guard"):
         apply_reviewed_claims(reviewed_snapshot(), path)
+
+
+def test_event_date_corrections_only_fill_an_empty_valid_from():
+    rows = json.loads(CORRECTIONS.read_text(encoding="utf-8"))["corrections"]
+    added = {row["expectedClaim"]["id"]: row for row in rows if row["reviewedAt"] == "2026-12-15"}
+    assert len(added) == 7
+    for row in added.values():
+        before, after = row["expectedClaim"], row["correctedClaim"]
+        assert before["validFrom"] is None and len(after["validFrom"]) == 10
+        assert {**before, "validFrom": after["validFrom"]} == after
+        assert row["correctedEvidence"] == []
+    snapshot = reviewed_snapshot()
+    apply_reviewed_claims(snapshot, CORRECTIONS)
+    claims = {claim.id: claim for claim in snapshot.claims}
+    assert claims["claim-f975f6673716d907d7d0"].valid_from == "2026-11-30"
+    assert claims["claim-0e84b97b9c48991db56e"].valid_from == "2026-12-14"

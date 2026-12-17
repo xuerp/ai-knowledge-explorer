@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from urllib.parse import urlparse
@@ -27,6 +28,18 @@ def _periods_overlap(
 ) -> bool:
     return (not left_end or not right_start or left_end >= right_start) and (
         not right_end or not left_start or right_end >= left_start
+    )
+
+
+_ISO_DAY = re.compile(r"\d{4}-\d{2}-\d{2}")
+
+
+def _comparable_values(predicate: str, left: str | None, right: str | None) -> bool:
+    """An event fact is compared by its date; other text names what the event affected."""
+    if not is_dated_event_predicate(predicate):
+        return True
+    return bool(
+        _ISO_DAY.fullmatch((left or "").strip()) and _ISO_DAY.fullmatch((right or "").strip())
     )
 
 
@@ -280,6 +293,9 @@ class KnowledgeQualityGate:
                     and canonical_predicate(existing.predicate) == predicate
                     and _key(existing.object_or_value)
                     and canonical_value(existing.predicate, existing.object_or_value) != value
+                    and _comparable_values(
+                        predicate, claim.object_or_value, existing.object_or_value
+                    )
                     and _periods_overlap(
                         claim.valid_from,
                         claim.valid_to,

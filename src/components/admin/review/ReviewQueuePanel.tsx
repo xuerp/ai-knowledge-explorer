@@ -3,8 +3,10 @@ import { Braces, Check, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { useKnowledgeSnapshot } from "@/hooks/use-knowledge";
 
 import { findClaimLifecycleMatches } from "@/domain/claim-lifecycle";
+import { findPublishedConflicts } from "@/domain/conflict-claims";
 import { modelLifecycleLabels } from "@/domain/model-lifecycle";
 import { reviewHistoryTitle, reviewReasonCategoryLabels } from "@/domain/review-decision";
 import {
@@ -56,6 +58,7 @@ export function ReviewQueuePanel({ context }: { context: ReviewViewModel }) {
     verifyAutomationApprovals,
     workspace,
   } = context;
+  const snapshot = useKnowledgeSnapshot().data;
   return (
     <>
       <section id="review-queue" className="scroll-mt-6 space-y-3">
@@ -237,6 +240,45 @@ export function ReviewQueuePanel({ context }: { context: ReviewViewModel }) {
                       <span className="font-mono">{item.conflictClaimIds.join(", ")}</span>
                     </div>
                   )}
+                  {findPublishedConflicts(item.conflictClaimIds, snapshot).map((conflict) => (
+                    <div
+                      key={conflict.id}
+                      className="mt-2 rounded-md border border-border bg-background p-3 text-foreground"
+                    >
+                      <div className="text-xs font-medium text-muted-foreground">
+                        已发布事实 <span className="font-mono">{conflict.id}</span>
+                      </div>
+                      {conflict.claim ? (
+                        <>
+                          <p className="mt-1">{conflict.claim.text.zh}</p>
+                          <p className="mt-1 text-xs text-muted-foreground">
+                            生效日期：{conflict.claim.validFrom ?? "未记录"}
+                          </p>
+                          {conflict.evidence.map((source) => (
+                            <div key={source.id} className="mt-2 text-xs">
+                              {source.sourceExcerpt && (
+                                <blockquote className="border-l-2 border-signal/40 pl-3 leading-relaxed text-muted-foreground">
+                                  {source.sourceExcerpt}
+                                </blockquote>
+                              )}
+                              <a
+                                className="mt-1 inline-block text-signal underline underline-offset-4"
+                                href={source.url}
+                                target="_blank"
+                                rel="noreferrer"
+                              >
+                                打开原文
+                              </a>
+                            </div>
+                          ))}
+                        </>
+                      ) : (
+                        <p className="mt-1 text-xs text-muted-foreground">
+                          当前公开数据里找不到这条事实，可能已被撤回。
+                        </p>
+                      )}
+                    </div>
+                  ))}
                 </div>
               )}
               <div className="mt-4 space-y-2 rounded-md border border-border bg-muted/20 p-3">
