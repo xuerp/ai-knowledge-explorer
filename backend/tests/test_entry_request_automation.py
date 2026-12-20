@@ -641,3 +641,58 @@ def test_github_repository_requests_read_the_readme_from_an_allowed_host(
             row = session.get(EntryRequestRecord, "req-github")
             assert row.auto_state == "candidates"
             assert row.source_url == repo
+
+
+def test_product_request_gets_a_category_on_retry_and_adds_the_entry(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """An old "product" request adds no entry until staff fix its name and category on retry."""
+    url = "https://example.com/codebuddy"
+    page = "CodeBuddy is an AI coding assistant for the IDE."
+
+    def fake_fetch(self, target, **_):
+        return FetchedDocument(
+            content=page,
+            content_type="text/markdown",
+            etag=None,
+            last_modified=None,
+            final_url=target,
+        )
+
+    monkeypatch.setattr(SafeHttpFetcher, "fetch", fake_fetch)
+    monkeypatch.setattr(StructuredExtractionService, "extract", lambda *args, **kwargs: [])
+    automation = {"X-Automation-Token": "test-automation-token-with-at-least-32-characters"}
+    admin = {"X-Admin-Token": "test-admin-token"}
+    endpoint = "/api/v2/admin/entry-requests/req-product"
+    with TestClient(create_app(_settings(tmp_path))) as client:
+        with client.app.state.database.session() as session:
+            row = _request("req-product", url, "访客希望收录。", "CodeBuddy IDE")
+            row.entity_type = "product"
+            session.add(row)
+            session.commit()
+        assert client.post("/api/v2/automation/run-cycle", headers=automation).status_code == 200
+        entities = {e["id"] for e in client.get("/api/v2/snapshot").json()["entities"]}
+        assert "e-codebuddy" not in entities
+        view = next(
+            item
+            for item in client.get("/api/v2/admin/entry-requests", headers=admin).json()
+            if item["id"] == "req-product"
+        )
+        assert view["autoState"] == "no-evidence"
+        bad = client.post(
+            f"{endpoint}/retry",
+            headers=admin,
+            json={"version": view["version"], "entityType": "product"},
+        )
+        assert bad.status_code == 422
+        retried = client.post(
+            f"{endpoint}/retry",
+            headers=admin,
+            json={"version": view["version"], "name": " CodeBuddy ", "entityType": "coding"},
+        )
+        assert retried.status_code == 200, retried.text
+        assert retried.json()["entityType"] == "coding"
+        assert retried.json()["name"] == "CodeBuddy"
+        assert client.post("/api/v2/automation/run-cycle", headers=automation).status_code == 200
+        entities = {e["id"]: e for e in client.get("/api/v2/snapshot").json()["entities"]}
+        assert entities["e-codebuddy"]["type"] == "agent"

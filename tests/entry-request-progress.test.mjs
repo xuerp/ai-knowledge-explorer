@@ -95,3 +95,12 @@ test("核验请求的结束状态用核验的说法", () => {
   assert.equal(entryRequestProgress({ ...done, status: "rejected" }).label, "无法核实");
   assert.equal(entryRequestProgress(row({ status: "resolved" })).label, "已收录");
 });
+
+test("应用产品类请求提示先选分类", async () => {
+  const { needsCategory } = await vite.ssrLoadModule("/src/domain/entry-request-progress.ts");
+  const product = row({ autoState: "no-evidence", entityType: "product" });
+  assert.equal(needsCategory(product), true);
+  assert.match(entryRequestNextStep(product), /条目分类/);
+  assert.equal(needsCategory(row({ entityType: "coding" })), false);
+  assert.equal(needsCategory(row({ kind: "release", entityType: "product" })), false);
+});

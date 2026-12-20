@@ -255,3 +255,21 @@ test("组织与产品详情均有用途、边界及可追溯的直接来源", ()
       for (const id of point.sourceIds ?? []) assert.ok(evidence.has(id), `${entity.id}: ${id}`);
   }
 });
+
+test("按类别筛选时版本按所属系列分组", async () => {
+  const { familyGroups } = await vite.ssrLoadModule("/src/domain/knowledge-browse.ts");
+  const family = (id) => ({ id, type: "model" });
+  const version = (id, familyId) => ({ id, type: "model", familyId });
+  const all = [family("e-gpt"), family("e-gemini"), family("e-qwen")];
+  const groups = familyGroups(
+    [version("v2", "e-gemini"), version("v1", "e-gpt"), version("v3", "e-gemini")],
+    all,
+  );
+  assert.deepEqual(
+    groups.map((group) => [group.family.id, group.entities.map((item) => item.id)]),
+    [
+      ["e-gpt", ["v1"]],
+      ["e-gemini", ["v2", "v3"]],
+    ],
+  );
+});

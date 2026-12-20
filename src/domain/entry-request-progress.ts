@@ -95,5 +95,13 @@ export function entryRequestNextStep(row: EntryRequestView): string | null {
       ? `${row.autoDetail} 加入后下一轮会自动重新处理；也可以标为不收录。`
       : `${row.autoDetail || "自动处理跳过了。"} 换一个有正文的官方页后重新处理，或标为不收录。`;
   }
+  if (needsCategory(row)) {
+    return "这条请求的分类不能自动建条目。展开下方，在“条目分类”里选一个分类（需要时同时改名称）后点“重新自动处理”，下一轮会建条目并抽取事实；也可以关联已有条目或标为不收录。";
+  }
   return "展开下方，关联已有条目，或标为不收录。";
+}
+
+/** A visitor request whose kind (old "product", or "other") cannot add an entry by itself. */
+export function needsCategory(row: Pick<EntryRequestView, "kind" | "entityType">): boolean {
+  return row.kind === "visitor" && (row.entityType === "product" || row.entityType === "other");
 }

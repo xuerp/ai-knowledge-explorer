@@ -101,3 +101,14 @@ export function knowledgeReturnSearch(
     return fallback;
   }
 }
+
+/** Versions of one model kind, grouped under their family in catalog order. */
+export function familyGroups(versions: Entity[], all: Entity[]) {
+  return all
+    .filter((entity) => entity.type === "model" && !entity.familyId)
+    .map((family) => ({
+      family,
+      entities: versions.filter((version) => version.familyId === family.id),
+    }))
+    .filter((group) => group.entities.length > 0);
+}
