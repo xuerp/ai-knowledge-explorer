@@ -29,8 +29,25 @@ export type ConfirmPrompt = {
   resolve: (accepted: boolean) => void;
 };
 
+const SECTION_KEY = "ai-radar-review-section";
+function savedSection() {
+  try {
+    return window.sessionStorage.getItem(SECTION_KEY) || "queue";
+  } catch {
+    return "queue";
+  }
+}
+
 export function useReviewState() {
-  const [section, setSection] = useState("queue");
+  // Kept for this tab, so reloading the browser stays on the same section.
+  const [section, setSection] = useState(savedSection);
+  useEffect(() => {
+    try {
+      window.sessionStorage.setItem(SECTION_KEY, section);
+    } catch {
+      // Storage blocked: switching sections still works.
+    }
+  }, [section]);
   const [token, setToken] = useState("");
   const [user, setUser] = useState<AdminUser | null>(null);
   const [workspace, setWorkspace] = useState<Workspace | null>(null);

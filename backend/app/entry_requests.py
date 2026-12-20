@@ -108,6 +108,12 @@ class EntryRequestRetry(CamelModel):
     reviewer_note: str = Field(default="", max_length=2000)
     # Optional replacement: the official page that actually has readable text.
     source_url: HttpUrl | None = Field(default=None, max_length=2048)
+    # Optional corrections, e.g. a visitor picked an old kind or a loose name.
+    name: str | None = Field(default=None, min_length=2, max_length=120)
+    entity_type: (
+        Literal["model", "coding", "work", "builder", "infrastructure", "research", "organizations"]
+        | None
+    ) = None
 
     @field_validator("reviewer_note", mode="before")
     @classmethod
@@ -327,6 +333,10 @@ def retry_entry_request(
         raise HTTPException(409, "请求已被其他审核人更新，请刷新后重试。")
     if payload.source_url is not None:
         row.source_url = str(payload.source_url)
+    if payload.name is not None:
+        row.name = " ".join(payload.name.split())
+    if payload.entity_type is not None:
+        row.entity_type = payload.entity_type
     row.status = "pending"
     row.auto_state = None
     row.auto_detail = None

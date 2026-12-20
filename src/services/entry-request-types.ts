@@ -51,6 +51,9 @@ export interface EntryRequestRetry {
   version: number;
   reviewerNote?: string;
   sourceUrl?: string;
+  name?: string;
+  entityType?:
+    "model" | "coding" | "work" | "builder" | "infrastructure" | "research" | "organizations";
 }
 export interface EntryModelDraft {
   name: string;

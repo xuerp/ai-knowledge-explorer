@@ -17,6 +17,7 @@ import {
   modelKind,
 } from "@/domain/taxonomy";
 import {
+  familyGroups,
   inCategory,
   knowledgeKeywordMatches,
   parseKnowledgeSearch,
@@ -172,6 +173,14 @@ function KnowledgeContent({ snapshot }: { snapshot: KnowledgeSnapshot }) {
   ];
   const current = category === "all" ? undefined : categoryDefinition(category);
   const currentKind = MODEL_KINDS.find((item) => item.id === kind);
+  // A model kind lists versions; show them under their family, like the family tabs.
+  const groups = currentKind
+    ? familyGroups(remaining, entities).map(({ family, entities: items }) => ({
+        title: t(family.name.zh, family.name.en),
+        description: "",
+        entities: items,
+      }))
+    : directoryGroups(category, remaining, t);
 
   return (
     <AppShell>
@@ -338,22 +347,29 @@ function KnowledgeContent({ snapshot }: { snapshot: KnowledgeSnapshot }) {
                       ? t(current.zh, current.en)
                       : t("全部实体", "All entities")}
               </h2>
-              <span>{t(`共 ${remaining.length} 个结果`, `${remaining.length} results`)}</span>
+              <span>
+                {currentKind
+                  ? t(
+                      `共 ${remaining.length} 个版本，来自 ${groups.length} 个系列`,
+                      `${remaining.length} versions in ${groups.length} families`,
+                    )
+                  : t(`共 ${remaining.length} 个结果`, `${remaining.length} results`)}
+              </span>
             </div>
             {remaining.length > 0 ? (
               <div className="knowledge-directory">
-                {directoryGroups(category, remaining, t).map((group) => (
+                {groups.map((group) => (
                   <section
                     key={group.title}
                     className="knowledge-directory__group"
                     data-count={group.entities.length}
                   >
-                    {category === "all" && (
+                    {(category === "all" || currentKind) && (
                       <header className="knowledge-directory__heading">
                         <h3>
                           {group.title} <span>({group.entities.length})</span>
                         </h3>
-                        <p>{group.description}</p>
+                        {group.description && <p>{group.description}</p>}
                       </header>
                     )}
                     <div
@@ -428,11 +444,13 @@ function KnowledgeEntityCard({
     (entity.knowledge?.keyPoints ?? []).flatMap((point) => point.sourceIds ?? []),
   );
   const sourceCount = snapshot.evidence.filter((source) => sourceIds.has(source.id)).length;
+  // A version takes its family's colour and letter, e.g. every Claude version is orange "C".
+  const mark = snapshot.entities.find((item) => item.id === entity.familyId) ?? entity;
   const content = (
     <>
       <div className="knowledge-landing__card-top">
-        <span className={`knowledge-landing__mark is-${entity.slug}`} aria-hidden="true">
-          {modelInitial(entity)}
+        <span className={`knowledge-landing__mark is-${mark.slug}`} aria-hidden="true">
+          {modelInitial(mark)}
         </span>
         <span className="knowledge-landing__region">
           {nonModel

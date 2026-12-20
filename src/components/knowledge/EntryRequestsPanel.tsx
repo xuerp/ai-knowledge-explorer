@@ -3,7 +3,11 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { adminApi } from "@/services/admin-api";
-import type { EntryRequestDecision, EntryRequestView } from "@/services/entry-request-types";
+import type {
+  EntryRequestDecision,
+  EntryRequestRetry,
+  EntryRequestView,
+} from "@/services/entry-request-types";
 import type { Entity } from "@/domain/types";
 import { useEntities } from "@/hooks/use-knowledge";
 import {
@@ -14,9 +18,10 @@ import {
   entryRequestProgress,
   hasOfficialPage,
   isBudgetWait,
+  needsCategory,
   needsPerson,
 } from "@/domain/entry-request-progress";
-import { requestKindLabel } from "@/domain/taxonomy";
+import { ENTITY_CATEGORIES, requestKindLabel } from "@/domain/taxonomy";
 import { visiblePageNumbers } from "@/domain/change-navigation";
 import { CreateEntityForm } from "./CreateEntityForm";
 import { CreateModelForm } from "./CreateModelForm";
@@ -25,6 +30,7 @@ import { clearDraft, useDraft } from "@/hooks/use-entry-request-draft";
 
 const labels = { pending: "待审核", "in-review": "处理中", resolved: "已收录", rejected: "不收录" };
 const PAGE_SIZE = 5;
+const OFFSET_KEY = "ai-radar-entry-requests-offset";
 // Older verification requests were saved with a doubled full stop ("。。").
 const tidyReason = (reason: string) => reason.replace(/([。！？.!?])\s*。/g, "$1");
 
@@ -38,7 +44,21 @@ export function EntryRequestsPanel({
   const catalog = useEntities();
   const entities = catalog.data ?? [];
   const [rows, setRows] = useState<EntryRequestView[]>([]);
-  const [offset, setOffset] = useState(0);
+  // Kept for this tab, so reloading the browser stays on the same page of requests.
+  const [offset, setOffset] = useState(() => {
+    try {
+      return Math.max(0, Number(window.sessionStorage.getItem(OFFSET_KEY)) || 0);
+    } catch {
+      return 0;
+    }
+  });
+  useEffect(() => {
+    try {
+      window.sessionStorage.setItem(OFFSET_KEY, String(offset));
+    } catch {
+      // Storage blocked: paging still works for this visit.
+    }
+  }, [offset]);
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState("");
   const [refresh, setRefresh] = useState(0);
@@ -62,6 +82,9 @@ export function EntryRequestsPanel({
         if (active) {
           setRows(data.items);
           setTotal(data.total);
+          // Requests closed since this page was saved: step back to the last page.
+          if (!data.items.length && offset > 0 && data.total > 0)
+            setOffset(Math.floor((data.total - 1) / PAGE_SIZE) * PAGE_SIZE);
         }
       })
       .catch(() => {
@@ -75,7 +98,6 @@ export function EntryRequestsPanel({
     };
   }, [token, offset, refresh, status, query]);
   const changed = useCallback(() => {
-    setOffset(0);
     setRefresh((value) => value + 1);
   }, []);
   // Saving part verdicts keeps the card open: replace the row without reloading the list.
@@ -98,7 +120,6 @@ export function EntryRequestsPanel({
           variant="outline"
           disabled={busy}
           onClick={() => {
-            setOffset(0);
             void catalog.refetch();
             setRefresh((value) => value + 1);
           }}
@@ -246,6 +267,12 @@ function EntryRequestRow({
   const [busy, setBusy] = useState(false);
   const [entityQuery, setEntityQuery] = useDraft(row.id, "entityQuery", "");
   const [retryUrl, setRetryUrl] = useDraft(row.id, "retryUrl", "");
+  const [retryName, setRetryName] = useDraft(row.id, "retryName", row.name);
+  const [category, setCategory] = useDraft<NonNullable<EntryRequestRetry["entityType"]> | "">(
+    row.id,
+    "category",
+    "",
+  );
   const [open, setOpen] = useDraft(row.id, "open", false);
   const linked = entities.find((entity) => entity.id === entityId);
   const choices = entities.filter(
@@ -307,8 +334,10 @@ function EntryRequestRow({
         version: row.version,
         ...(note.trim() ? { reviewerNote: note.trim() } : {}),
         ...(url ? { sourceUrl: url } : {}),
+        ...(retryName.trim() && retryName.trim() !== row.name ? { name: retryName.trim() } : {}),
+        ...(category ? { entityType: category } : {}),
       });
-      clearDraft(row.id, ["retryUrl"]);
+      clearDraft(row.id, ["retryUrl", "retryName", "category"]);
       onChange(result);
     } catch (error) {
       setError(error instanceof Error ? error.message : "重新处理失败，请刷新后重试。");
@@ -462,6 +491,32 @@ function EntryRequestRow({
                 </select>
                 {canRetryAutomation(row) && (
                   <div className="space-y-2 rounded-md border border-dashed p-3">
+                    <label className="block text-sm">
+                      名称（按官方页原文写，自动建条目要用它）
+                      <Input
+                        className="mt-1"
+                        value={retryName}
+                        maxLength={120}
+                        onChange={(event) => setRetryName(event.target.value)}
+                      />
+                    </label>
+                    <label className="block text-sm">
+                      {needsCategory(row)
+                        ? "条目分类（这条的分类不能自动建条目，必须选一个）"
+                        : `条目分类（当前：${requestKindLabel(row.entityType).zh}）`}
+                      <select
+                        className="entry-request-row__entity mt-1"
+                        value={category}
+                        onChange={(event) => setCategory(event.target.value as typeof category)}
+                      >
+                        <option value="">不改</option>
+                        {ENTITY_CATEGORIES.map((item) => (
+                          <option key={item.id} value={item.id}>
+                            {item.zh}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
                     <label htmlFor={`retry-url-${row.id}`} className="block text-sm">
                       换一个有正文的官方页（可不填，不填就用原地址）
                     </label>
