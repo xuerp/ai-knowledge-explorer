@@ -1371,21 +1371,33 @@ class KnowledgeRepository:
         self,
         session: Session,
         *,
-        scope: Literal["open", "history", "all"] = "all",
+        scope: Literal["open", "history", "all", "disputed"] = "all",
+        offset: int = 0,
         limit: int = 500,
     ) -> list[ReviewQueueItem]:
+        from .review_feedback import disputed
+
+        held = disputed(session)
         statement = select(ReviewJobRecord)
+        if scope == "disputed":
+            statement = statement.where(
+                ReviewJobRecord.id.in_(held), ReviewJobRecord.status.in_(OPEN_REVIEW_STATUSES)
+            )
         if scope == "open":
             statement = statement.where(ReviewJobRecord.status.in_(OPEN_REVIEW_STATUSES))
         elif scope == "history":
             statement = statement.where(ReviewJobRecord.status.not_in(OPEN_REVIEW_STATUSES))
         rows = session.scalars(
-            statement.order_by(ReviewJobRecord.created_at.desc()).limit(limit)
+            statement.order_by(ReviewJobRecord.created_at.desc(), ReviewJobRecord.id)
+            .offset(offset)
+            .limit(limit)
         ).all()
         items: list[ReviewQueueItem] = []
         for row in rows:
             try:
-                items.append(self.to_queue_item(row))
+                items.append(
+                    self.to_queue_item(row).model_copy(update={"disputed": row.id in held})
+                )
             except (ValueError, TypeError, json.JSONDecodeError) as error:
                 logger.warning(
                     "Skipping malformed review row %s while loading %s queue: %s",

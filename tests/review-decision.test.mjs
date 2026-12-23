@@ -34,7 +34,8 @@ test("拒绝备注可选，填写后仍要求具体内容", () => {
 });
 
 test("拒绝必须选择标准化原因分类，批准不写分类", () => {
-  assert.equal(resolveReviewReasonCategory("reject", "conflict"), "conflict");
+  assert.equal(resolveReviewReasonCategory("reject", "fact_error"), "fact_error");
+  assert.throws(() => resolveReviewReasonCategory("reject", "conflict"), /请选择标准化原因分类/);
   assert.equal(resolveReviewReasonCategory("approve", "conflict"), undefined);
   assert.throws(() => resolveReviewReasonCategory("reject", ""), /请选择标准化原因分类/);
   assert.throws(() => resolveReviewReasonCategory("reject", "other"), /请选择标准化原因分类/);

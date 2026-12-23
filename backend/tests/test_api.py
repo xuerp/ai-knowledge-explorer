@@ -3299,7 +3299,8 @@ def test_public_review_stats_are_aggregate_and_rejection_category_is_required(
     assert payload["reviewedWithDurationCount"] <= payload["reviewedCount"]
     assert payload["averageReviewSeconds"] is not None
     breakdown = {item["category"]: item for item in payload["rejectionReasons"]}
-    assert breakdown["low_confidence"]["count"] >= 1
+    assert breakdown["unsupported_evidence"]["count"] >= 1
+    assert "low_confidence" not in breakdown
     assert note not in stats.text
     assert "test-admin-token" not in stats.text
 
@@ -3338,7 +3339,7 @@ def test_historical_rejection_without_category_is_reported_as_uncategorized(
         headers=headers,
         json={
             "expectedVersion": review["version"],
-            "reasonCategory": "conflict",
+            "reasonCategory": "fact_error",
         },
     )
     assert rejected.status_code == 200
@@ -3411,7 +3412,7 @@ def test_concurrent_conflicting_review_decisions_have_one_terminal_winner(
             "reasonNote": f"Concurrent {action} decision for optimistic-lock verification.",
         }
         if action == "reject":
-            payload["reasonCategory"] = "conflict"
+            payload["reasonCategory"] = "fact_error"
         return client.post(
             f"/api/v2/admin/review-queue/{review['id']}/{action}",
             headers=headers,
@@ -5559,7 +5560,7 @@ def test_batch_reject_retired_keeps_lifecycle_facts(
     assert rejected.status_code == 200
     by_id = {item["id"]: item for item in rejected.json()}
     assert by_id[spec["id"]]["status"] == "rejected"
-    assert by_id[spec["id"]]["reasonCategory"] == "retired_model"
+    assert by_id[spec["id"]]["reasonCategory"] == "outdated"
     assert shutdown["id"] not in by_id
 
 

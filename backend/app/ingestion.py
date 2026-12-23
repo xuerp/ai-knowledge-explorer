@@ -569,6 +569,7 @@ class IngestionService:
         conflict_claim_ids: list[str] | None = None,
         review_reason: str | None = None,
         proposed_entity: Entity | None = None,
+        commit: bool = True,
     ) -> ReviewJobRecord | None:
         if session.get(ReviewJobRecord, payload.id):
             return None
@@ -593,7 +594,10 @@ class IngestionService:
             ),
         )
         session.add(row)
-        session.commit()
+        if commit:
+            session.commit()
+        else:
+            session.flush()
         return row
 
     @staticmethod

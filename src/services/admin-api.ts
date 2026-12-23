@@ -131,7 +131,49 @@ export interface RelationClaimRepairReport {
   }>;
 }
 
+export interface FilterSuggestion {
+  evidenceVersion: string;
+  id: string;
+  version: number;
+  reason: ReviewReasonCategory | null;
+  text: string;
+  basis: string;
+  match?: string;
+  reviewedAt?: string;
+  dates: (string | null)[];
+  priorDates: (string | null)[];
+  sources: { url: string; excerpt: string }[];
+}
+export interface FilterRun {
+  id: number;
+  at: string;
+  rule: string;
+  sourceId: string;
+  snapshotId: string;
+  checked: number;
+  removed: number;
+  characters: number;
+  avoided: number;
+  calls: number;
+  total: number;
+  rejected: number;
+  merged: number;
+  published: number;
+  other: number;
+  created: number;
+  details: {
+    reason: string;
+    offset: number;
+    length: number;
+    dates: string[];
+    match?: string;
+    text?: string;
+  }[];
+}
 export interface ReviewQueueItem {
+  disputed?: boolean;
+  opposingClaims?: Claim[];
+  opposingEvidence?: Evidence[];
   id: string;
   entityId?: string;
   claim: {
@@ -554,6 +596,61 @@ export interface ModelPlacementOptions {
 }
 
 export const adminApi = {
+  feedback: (token: string, offset: number) =>
+    request<{ items: FilterSuggestion[]; more: boolean }>(
+      `/api/v2/admin/review-feedback?offset=${offset}`,
+      {},
+      token,
+    ),
+  filterRuns: (token: string, offset: number) =>
+    request<{ items: FilterRun[]; more: boolean }>(
+      `/api/v2/admin/review-feedback/runs?offset=${offset}`,
+      {},
+      token,
+    ),
+  restoreFilter: (token: string, run: number, index: number) =>
+    request<ReviewQueueItem>(
+      `/api/v2/admin/review-feedback/${run}/${index}/restore`,
+      { method: "POST" },
+      token,
+    ),
+  disputed: (token: string, offset: number) =>
+    request<ReviewQueueItem[]>(
+      `/api/v2/admin/review-queue?scope=disputed&offset=${offset}&limit=21`,
+      {},
+      token,
+    ),
+  conflict: (token: string, item: ReviewQueueItem, basis: string) =>
+    request<{ version: number; disputed: boolean }>(
+      `/api/v2/admin/review-queue/${encodeURIComponent(item.id)}/conflict`,
+      {
+        method: "POST",
+        body: JSON.stringify({
+          action: item.disputed ? "resolve" : "dispute",
+          basis,
+          expectedVersion: item.version,
+          idempotencyKey: crypto.randomUUID(),
+        }),
+      },
+      token,
+    ),
+  rejectSuggestions: (token: string, items: FilterSuggestion[], reasonNote?: string) =>
+    request<ReviewQueueItem[]>(
+      "/api/v2/admin/review-queue/batch-reject",
+      {
+        method: "POST",
+        body: JSON.stringify({
+          items: items.map(({ id, version, evidenceVersion, reason }) => ({
+            evidenceVersion,
+            id,
+            expectedVersion: version,
+            reasonCategory: reason,
+            reasonNote,
+          })),
+        }),
+      },
+      token,
+    ),
   users: (token: string, query: { q: string; role: string; status: string; offset: number }) =>
     request<UserPage>(
       `/api/v2/admin/users?${new URLSearchParams({

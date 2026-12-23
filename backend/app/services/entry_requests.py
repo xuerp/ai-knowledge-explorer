@@ -1,3 +1,4 @@
+import json
 from datetime import UTC, datetime
 
 from sqlalchemy.orm import Session
@@ -154,16 +155,20 @@ class EntryRequestServices:
         summary["attempted"] = int(summary["attempted"]) + 1
         try:
             source = request_source(session, row, current)
-            # The same reservation as scheduled extraction, so daily slots are shared.
-            self.audit.record(
-                session,
-                AUTOMATION,
-                "extraction.reserved",
-                "entry_request",
-                request_id,
-                {"sourceId": source.id, "kind": kind},
-            )
-            session.commit()
+
+            def reserve():
+                # The same reservation as scheduled extraction, so daily slots are shared.
+                self.audit.record(
+                    session,
+                    AUTOMATION,
+                    "extraction.reserved",
+                    "entry_request",
+                    request_id,
+                    {"sourceId": source.id, "kind": kind},
+                )
+                session.commit()
+                self.create_requested_entry(session, row, source, snapshot)
+
             document = self.fetcher.fetch(collection_url(row.source_url))
             if not document.content.strip():
                 record_outcome(row, "failed", "正文不可用，请核实页面。", current)
@@ -174,13 +179,17 @@ class EntryRequestServices:
                 session, source.id, DocumentIngestRequest(content=document.content)
             )
             snapshot = session.get(DocumentSnapshotRecord, ingested.snapshot_id)
-            self.create_requested_entry(session, row, source, snapshot)
+            stats = {}
             created, duplicates = self.create_extraction_candidates(
                 session,
                 source,
                 snapshot,
                 self.app_settings.auto_extraction_max_candidates_per_snapshot,
                 requested=True,
+                reserve=reserve,
+                actor=AUTOMATION,
+                stats=stats,
+                now=current,
                 requested_model=row.name if row.entity_type == "model" else None,
             )
         except ExtractionBudgetUnavailable as error:
@@ -216,7 +225,18 @@ class EntryRequestServices:
             return True
         row = session.get(EntryRequestRecord, request_id)
         ids = [item.id for item in created]
-        if ids:
+        if stats["avoided"]:
+            summary["attempted"] = int(summary["attempted"]) - 1
+            summary["skipped"] = int(summary["skipped"]) + 1
+        if not ids:
+            row.context_json = json.dumps(
+                {**json.loads(row.context_json or "{}"), "manualReview": True}
+            )
+        if not ids and (stats["removed"] or stats["details"]):
+            record_outcome(
+                row, "no-evidence", "命中过滤规则，未新增候选，请人工核对。", current, []
+            )
+        elif ids:
             detail = f"已从官方页面生成 {len(ids)} 条待审事实，审核通过后会进入知识库。"
             record_outcome(row, "candidates", detail, current, ids)
             summary["candidatesCreated"] = int(summary["candidatesCreated"]) + len(ids)
@@ -231,7 +251,7 @@ class EntryRequestServices:
         self.audit.record(
             session,
             AUTOMATION,
-            "entry-request.auto-handled",
+            "entry-request.filtered" if stats["avoided"] else "entry-request.auto-handled",
             "entry_request",
             request_id,
             {

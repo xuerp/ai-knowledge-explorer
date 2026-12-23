@@ -1,18 +1,27 @@
 export type ReviewAction = "approve" | "reject";
+export const reviewReasonChoices = {
+  duplicate: "同一事实不再重复入队，保留不同版本、范围和有效期。",
+  outdated: "跳过已失效的同一事件，新一轮活动或新政策独立判断。",
+  low_value: "跳过同一低价值陈述，其他事实照常提取。",
+  unsupported_evidence: "同一依据不再送审，有新增可核实证据时重新判断。",
+  fact_error: "原文不支持该解读，或数值、单位、结构有误。纠正后重新校验。",
+  entity_issue: "对象不明或关联错误。目标明确或纠正后重新校验。",
+};
 export type ReviewReasonCategory =
-  | "unsupported_evidence"
-  | "duplicate"
+  | keyof typeof reviewReasonChoices
   | "conflict"
   | "schema_error"
   | "low_confidence"
   | "entity_unresolved"
-  | "low_value"
   | "retired_model";
 
 export const reviewReasonCategoryLabels: Record<ReviewReasonCategory, string> = {
   unsupported_evidence: "证据不足",
   duplicate: "重复内容",
-  conflict: "事实冲突",
+  conflict: "事实冲突（历史驳回）",
+  outdated: "信息已过时",
+  fact_error: "事实错误",
+  entity_issue: "实体归属问题",
   schema_error: "结构错误",
   low_confidence: "置信度过低",
   entity_unresolved: "无法归属实体",
@@ -27,6 +36,7 @@ type ReviewQueueState = {
 };
 
 type BatchReviewState = ReviewQueueState & {
+  disputed?: boolean;
   claim: {
     subject?: string | null;
     objectOrValue?: string | null;
@@ -64,7 +74,8 @@ export function resolveReviewReasonCategory(
   input: string | undefined,
 ): ReviewReasonCategory | undefined {
   if (action === "approve") return undefined;
-  if (input && input in reviewReasonCategoryLabels) return input as ReviewReasonCategory;
+  if (input && input !== "conflict" && Object.hasOwn(reviewReasonCategoryLabels, input))
+    return input as ReviewReasonCategory;
   throw new Error("拒绝前请选择标准化原因分类。");
 }
 
@@ -115,6 +126,7 @@ export function selectBatchApprovableReviewItems<T extends BatchReviewState>(
 
     return (
       selectedIds.has(item.id) &&
+      !item.disputed &&
       item.status === "pending" &&
       item.conflictClaimIds.length === 0 &&
       hasAnchoredExcerpt

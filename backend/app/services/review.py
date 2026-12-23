@@ -30,6 +30,7 @@ from ..quality import (
     conflict_review_reason,
 )
 from ..repository import OPEN_REVIEW_STATUSES, RELATION_PREDICATES
+from ..review_feedback import disputed, policy
 from ..schemas import (
     CandidateCreate,
     Claim,
@@ -186,6 +187,8 @@ class ReviewServices:
                 row.lifecycle_status = "retracted"
                 counts["retracted"] += 1
             elif row.status in OPEN_REVIEW_STATUSES:
+                if disputed(session, [row.id]):
+                    raise HTTPException(409, "请先解除冲突核验。")
                 row.status = "rejected"
                 row.reason_category = "entity_unresolved"
                 counts["rejected"] += 1
@@ -358,6 +361,10 @@ class ReviewServices:
             )
         queue_item = self.repository.to_queue_item(row)
 
+        if action == "rejected" and decision.reason_category == "conflict":
+            raise HTTPException(422, "请刷新并使用“转冲突核验”。")
+        if disputed(session, [row.id]):
+            raise HTTPException(409, "请先解除冲突核验。")
         blockers = review_item_batch_blockers(queue_item) if batch_safe_only else []
         if batch_safe_only and (
             row.status != "pending" or json.loads(row.conflict_ids_json or "[]") or blockers
@@ -408,7 +415,9 @@ class ReviewServices:
             )
             .values(
                 status=action,
-                reason_category=(decision.reason_category if action == "rejected" else None),
+                reason_category=(
+                    policy(decision.reason_category) if action == "rejected" else None
+                ),
                 review_reason=note,
                 reviewed_at=reviewed_at,
                 reviewed_by=actor.email,
@@ -474,6 +483,7 @@ class ReviewServices:
                 "claimId": row.claim_id,
                 "reason": note,
                 "reasonCategory": row.reason_category,
+                "submittedCategory": decision.reason_category,
                 "reasonNote": note,
                 "notificationsCreated": notifications_created,
                 "relationId": published_relation.id if published_relation else None,
@@ -523,6 +533,8 @@ class ReviewServices:
                 detail=f"Review job version is {row.version}; refresh before deciding.",
             )
         queue_item = self.repository.to_queue_item(row)
+        if disputed(session, [row.id]):
+            raise HTTPException(409, "请先解除冲突核验。")
         self.require_publishable_entity(row, session)
         if not queue_item.evidence_items:
             raise HTTPException(

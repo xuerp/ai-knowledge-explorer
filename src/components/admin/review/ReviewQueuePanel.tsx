@@ -1,3 +1,4 @@
+import { ConflictControl, FilterPreview, ReasonSelect } from "./FilterPreview";
 import { ReviewRevisionForm } from "@/components/knowledge/ReviewRevisionForm";
 import { Braces, Check, X } from "lucide-react";
 
@@ -61,7 +62,8 @@ export function ReviewQueuePanel({ context }: { context: ReviewViewModel }) {
   const snapshot = useKnowledgeSnapshot().data;
   return (
     <>
-      <section id="review-queue" className="scroll-mt-6 space-y-3">
+      <section id="review-queue" className="scroll-mt-6 space-y-3 [overflow-wrap:anywhere]">
+        <FilterPreview context={context} />
         <div className="space-y-3">
           <div>
             <h2 className="font-serif text-2xl font-semibold">待审核队列</h2>
@@ -174,7 +176,7 @@ export function ReviewQueuePanel({ context }: { context: ReviewViewModel }) {
           </div>
         )}
         {orderedPendingQueue.map((item) => {
-          const reviewing = reviewingIds.has(item.id);
+          const reviewing = reviewingIds.has(item.id) || Boolean(item.disputed);
           const assessment = assessReviewItem(item);
           const lifecycleMatches = findClaimLifecycleMatches(item, reviewHistory);
           const modelStage = item.entityId ? lifecycleStages.get(item.entityId) : undefined;
@@ -379,28 +381,15 @@ export function ReviewQueuePanel({ context }: { context: ReviewViewModel }) {
                   </label>
                 ))}
               </fieldset>
-              <div className="mt-2 grid gap-2 sm:grid-cols-[minmax(10rem,0.7fr)_minmax(16rem,1.5fr)_auto_auto]">
-                <select
-                  aria-label="拒绝原因分类"
-                  className="h-10 rounded-md border border-input bg-background px-3 text-sm"
+              <div className="mt-2 grid gap-2 lg:grid-cols-[minmax(10rem,0.7fr)_minmax(16rem,1.5fr)_auto_auto]">
+                <ReasonSelect
                   value={reasonCategories[item.id] ?? ""}
                   disabled={reviewing}
-                  onChange={(event) =>
-                    setReasonCategories((current) => ({
-                      ...current,
-                      [item.id]: event.target.value,
-                    }))
-                  }
-                >
-                  <option value="">拒绝原因分类</option>
-                  {Object.entries(reviewReasonCategoryLabels).map(([value, label]) => (
-                    <option key={value} value={value}>
-                      {label}
-                    </option>
-                  ))}
-                </select>
+                  change={(v) => setReasonCategories((current) => ({ ...current, [item.id]: v }))}
+                />
                 <Input
                   aria-label="审核备注"
+                  maxLength={500}
                   placeholder={
                     inferredIds.has(item.id)
                       ? "推断说明（选填），例如从哪句原文怎样推出"
@@ -417,7 +406,7 @@ export function ReviewQueuePanel({ context }: { context: ReviewViewModel }) {
                   disabled={reviewing || item.evidenceItems.length === 0}
                 >
                   <Check />
-                  {reviewing ? "处理中…" : "批准"}
+                  {item.disputed ? "待核验" : reviewing ? "处理中…" : "批准"}
                 </Button>
                 <Button
                   variant="destructive"
@@ -428,6 +417,7 @@ export function ReviewQueuePanel({ context }: { context: ReviewViewModel }) {
                   拒绝
                 </Button>
               </div>
+              <ConflictControl item={item} context={context} />
               {reviewErrors[item.id] && (
                 <p className="mt-2 text-sm text-conflict" role="alert">
                   {reviewErrors[item.id]}
@@ -498,7 +488,7 @@ export function ReviewQueuePanel({ context }: { context: ReviewViewModel }) {
                       {item.id}
                     </div>
                     <p className="mt-2 text-sm font-medium">{item.claim.text.zh}</p>
-                    {(item.reasonNote || item.reviewReason) && (
+                    {(item.status === "rejected" || item.reasonNote || item.reviewReason) && (
                       <p className="mt-1 text-xs text-muted-foreground">
                         {item.reasonCategory
                           ? `${reviewReasonCategoryLabels[item.reasonCategory]} · `
