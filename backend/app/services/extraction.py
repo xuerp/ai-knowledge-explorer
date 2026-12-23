@@ -7,6 +7,7 @@ from urllib.parse import urlsplit
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from .. import extraction_filter as feedback
 from ..application_rules import RELATION_CLAIM_PREDICATES, RELATION_PREDICATE_ANCHORS
 from ..auth import Principal
 from ..claim_normalization import is_other_model_spec, page_owner_entity_id
@@ -346,6 +347,9 @@ class ExtractionServices:
                 continue
             if detail.get("relationBackfillBatchId") != batch_id:
                 continue
+            if detail.get("outcome") == "filtered":
+                attempted_snapshot_ids.add(row.target_id)
+                continue
             state["attempts"] = int(state["attempts"]) + 1
             outcome = "succeeded" if row.action == "extraction.run" else "failed"
             state[outcome] = int(state[outcome]) + 1
@@ -416,11 +420,34 @@ class ExtractionServices:
         snapshot_row: DocumentSnapshotRecord,
         max_candidates: int,
         *,
+        reserve=None,
+        stats=None,
+        now=None,
+        actor=None,
         requested: bool = False,
         requested_model: str | None = None,
     ) -> tuple[list[ReviewQueueItem], int]:
-        public_snapshot = self.get_catalog_snapshot(session)
-        quality = self.quality_gate.report(public_snapshot)
+        now = now or datetime.now(UTC)
+        self.extraction.reset_receipt()
+        if stats is None:
+            stats = {}
+        stats.update(
+            rule="1.5",
+            sourceId=source.id,
+            snapshotId=snapshot_row.id,
+            checked=0,
+            removed=0,
+            characters=0,
+            avoided=0,
+            calls=0,
+            total=0,
+            rejected=0,
+            merged=0,
+            published=0,
+            other=0,
+            created=0,
+            details=[],
+        )
         delta = self.extraction_delta(session, snapshot_row)
         if delta and delta.mode == "unchanged":
             # Only whitespace or removed lines changed: nothing new to extract or pay for.
@@ -438,6 +465,37 @@ class ExtractionServices:
             if delta and delta.mode == "delta"
             else snapshot_row
         )
+        content = feedback.filter_text(
+            scoped_snapshot.content_text,
+            snapshot_row.content_text,
+            now,
+            stats,
+            feedback.load_history(session, [], url=source.url),
+        )
+        if stats["removed"]:
+            if not content.strip():
+                stats["avoided"] = 1
+                self.audit.record(
+                    session,
+                    actor,
+                    "extraction.feedback",
+                    "document_snapshot",
+                    snapshot_row.id,
+                    stats,
+                )
+                return [], 0
+            scoped_snapshot = DocumentSnapshotRecord(
+                id=snapshot_row.id,
+                source_id=source.id,
+                content_hash=snapshot_row.content_hash,
+                content_text=content,
+                observed_at=snapshot_row.observed_at,
+                published_at=snapshot_row.published_at,
+            )
+        if reserve:
+            reserve()
+        public_snapshot = self.get_catalog_snapshot(session)
+        quality = self.quality_gate.report(public_snapshot)
         candidates = self.extraction.extract(
             source,
             scoped_snapshot,
@@ -456,6 +514,25 @@ class ExtractionServices:
         )
         self.extraction.record_document_scope(delta, len(snapshot_row.content_text))
 
+        receipt = self.extraction.call_metadata() or {}
+        receipt.get("documentScope", {})["sentCharacters"] = len(content)
+        if receipt.get("segments"):
+            stats["calls"] = sum(
+                (x.get("providerCall") or {}).get("requestCount", 1) for x in receipt["segments"]
+            )
+        else:
+            stats["calls"] = receipt.get("requestCount", 1)
+        stats["total"] = len(candidates) + receipt.get("duplicatesRemoved", 0)
+        feedback.serialize_writes(session)
+        open_review_rows = session.scalars(
+            select(ReviewJobRecord)
+            .where(ReviewJobRecord.status.in_(OPEN_REVIEW_STATUSES))
+            .order_by(ReviewJobRecord.id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        ).all()
+        public_snapshot = self.get_catalog_snapshot(session)
+
         def semantic_fingerprint(
             claim: Claim,
             entity_id: str | None = None,
@@ -472,6 +549,10 @@ class ExtractionServices:
                 object_entity_id,
             )
 
+        evidence_by_key = {e.id: e for e in public_snapshot.evidence}
+        published_by_key = {}
+        for published in public_snapshot.claims:
+            published_by_key.setdefault(semantic_fingerprint(published)[:2], []).append(published)
         published_fingerprints = {semantic_fingerprint(claim) for claim in public_snapshot.claims}
         published_fingerprints.update(
             relation_semantic_fingerprint(
@@ -484,27 +565,16 @@ class ExtractionServices:
             for edge in public_snapshot.graph.edges
             if edge.kind in RELATION_CLAIM_PREDICATES
         )
-        open_review_rows = session.scalars(
-            select(ReviewJobRecord).where(ReviewJobRecord.status.in_(OPEN_REVIEW_STATUSES))
-        ).all()
-        open_rows_by_id = {row.id: row for row in open_review_rows}
-        # A fact staff already rejected is not queued again when a later page
-        # version restates it; the same pages are extracted every cycle.
-        rejected_fingerprints = {
-            semantic_fingerprint(Claim.model_validate_json(claim_json), entity_id)
-            for claim_json, entity_id in session.execute(
-                select(ReviewJobRecord.claim_json, ReviewJobRecord.entity_id).where(
-                    ReviewJobRecord.status == "rejected"
-                )
+        open_fingerprints = {}
+
+        def index_open(row):
+            claim = Claim.model_validate_json(row.claim_json)
+            open_fingerprints.setdefault(semantic_fingerprint(claim, row.entity_id)[:2], []).append(
+                row
             )
-        }
-        open_fingerprints = {
-            semantic_fingerprint(
-                Claim.model_validate_json(existing_row.claim_json),
-                existing_row.entity_id,
-            ): existing_row
-            for existing_row in open_review_rows
-        }
+
+        for row in open_review_rows:
+            index_open(row)
 
         def merge_duplicate_evidence(
             existing_row: ReviewJobRecord,
@@ -553,6 +623,105 @@ class ExtractionServices:
         page_owner = page_owner_entity_id(source.id, source.url, public_snapshot.entities)
         duplicates_skipped = 0
         unplaced_releases = 0
+        resolved = [
+            self.quality_gate.assess(c, public_snapshot).resolved_entity_id for c in candidates
+        ]
+        history = feedback.load_history(session, set(resolved), lock=True)
+        disputes = {}
+        remaining = []
+
+        def exclude(candidate, reason, match=None):
+            anchor = next(iter(feedback.excerpt(candidate.evidence)), "")
+            loc = feedback.location(snapshot_row.content_text, anchor)
+            detail = {"reason": reason, "match": match, **loc}
+            if anchor and loc["offset"] >= 0 and len(candidate.evidence) == 1:
+                data = candidate.model_dump(mode="json", by_alias=True)
+                data["evidence"][0].pop("sourceExcerpt", None)
+                for lang in ("zh", "en"):
+                    if data["claim"]["text"][lang].strip() == anchor:
+                        data["claim"]["text"][lang] = None
+                if len(json.dumps(data, ensure_ascii=False)) <= 4096 and not re.search(
+                    r"[\w.+-]+@[\w.-]+|(?:api[_-]?key|token|password|signature)=|\bsk-[a-z0-9]{12,}|\b1[3-9]\d{9}\b",
+                    json.dumps(data),
+                    re.IGNORECASE,
+                ):
+                    detail["candidate"] = data
+            if len(stats["details"]) < 60:
+                stats["details"].append(detail)
+
+        def open_match(candidate, fp):
+            for prior in open_fingerprints.get(fp[:2], []):
+                old = Claim.model_validate_json(prior.claim_json)
+                if feedback.same_fact(
+                    candidate.claim,
+                    candidate.evidence,
+                    old,
+                    self.repository.approved_evidence(prior),
+                    fp == semantic_fingerprint(old, prior.entity_id),
+                ):
+                    return prior
+            return None
+
+        for candidate, entity in zip(candidates, resolved, strict=True):
+            claim = candidate.claim
+            candidate = candidate.model_copy(update={"entity_id": entity})
+            if stats["removed"] and any(
+                a not in snapshot_row.content_text for a in feedback.excerpt(candidate.evidence)
+            ):
+                exclude(candidate, "unanchored")
+                continue
+            fp = semantic_fingerprint(claim, entity)
+            existing = open_match(candidate, fp)
+            if existing:
+                merge_duplicate_evidence(existing, candidate)
+                stats["merged"] += 1
+                duplicates_skipped += 1
+                continue
+            promotion = feedback.OFFER.search(
+                " ".join([claim.predicate or "", *feedback.excerpt(candidate.evidence)])
+            )
+            if (
+                not promotion
+                and fp in published_fingerprints
+                and claim.predicate in RELATION_CLAIM_PREDICATES
+            ) or (
+                any(
+                    feedback.same_fact(
+                        claim,
+                        candidate.evidence,
+                        c,
+                        [evidence_by_key[k] for k in c.source_ids if k in evidence_by_key],
+                        semantic_fingerprint(c) == fp,
+                    )
+                    for c in published_by_key.get(fp[:2], [])
+                )
+            ):
+                stats["published"] += 1
+                duplicates_skipped += 1
+                continue
+            outcome, match = feedback.decision(
+                history, entity, claim, candidate.evidence, retired_ids
+            )
+            if outcome == "dispute":
+                disputes[candidate.id] = match.id
+            elif outcome == "rejected":
+                stats["rejected"] += 1
+                duplicates_skipped += 1
+                exclude(candidate, "rejected", match.id)
+                continue
+            elif not feedback.protected(claim):
+                rule = feedback.exclusion(claim.text.zh, now) or feedback.exclusion(
+                    claim.text.en, now
+                )
+                anchors = feedback.excerpt(candidate.evidence)
+                replacement = feedback.replacement(claim, entity, public_snapshot, now)
+                if replacement or (
+                    anchors and rule and all(feedback.exclusion(a, now) == rule for a in anchors)
+                ):
+                    exclude(candidate, "outdated" if replacement else rule, replacement)
+                    continue
+            remaining.append(candidate)
+        candidates = remaining
         # A release of an unknown model proposes a new entity; its other facts in the
         # same batch then attach to that proposal instead of being dropped.
         proposals = self.new_model_proposals(
@@ -616,6 +785,7 @@ class ExtractionServices:
                 assessment.resolved_entity_id, candidate.claim.predicate, retired_ids
             ):
                 # A retired model cannot be called; only its lifecycle record is still useful.
+                exclude(candidate, "retired-model")
                 self.extraction.record_rejected_fact(
                     candidate.claim.subject,
                     candidate.claim.predicate,
@@ -635,31 +805,26 @@ class ExtractionServices:
                 )
                 continue
             candidate = candidate.model_copy(update={"entity_id": assessment.resolved_entity_id})
-            if existing_row := open_rows_by_id.get(candidate.id):
-                previous_version = existing_row.version
+            fp = semantic_fingerprint(candidate.claim, candidate.entity_id)
+            existing_row = open_match(candidate, fp)
+            if existing_row:
                 merge_duplicate_evidence(existing_row, candidate)
-                if not existing_row.entity_id and candidate.entity_id:
-                    existing_row.entity_id = candidate.entity_id
-                    existing_row.version += 1
-                if existing_row.version != previous_version:
-                    session.commit()
+                stats["merged"] += 1
                 duplicates_skipped += 1
                 continue
-            fingerprint = semantic_fingerprint(
-                candidate.claim,
-                candidate.entity_id,
-            )
-            if fingerprint in published_fingerprints or fingerprint in rejected_fingerprints:
-                duplicates_skipped += 1
-                continue
-            if existing_row := open_fingerprints.get(fingerprint):
-                merge_duplicate_evidence(existing_row, candidate)
-                duplicates_skipped += 1
-                continue
+            conflict = disputes.get(candidate.id)
+            if (
+                assessment.conflicting_claim_ids
+                and "price" in (candidate.claim.predicate or "").casefold()
+            ):
+                conflict = assessment.conflicting_claim_ids[0]
+            new_entity = proposed_entity.get(candidate.id)
+            original = session.get(ReviewJobRecord, candidate.id)
+            if original:
+                candidate = feedback.revision(candidate, candidate.model_dump_json())
             reason = None
             if assessment.conflicting_claim_ids:
                 reason = conflict_review_reason(assessment.conflicting_claim_ids, public_snapshot)
-            new_entity = proposed_entity.get(candidate.id)
             if new_entity is not None:
                 reason = (
                     f"新模型：批准后自动收录 {new_entity.name.zh}（归入 {new_entity.family_id}）。"
@@ -671,10 +836,41 @@ class ExtractionServices:
                 conflict_claim_ids=assessment.conflicting_claim_ids,
                 review_reason=reason,
                 proposed_entity=new_entity,
+                commit=False,
             )
             if row:
-                created.append(self.repository.to_queue_item(row))
-                open_fingerprints[fingerprint] = row
+                if conflict:
+                    self.audit.record(
+                        session,
+                        actor,
+                        "review.dispute",
+                        "review_job",
+                        row.id,
+                        {"matchedId": conflict, "basis": "存在相互矛盾的依据"},
+                    )
+                if original:
+                    self.audit.record(
+                        session,
+                        actor,
+                        "review.reassessment",
+                        "review_job",
+                        row.id,
+                        {"sourceReviewId": original.id, "sourceVersion": original.version},
+                    )
+                created.append(
+                    self.repository.to_queue_item(row).model_copy(
+                        update={"disputed": bool(conflict)}
+                    )
+                )
+                index_open(row)
+        stats["created"] = len(created)
+        stats["other"] = stats["total"] - sum(
+            stats[key] for key in ("created", "merged", "published", "rejected")
+        )
+        self.audit.record(
+            session, actor, "extraction.feedback", "document_snapshot", snapshot_row.id, stats
+        )
+        session.flush()
         return created, duplicates_skipped
 
     def is_grounded_relation_auto_approvable(
@@ -916,7 +1112,8 @@ class ExtractionServices:
                 if is_relation_backfill
                 else {}
             )
-            try:
+
+            def reserve(source=source, snapshot_row=snapshot_row):
                 self.audit.record(
                     session,
                     principal,
@@ -927,15 +1124,23 @@ class ExtractionServices:
                 )
                 session.commit()
                 summary["dailySlotsRemaining"] = int(summary["dailySlotsRemaining"]) - 1
+
+            try:
+                stats = {}
                 created, duplicates_skipped = self.create_extraction_candidates(
                     session,
                     source,
                     snapshot_row,
                     per_snapshot,
+                    reserve=reserve,
+                    stats=stats,
+                    actor=principal,
                 )
                 auto_approved = 0
                 models_created = 0
                 for item in created:
+                    if item.disputed:
+                        continue
                     row = session.get(ReviewJobRecord, item.id)
                     if row and self.is_grounded_relation_auto_approvable(
                         session,
@@ -975,6 +1180,7 @@ class ExtractionServices:
                     snapshot_row.id,
                     {
                         "automatic": True,
+                        "outcome": "filtered" if stats["avoided"] else "processed",
                         "candidatesCreated": len(created),
                         # Links each candidate to its snapshot for the offline auto-approval report.
                         "candidateIds": [item.id for item in created],
@@ -988,6 +1194,9 @@ class ExtractionServices:
                     },
                 )
                 session.commit()
+                if stats["avoided"]:
+                    summary["filtered"] = summary.get("filtered", 0) + 1
+                    continue
                 if is_relation_backfill:
                     backfill_attempts_this_cycle += 1
                 summary["processed"] = int(summary["processed"]) + 1

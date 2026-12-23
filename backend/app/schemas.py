@@ -388,6 +388,9 @@ class KnowledgeSnapshot(CamelModel):
 
 
 ReviewReasonCategory = Literal[
+    "outdated",
+    "fact_error",
+    "entity_issue",
     "unsupported_evidence",
     "duplicate",
     "conflict",
@@ -444,6 +447,9 @@ class ReviewBatchApproval(CamelModel):
 
 
 class ReviewQueueItem(ReviewCandidate):
+    disputed: bool = False
+    opposing_evidence: list[Evidence] = Field(default_factory=list)
+    opposing_claims: list[Claim] = Field(default_factory=list)
     version: int
     reason_category: ReviewReasonCategory | None = None
     reason_note: str | None = None
@@ -516,6 +522,21 @@ class ReviewStats(CamelModel):
     reviewed_with_duration_count: int
     last_reviewed_at: datetime | None = None
     rejection_reasons: list[ReviewReasonBreakdown]
+
+    @field_validator("rejection_reasons")
+    @classmethod
+    def group_reasons(cls, rows):
+        from .review_feedback import policy
+
+        counts = {}
+        for row in rows:
+            key = policy(row.category)
+            counts[key] = counts.get(key, 0) + row.count
+        total = sum(counts.values())
+        return [
+            ReviewReasonBreakdown(category=k, count=n, ratio=n / total if total else 0)
+            for k, n in sorted(counts.items())
+        ]
 
 
 class EntityClaimPage(CamelModel):

@@ -482,6 +482,9 @@ class StructuredExtractionService:
             return bool(source.active and source.fetch_enabled and source.auto_paused_at is None)
         return source.id in self.budgeted_source_ids
 
+    def reset_receipt(self):
+        self._call_metadata.set(None)
+
     def record_document_scope(self, delta: Any, source_characters: int) -> None:
         """Record whether the whole document or only its changed text was sent."""
         metadata = (
@@ -992,7 +995,7 @@ class StructuredExtractionService:
             )
         started = perf_counter()
         results: list[CandidateCreate] = []
-        fingerprints: set[tuple[str, str, str, str | None, str | None]] = set()
+        fingerprints: set[tuple[str, ...]] = set()
         for index, (start, end) in enumerate(segments):
             # Each segment gets its own response deadline; the document deadline only
             # bounds the whole run. Provider queueing can exceed the model's own time.
@@ -1078,6 +1081,7 @@ class StructuredExtractionService:
                         canonical_value(claim.predicate, claim.object_or_value),
                         claim.valid_from,
                         claim.valid_to,
+                        candidate.evidence[0].source_excerpt,
                     )
                 )
                 if key in fingerprints:
@@ -1187,6 +1191,10 @@ class StructuredExtractionService:
                     "role": "system",
                     "content": (
                         "Extract only explicit, source-supported facts. Do not infer missing values. "
+                        "Skip expired invitations, pure promotions and current claims explicitly "
+                        "superseded for the same audience and scope. Preserve dated milestones, "
+                        "valid specifications and ongoing benefits. Distinguish eligibility, "
+                        "redemption and benefit expiry. Do not infer expiry from publication. "
                         "Return bilingual concise claim text. Effective dates must be complete "
                         "YYYY-MM-DD calendar dates or null; do not fill missing month or day."
                         " When an explicit fact relates two known catalog entities, use one of these "

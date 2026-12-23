@@ -407,11 +407,14 @@ def extract_source_candidates(
             detail="No source snapshot is available for extraction.",
         )
     try:
+        stats = {}
         created, duplicates_skipped = services.create_extraction_candidates(
             session,
             source,
             snapshot_row,
             payload.max_candidates,
+            actor=principal,
+            stats=stats,
         )
     except ExtractionUnavailableError as error:
         session.rollback()
@@ -441,6 +444,7 @@ def extract_source_candidates(
         snapshot_row.id,
         {
             "candidatesCreated": len(created),
+            "outcome": "filtered" if stats["avoided"] else "processed",
             "candidateIds": [item.id for item in created],
             "duplicatesSkipped": duplicates_skipped,
             "pipelineVersion": EXTRACTION_PIPELINE_VERSION,
