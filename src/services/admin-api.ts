@@ -588,10 +588,10 @@ export const adminApi = {
       { method: "POST", body: JSON.stringify(payload) },
       token,
     ),
-  entryRequests: async (token: string, offset = 0, status = "all", query = "") => {
+  entryRequests: async (token: string, offset = 0, status = "all", query = "", kind = "all") => {
     const totalCount = { value: 0 };
     const items = await request<import("./entry-request-types").EntryRequestView[]>(
-      `/api/v2/admin/entry-requests?${new URLSearchParams({ offset: String(offset), limit: "5", ...(status !== "all" ? { status } : {}), ...(query.trim() ? { q: query.trim() } : {}) })}`,
+      `/api/v2/admin/entry-requests?${new URLSearchParams({ offset: String(offset), limit: "5", ...(kind !== "all" ? { kind } : {}), ...(status !== "all" ? { status } : {}), ...(query.trim() ? { q: query.trim() } : {}) })}`,
       {},
       token,
       30_000,
@@ -599,6 +599,60 @@ export const adminApi = {
     );
     return { items, total: totalCount.value };
   },
+  inventory: (token: string) =>
+    request<{
+      rows: {
+        name: string;
+        key: string;
+        vendor: string;
+        sourceUrl: string;
+        snapshotId: string;
+        excerpt: string;
+        position: number;
+        observedAt: string;
+        ability: string;
+        state: string;
+        next: string;
+        issues: string[];
+        entityId?: string;
+        requestId?: string;
+        confirmed: boolean;
+        lastHandled?: string;
+        officialId?: string;
+        aliases: string[];
+        family?: string;
+        lifecycle: string;
+        scope: string;
+      }[];
+      groups: Record<string, Record<string, number>>;
+      unique: number;
+    }>("/api/v2/admin/entry-requests/inventory", {}, token),
+  confirmInventory: (token: string, key: string, id: string) =>
+    request<{ confirmed: boolean }>(
+      `/api/v2/admin/entry-requests/inventory/${key}?snapshot_id=${encodeURIComponent(id)}`,
+      { method: "POST" },
+      token,
+    ),
+  auditRequests: (token: string, offset: number) =>
+    request<{ id: string; basis: string; state: string; next: string }[]>(
+      `/api/v2/admin/entry-requests/audit?offset=${offset}`,
+      {},
+      token,
+    ),
+  reopenRequest: (token: string, id: string, version: number, reviewerNote: string) =>
+    request<import("./entry-request-types").EntryRequestView>(
+      `/api/v2/admin/entry-requests/${encodeURIComponent(id)}/reopen`,
+      {
+        method: "POST",
+        body: JSON.stringify({
+          version,
+          reviewerNote,
+          status: "in-review",
+          conclusion: "确认重开",
+        }),
+      },
+      token,
+    ),
   reviewEntryRequest: (
     token: string,
     id: string,

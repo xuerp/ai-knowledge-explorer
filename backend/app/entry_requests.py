@@ -6,12 +6,13 @@ from typing import Literal
 from uuid import UUID
 
 from fastapi import HTTPException
-from pydantic import Field, HttpUrl, field_validator, model_validator
-from sqlalchemy import func, select, update
+from pydantic import Field, HttpUrl, field_validator
+from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from .database import EntryRequestRecord, KnowledgeEntityRecord, ReviewJobRecord
+from .database import EntryRequestRecord, ReviewJobRecord
+from .request_identity import matches
 from .schemas import CamelModel
 
 EntryRequestStatus = Literal["pending", "in-review", "resolved", "rejected"]
@@ -43,7 +44,9 @@ class EntryRequestCreate(CamelModel):
 
     @field_validator("name", "reason", mode="before")
     @classmethod
-    def trim_text(cls, value):
+    def trim_text(cls, value, info):
+        if info.field_name == "name" and isinstance(value, str):
+            return " ".join(value.split())
         return value.strip() if isinstance(value, str) else value
 
     @field_validator("source_url")
@@ -58,6 +61,7 @@ class EntryRequestReceipt(CamelModel):
     id: str
     status: EntryRequestStatus
     created_at: datetime
+    existing_ids: list[str] = Field(default_factory=list, exclude_if=lambda v: not v)
 
 
 class EntryRequestView(EntryRequestReceipt):
@@ -71,6 +75,11 @@ class EntryRequestView(EntryRequestReceipt):
     entity_id: str | None
     version: int
     kind: Literal["release", "verification", "evidence", "visitor"] = "visitor"
+    origin: str | None = None
+    original: dict = Field(default_factory=dict)
+    context: dict = Field(default_factory=dict)
+    target_id: str | None = None
+    conclusion: str | None = None
     auto_state: Literal["candidates", "no-evidence", "failed", "skipped"] | None = None
     auto_detail: str | None = None
     auto_attempted_at: datetime | None = None
@@ -95,11 +104,7 @@ class EntryRequestDecision(CamelModel):
     def trim_note(cls, value):
         return value.strip() if isinstance(value, str) else value
 
-    @model_validator(mode="after")
-    def require_resolved_entity(self):
-        if self.status == "resolved" and not self.entity_id:
-            raise ValueError("标记已收录时必须关联已存在的知识对象。")
-        return self
+    conclusion: str | None = None
 
 
 class EntryRequestRetry(CamelModel):
@@ -115,10 +120,10 @@ class EntryRequestRetry(CamelModel):
         | None
     ) = None
 
-    @field_validator("reviewer_note", mode="before")
+    @field_validator("name", "reviewer_note", mode="before")
     @classmethod
     def trim_note(cls, value):
-        return value.strip() if isinstance(value, str) else value
+        return " ".join(value.split()) if isinstance(value, str) else value
 
     @field_validator("source_url")
     @classmethod
@@ -182,6 +187,26 @@ def view(row: EntryRequestRecord, session: Session | None = None) -> EntryReques
         if values[key] is not None and values[key].tzinfo is None:
             values[key] = values[key].replace(tzinfo=UTC)
     candidate_ids = json.loads(row.candidate_ids_json or "[]")
+    context = json.loads(row.context_json or "{}")
+    if session:
+        from .database import DecisionEvidenceRequestRecord
+
+        link = session.get(DecisionEvidenceRequestRecord, row.id)
+        if link:
+            context.update(
+                candidateId=link.candidate_id, dimensions=json.loads(link.dimensions_json)
+            )
+        context["facts"] = [
+            {
+                "id": j.id,
+                "entityId": j.entity_id,
+                "status": j.status,
+                "group": "目标" if row.target_id and j.entity_id == row.target_id else "其他",
+            }
+            for j in session.scalars(
+                select(ReviewJobRecord).where(ReviewJobRecord.id.in_(candidate_ids))
+            )
+        ]
     counts = {"open": 0, "approved": 0, "rejected": 0}
     if session is not None and candidate_ids:
         for status in session.scalars(
@@ -191,7 +216,18 @@ def view(row: EntryRequestRecord, session: Session | None = None) -> EntryReques
             counts[bucket] += 1
     return EntryRequestView(
         **values,
+        existing_ids=[],
         kind=request_kind(row),
+        origin=row.origin,
+        original=json.loads(row.original_json or "{}"),
+        context={
+            **context,
+            "matches": matches(session, row.name)
+            if session and request_kind(row) in {"visitor", "release"}
+            else [],
+        },
+        target_id=row.target_id,
+        conclusion=row.conclusion,
         candidate_ids=candidate_ids,
         candidates_open=counts["open"],
         candidates_approved=counts["approved"],
@@ -215,26 +251,60 @@ def create_entry_request(session: Session, payload: EntryRequestCreate) -> Entry
         row = EntryRequestRecord(
             id=request_id, **values, status="pending", created_at=datetime.now(UTC), version=1
         )
-        session.add(row)
+        session.add(row.remember("visitor", "visitor"))
         try:
             session.commit()
-            return receipt(row)
+            return receipt(row).model_copy(
+                update={
+                    "existing_ids": [
+                        m["id"] for m in matches(session, row.name) if not m["pending"]
+                    ]
+                }
+            )
         except IntegrityError:
             session.rollback()
             existing = session.get(EntryRequestRecord, request_id)
             if not existing:
                 raise
-    if any(getattr(existing, key) != value for key, value in values.items()):
+    if existing.kind and existing.kind != "visitor":
+        raise HTTPException(409, "请求编号已使用")
+    original = json.loads(existing.original_json or "{}")
+    if any(
+        original.get(
+            {"source_url": "sourceUrl", "entity_type": "entityType"}.get(key, key),
+            getattr(existing, key),
+        )
+        != value
+        for key, value in values.items()
+    ):
         raise HTTPException(409, "该请求编号已用于其他内容，请重新提交。")
-    return receipt(existing)
+    return receipt(existing).model_copy(
+        update={
+            "existing_ids": [m["id"] for m in matches(session, existing.name) if not m["pending"]]
+        }
+    )
 
 
-def _entry_request_filters(status: EntryRequestStatus | None, search: str | None):
+def _entry_request_filters(status: EntryRequestStatus | None, search: str | None, kind=None):
     clauses = []
+    if kind == "action":
+        clauses.extend(
+            [
+                EntryRequestRecord.status.in_(("pending", "in-review")),
+                EntryRequestRecord.auto_state.in_(("skipped", "no-evidence", "candidates")),
+            ]
+        )
+    elif kind:
+        clauses.append(EntryRequestRecord.kind == kind)
     if status:
         clauses.append(EntryRequestRecord.status == status)
     if search and search.strip():
-        clauses.append(EntryRequestRecord.name.icontains(search.strip(), autoescape=True))
+        clauses.append(
+            or_(
+                EntryRequestRecord.name.icontains(search.strip(), autoescape=True),
+                EntryRequestRecord.id.icontains(search.strip(), autoescape=True),
+            )
+        )
     return clauses
 
 
@@ -242,9 +312,10 @@ def count_entry_requests(
     session: Session,
     status: EntryRequestStatus | None,
     search: str | None = None,
+    kind=None,
 ) -> int:
     query = select(func.count()).select_from(EntryRequestRecord)
-    for clause in _entry_request_filters(status, search):
+    for clause in _entry_request_filters(status, search, kind):
         query = query.where(clause)
     return int(session.scalar(query) or 0)
 
@@ -255,9 +326,10 @@ def list_entry_requests(
     offset: int,
     limit: int,
     search: str | None = None,
+    kind=None,
 ):
     query = select(EntryRequestRecord)
-    for clause in _entry_request_filters(status, search):
+    for clause in _entry_request_filters(status, search, kind):
         query = query.where(clause)
     return [
         view(row, session)
@@ -274,44 +346,74 @@ def decide_entry_request(
 ):
     from .entry_request_automation import request_kind
 
-    row = session.get(EntryRequestRecord, request_id)
+    row = session.get(EntryRequestRecord, request_id, with_for_update=True, populate_existing=True)
     if not row:
         raise HTTPException(404, "收录请求不存在。")
-    if row.status in {"resolved", "rejected"}:
-        raise HTTPException(409, "该请求已结束处理。")
-    if payload.status in {"resolved", "rejected"}:
-        from .verification_parts import require_parts_judged
+    from .database import DecisionEvidenceRequestRecord
+    from .request_audit import finish
+    from .verification_parts import require_parts_judged, stored_parts
 
+    if row.version != payload.version or row.status not in ("pending", "in-review"):
+        raise HTTPException(409, "版本过期或请求已结束")
+    kind = request_kind(row)
+    status = payload.status
+    note = payload.reviewer_note
+    target = payload.entity_id
+    conclusion = payload.conclusion
+    if status == "in-review":
+        if target or conclusion:
+            raise HTTPException(422, "处理中不能提交结论")
+        target = row.target_id
+    elif kind == "verification":
         require_parts_judged(row)
-    if payload.entity_id and not session.get(KnowledgeEntityRecord, payload.entity_id):
-        raise HTTPException(422, "关联知识对象不存在，请先完成目录收录。")
-    result = session.execute(
-        update(EntryRequestRecord)
-        .where(
-            EntryRequestRecord.id == request_id,
-            EntryRequestRecord.version == payload.version,
-            EntryRequestRecord.status.in_(["pending", "in-review"]),
-        )
-        .values(
-            status=payload.status,
-            reviewer_note=payload.reviewer_note
-            or (
-                VERIFICATION_DECISION_NOTES
-                if request_kind(row) == "verification"
-                else DEFAULT_DECISION_NOTES
-            )[payload.status],
-            entity_id=payload.entity_id if payload.status == "resolved" else None,
-            reviewed_at=datetime.now(UTC),
-            reviewed_by=actor,
-            version=payload.version + 1,
-        )
+        parts = stored_parts(row)
+        if not parts and not note:
+            raise HTTPException(422, "需要填写整项核验依据")
+        positives = sum(p.verdict in ("stated", "inferred") for p in parts)
+        if parts:
+            expected = (
+                "成立"
+                if positives == len(parts)
+                else "部分成立"
+                if positives
+                else "不成立"
+                if any(p.verdict == "contradicted" for p in parts)
+                else "证据不足"
+            )
+            if conclusion and conclusion != expected:
+                raise HTTPException(422, "结论与逐项判断不符")
+            conclusion = expected
+        conclusion = conclusion or ("成立" if status == "resolved" else "证据不足")
+        if conclusion not in ("成立", "部分成立", "不成立", "证据不足") or (
+            status == "resolved"
+        ) != (conclusion in ("成立", "部分成立")):
+            raise HTTPException(422, "核验结论不符")
+        note = note or "逐项核验：" + conclusion
+    elif kind == "evidence":
+        if status == "resolved" and not session.get(DecisionEvidenceRequestRecord, request_id):
+            raise HTTPException(422, "缺少原候选关联")
+        conclusion = "已补齐" if status == "resolved" else "暂无法补齐"
+    elif status == "rejected":
+        if target or (
+            conclusion and (kind != "release" or conclusion not in ("误报", "非独立对象"))
+        ):
+            raise HTTPException(422, "无效的不收录结论")
+        conclusion = conclusion or "不收录"
+    else:
+        if conclusion and conclusion != "已关联":
+            raise HTTPException(422, "请使用创建入口")
+        conclusion = "已关联"
+    finish(
+        session,
+        row,
+        status,
+        target,
+        conclusion,
+        note or (DEFAULT_DECISION_NOTES[status] if status != "rejected" else ""),
+        actor,
+        datetime.now(UTC),
     )
-    if not result.rowcount:
-        session.rollback()
-        raise HTTPException(409, "请求已被其他审核人更新，请刷新后重试。")
-    session.commit()
-    session.expire_all()
-    return view(session.get(EntryRequestRecord, request_id), session)
+    return view(row, session)
 
 
 def retry_entry_request(
@@ -322,24 +424,66 @@ def retry_entry_request(
     Clears the previous outcome and attempt count, so the next cycle fetches and
     extracts again. Nothing is published by this step; facts still go to review.
     """
-    row = session.get(EntryRequestRecord, request_id)
+    row = session.get(EntryRequestRecord, request_id, with_for_update=True, populate_existing=True)
     if not row:
         raise HTTPException(404, "收录请求不存在。")
     if row.status not in {"pending", "in-review"}:
         raise HTTPException(409, "该请求已结束处理。")
-    if row.auto_state not in RETRYABLE_AUTO_STATES:
+    from .entry_request_automation import request_kind
+
+    if request_kind(row) not in ("release", "visitor") or (
+        row.auto_state not in RETRYABLE_AUTO_STATES
+        and not (payload.name or payload.source_url or payload.entity_type)
+    ):
         raise HTTPException(409, "只有自动处理失败、跳过或没找到事实的请求可以重新处理。")
     if row.version != payload.version:
         raise HTTPException(409, "请求已被其他审核人更新，请刷新后重试。")
+    from .database import AuditLogRecord
+
+    session.add(
+        AuditLogRecord(
+            actor=actor,
+            action="entry-request.revision",
+            target_type="entry-request",
+            target_id=request_id,
+            detail_json=json.dumps(
+                {
+                    "before": {
+                        "name": row.name,
+                        "category": row.entity_type,
+                        "url": row.source_url,
+                        "target": row.target_id,
+                        "candidates": json.loads(row.candidate_ids_json or "[]"),
+                    },
+                    "after": payload.model_dump(mode="json", exclude_none=True),
+                }
+            ),
+            created_at=datetime.now(UTC),
+        )
+    )
     if payload.source_url is not None:
         row.source_url = str(payload.source_url)
     if payload.name is not None:
+        row.target_id = row.entity_id = None
         row.name = " ".join(payload.name.split())
     if payload.entity_type is not None:
+        row.entity_id = row.target_id = None
         row.entity_type = payload.entity_type
+    context = json.loads(row.context_json or "{}")
+    context.pop("manualReview", None)
+    if row.kind == "release":
+        from .request_identity import in_flight, stable_key
+
+        existing = in_flight(session, row.name, context.get("vendor"), exclude=row.id)
+        if existing and existing.id != row.id:
+            raise HTTPException(409, "该对象已有在途请求")
+        row.active_key = stable_key(context.get("vendor"), row.name)
+    if matches(session, row.name):
+        context["manualReview"] = True
+    row.context_json = json.dumps(context)
     row.status = "pending"
-    row.auto_state = None
-    row.auto_detail = None
+    row.auto_state = "no-evidence" if context.get("manualReview") else None
+    row.auto_detail = "请先核对已有对象" if context.get("manualReview") else None
     row.auto_attempts = 0
     row.candidate_ids_json = "[]"
     row.reviewer_note = payload.reviewer_note or (
@@ -348,6 +492,9 @@ def retry_entry_request(
     row.reviewed_at = datetime.now(UTC)
     row.reviewed_by = actor
     row.version += 1
-    session.commit()
-    session.refresh(row)
+    try:
+        session.flush()
+    except IntegrityError as exc:
+        session.rollback()
+        raise HTTPException(409, "对象已在处理中") from exc
     return view(row, session)

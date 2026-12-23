@@ -27,12 +27,14 @@ test("Render 只将首批官方证据域名加入自动采集白名单", () => {
     "arxiv.org",
     "raw.githubusercontent.com",
     "microsoft.github.io",
+    "deepseek-harness.github.io",
     "docs.crewai.com",
     "docs.devin.ai",
     "help.manus.im",
   ]) {
     assert.match(blueprint, new RegExp(`(?:value: |,)${host.replaceAll(".", "\\.")}(?:,|$)`, "m"));
   }
+  assert.doesNotMatch(blueprint, /(?:value: |,)(?:\\*\\.)?github\\.io(?:,|$)/m);
   assert.doesNotMatch(blueprint, /news\.ycombinator\.com/);
 });
 

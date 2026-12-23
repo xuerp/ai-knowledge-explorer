@@ -97,7 +97,7 @@ def save_parts(
 ) -> EntryRequestRecord:
     from .entry_request_automation import request_kind
 
-    row = session.get(EntryRequestRecord, request_id)
+    row = session.get(EntryRequestRecord, request_id, with_for_update=True)
     if not row:
         raise HTTPException(404, "收录请求不存在。")
     if request_kind(row) != "verification":
@@ -114,8 +114,7 @@ def save_parts(
     row.reviewed_by = actor
     row.reviewed_at = datetime.now(UTC)
     row.version += 1
-    session.commit()
-    session.refresh(row)
+    session.flush()
     return row
 
 

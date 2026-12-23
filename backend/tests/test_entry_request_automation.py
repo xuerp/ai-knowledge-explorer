@@ -117,7 +117,9 @@ def test_cycle_turns_requests_into_review_candidates_and_closes_them(
         with database.session() as session:
             session.add_all(
                 [
-                    _request("req-visitor", url, "访客希望收录这个模型，用于长文档。"),
+                    _request("req-visitor", url, "访客希望收录这个模型，用于长文档。").remember(
+                        "visitor", "visitor"
+                    ),
                     _request(
                         "req-offlist", "https://other.example.org/x", "访客希望收录另一个对象。"
                     ),
@@ -163,7 +165,6 @@ def test_cycle_turns_requests_into_review_candidates_and_closes_them(
             ).all()
             assert len(reservations) == 1
 
-        # Reviewing the candidate closes the request on the next cycle, no linking needed.
         queue = {
             item["id"]: item
             for item in client.get("/api/v2/admin/review-queue", headers=admin).json()
@@ -177,11 +178,30 @@ def test_cycle_turns_requests_into_review_candidates_and_closes_them(
         assert approved.status_code == 200, approved.text
         second = client.post("/api/v2/automation/run-cycle", headers=automation)
         assert second.status_code == 200, second.text
-        assert second.json()["result"]["extraction"]["entryRequests"]["closed"] == 1
+        assert "entryRequests" not in second.json()["result"]["extraction"]
+        with database.session() as session:
+            original = session.get(EntryRequestRecord, "req-visitor")
+            assert original.status == "in-review" and original.entity_id is None
+            from app.database import KnowledgeEntityRecord
+            from app.schemas import Entity
+
+            target = Entity.model_validate_json(
+                session.get(KnowledgeEntityRecord, job["entityId"]).payload_json
+            )
+            exact = _request("req-match", url, "核对目标", target.name.en).remember(
+                "visitor", "visitor"
+            )
+            exact.status = "in-review"
+            exact.auto_state = "candidates"
+            exact.candidate_ids_json = original.candidate_ids_json
+            session.add(exact)
+            session.commit()
+        third = client.post("/api/v2/automation/run-cycle", headers=automation)
+        assert third.json()["result"]["extraction"]["entryRequests"]["closed"] == 1
         closed = {
             item["id"]: item
             for item in client.get("/api/v2/admin/entry-requests", headers=admin).json()
-        }["req-visitor"]
+        }["req-match"]
         assert closed["status"] == "resolved"
         assert closed["entityId"] == job["entityId"]
         assert closed["candidatesApproved"] == 1

@@ -116,7 +116,7 @@ def create_knowledge_check(
         created_at=datetime.now(UTC),
         version=1,
     )
-    session.add(entry)
+    session.add(entry.remember("verification", "decision-check"))
     session.commit()
     return KnowledgeCheckView(**receipt(entry).model_dump(), **payload.model_dump())
 
@@ -151,7 +151,7 @@ def knowledge_checks(session: Session, research_id: str, user_id: str) -> list[K
                     **receipt(row).model_dump(),
                     **position.model_dump(),
                     # Shown once the request is closed, not while staff are midway.
-                    outcome=outcome(stored_parts(row))
+                    outcome=outcome(stored_parts(row)) or row.conclusion
                     if row.status in {"resolved", "rejected"}
                     else None,
                 )

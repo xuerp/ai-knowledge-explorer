@@ -47,6 +47,36 @@ class EntryRequestRecord(Base):
     candidate_ids_json: Mapped[str | None] = mapped_column(Text, nullable=True)
     # Verification requests: the claim split into parts, each judged on its own.
     verification_parts_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+    kind: Mapped[str | None] = mapped_column(String(32))
+    origin: Mapped[str | None] = mapped_column(String(32))
+    original_json: Mapped[str | None] = mapped_column(Text)
+    target_id: Mapped[str | None] = mapped_column(String(128))
+    conclusion: Mapped[str | None] = mapped_column(String(64))
+    context_json: Mapped[str | None] = mapped_column(Text)
+    active_key: Mapped[str | None] = mapped_column(String(255), unique=True, index=True)
+
+    def remember(self, kind, origin, **context):
+        import json
+
+        self.kind, self.origin = kind, origin
+        self.original_json = json.dumps(
+            {
+                "name": self.name,
+                "entityType": self.entity_type,
+                "sourceUrl": self.source_url,
+                "reason": self.reason,
+            }
+        )
+        self.context_json = json.dumps(context)
+        return self
+
+
+class InventoryRecord(Base):
+    __tablename__ = "model_inventory"
+    key: Mapped[str] = mapped_column(String(255), primary_key=True)
+    details: Mapped[str] = mapped_column(Text)
+    confirmed: Mapped[bool] = mapped_column(Boolean, default=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
 class ReviewJobRecord(Base):

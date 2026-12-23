@@ -135,6 +135,11 @@ export function EntryRequestDialog() {
             <CheckCircle2 aria-hidden="true" />
             <p>{t("请求编号", "Request ID")}</p>
             <code>{receipt.id}</code>
+            {receipt.existingIds?.map((id) => (
+              <p key={id}>
+                {t("已有条目", "Existing entry")} · {id}
+              </p>
+            ))}
             <p>
               {t("状态", "Status")}：
               {

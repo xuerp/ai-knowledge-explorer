@@ -39,7 +39,9 @@ class EntryRequestServices:
             "noEvidence": 0,
             "skipped": 0,
             "failed": 0,
-            "closed": close_reviewed_requests(session, current),
+            "closed": close_reviewed_requests(
+                session, current, {e.id for e in self.get_public_snapshot(session).entities}
+            ),
         }
         allowed = self.fetcher.allowed_hosts
         clear_budget_wait(session)
@@ -84,9 +86,15 @@ class EntryRequestServices:
 
         category = request_category(row.entity_type)
         name = " ".join((row.name or "").split())
-        if not category or category == "model" or row.entity_id or len(name) < 2:
+        if not category or category == "model" or row.target_id or len(name) < 2:
             return
-        if request_kind(row) != "visitor":
+        from ..request_identity import matches
+
+        if (
+            request_kind(row) not in {"visitor", "release"}
+            or row.origin == "unknown"
+            or matches(session, name)
+        ):
             return
         if name.casefold() not in " ".join((snapshot.content_text or "").split()).casefold():
             return
@@ -121,7 +129,7 @@ class EntryRequestServices:
             official_url=source.url,
         )
         created = self.repository.upsert_entity(session, entry)
-        row.entity_id = created.id
+        row.target_id = row.entity_id = created.id
         self.audit.record(
             session,
             AUTOMATION,
@@ -157,6 +165,11 @@ class EntryRequestServices:
             )
             session.commit()
             document = self.fetcher.fetch(collection_url(row.source_url))
+            if not document.content.strip():
+                record_outcome(row, "failed", "正文不可用，请核实页面。", current)
+                session.commit()
+                summary["failed"] = int(summary["failed"]) + 1
+                return True
             ingested = self.ingestion.ingest_document(
                 session, source.id, DocumentIngestRequest(content=document.content)
             )

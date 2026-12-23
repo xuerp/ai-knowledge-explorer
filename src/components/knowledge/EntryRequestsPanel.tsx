@@ -23,6 +23,8 @@ import {
 } from "@/domain/entry-request-progress";
 import { ENTITY_CATEGORIES, requestKindLabel } from "@/domain/taxonomy";
 import { visiblePageNumbers } from "@/domain/change-navigation";
+import { ModelInventory } from "./ModelInventory";
+import { RequestAudit } from "./RequestAudit";
 import { CreateEntityForm } from "./CreateEntityForm";
 import { CreateModelForm } from "./CreateModelForm";
 import { VerificationPartsEditor } from "./VerificationPartsEditor";
@@ -62,13 +64,27 @@ export function EntryRequestsPanel({
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState("");
   const [refresh, setRefresh] = useState(0);
-  const [status, setStatus] = useState("all");
-  const [query, setQuery] = useState("");
-  const [kind, setKind] = useState("all");
-  const [total, setTotal] = useState(0);
-  const visible = rows.filter(
-    (row) => kind === "all" || (kind === "action" ? needsPerson(row) : row.kind === kind),
+  const [status, setStatus] = useState(() =>
+    typeof window === "undefined"
+      ? "all"
+      : (window.sessionStorage.getItem(OFFSET_KEY + "-status") ?? "all"),
   );
+  const [query, setQuery] = useState(() =>
+    typeof window === "undefined"
+      ? ""
+      : (window.sessionStorage.getItem(OFFSET_KEY + "-query") ?? ""),
+  );
+  const [kind, setKind] = useState(() =>
+    typeof window === "undefined"
+      ? "all"
+      : (window.sessionStorage.getItem(OFFSET_KEY + "-kind") ?? "all"),
+  );
+  useEffect(() => {
+    for (const [key, value] of Object.entries({ status, query, kind }))
+      window.sessionStorage.setItem(OFFSET_KEY + "-" + key, value);
+  }, [status, query, kind]);
+  const [total, setTotal] = useState(0);
+  const visible = rows.filter((row) => kind === "all" || kind === "action" || row.kind === kind);
   const pageCount = Math.ceil(total / PAGE_SIZE);
   const pageIndex = Math.floor(offset / PAGE_SIZE);
   const pageNumbers = visiblePageNumbers(pageIndex, pageCount);
@@ -77,14 +93,14 @@ export function EntryRequestsPanel({
     setBusy(true);
     setError("");
     adminApi
-      .entryRequests(token, offset, status, query)
+      .entryRequests(token, offset, status, query, kind)
       .then((data) => {
         if (active) {
           setRows(data.items);
           setTotal(data.total);
           // Requests closed since this page was saved: step back to the last page.
-          if (!data.items.length && offset > 0 && data.total > 0)
-            setOffset(Math.floor((data.total - 1) / PAGE_SIZE) * PAGE_SIZE);
+          if (!data.items.length && offset > 0)
+            setOffset(Math.max(0, Math.floor((data.total - 1) / PAGE_SIZE) * PAGE_SIZE));
         }
       })
       .catch(() => {
@@ -96,7 +112,7 @@ export function EntryRequestsPanel({
     return () => {
       active = false;
     };
-  }, [token, offset, refresh, status, query]);
+  }, [token, offset, refresh, status, query, kind]);
   const changed = useCallback(() => {
     setRefresh((value) => value + 1);
   }, []);
@@ -109,7 +125,7 @@ export function EntryRequestsPanel({
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 id="entry-requests-title" className="text-xl font-semibold">
-            收录请求
+            知识维护请求
           </h2>
           <p className="mt-1 text-sm text-muted-foreground">
             能自动处理的会自己结束。下面只在自动处理不了时需要你操作；已结束的请求仍保留，每页 5
@@ -127,14 +143,15 @@ export function EntryRequestsPanel({
           刷新请求
         </Button>
       </div>
+      <RequestAudit token={token} />
+      {kind === "release" && <ModelInventory token={token} />}
       <p className="entry-requests-panel__workflow">
-        自动读取官方页面 → 生成待审事实 → 在“审核队列”分栏审核 →
-        请求自动结束。红边的才要在这里处理，不能在这里直接发布事实。
+        事实在审核队列审核。收录和发现需确认目标，常识核验需人工判断，资料补证需核对原缺口。
       </p>
       <div className="entry-requests-panel__filters">
         <Input
           aria-label="搜索收录请求"
-          placeholder="搜索名称，例如 WorkBuddy、Trae"
+          placeholder="搜索名称或请求编号"
           value={query}
           maxLength={120}
           onChange={(event) => {
@@ -145,7 +162,10 @@ export function EntryRequestsPanel({
         <select
           aria-label="收录请求类型"
           value={kind}
-          onChange={(event) => setKind(event.target.value)}
+          onChange={(event) => {
+            setKind(event.target.value);
+            setOffset(0);
+          }}
         >
           <option value="all">全部类型</option>
           <option value="action">需要人工处理</option>
@@ -190,7 +210,7 @@ export function EntryRequestsPanel({
         <div className="mt-4 space-y-3">
           {visible.map((row) => (
             <EntryRequestRow
-              key={row.id}
+              key={`${row.id}-${row.status}`}
               row={row}
               entities={entities}
               token={token}
@@ -262,7 +282,7 @@ function EntryRequestRow({
   const [creating, setCreating] = useState(false);
   // Unsent input survives paging, filtering and list reloads (kept per request id).
   const [note, setNote] = useDraft(row.id, "note", row.reviewerNote ?? "");
-  const [entityId, setEntityId] = useDraft(row.id, "entityId", row.entityId ?? "");
+  const [entityId, setEntityId] = useDraft(row.id, "entityId", row.targetId ?? "");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [entityQuery, setEntityQuery] = useDraft(row.id, "entityQuery", "");
@@ -274,7 +294,10 @@ function EntryRequestRow({
     "",
   );
   const [open, setOpen] = useDraft(row.id, "open", false);
-  const linked = entities.find((entity) => entity.id === entityId);
+  const linked = entities.find(
+    (entity) =>
+      entity.id === (["resolved", "rejected"].includes(row.status) ? row.targetId : entityId),
+  );
   const choices = entities.filter(
     (entity) =>
       entity.id === entityId ||
@@ -282,20 +305,31 @@ function EntryRequestRow({
         value.toLowerCase().includes(entityQuery.trim().toLowerCase()),
       ),
   );
-  useEffect(() => {
-    if (entityId || row.status === "resolved" || row.status === "rejected") return;
-    const match = entities.find((entity) =>
-      [entity.name.zh, entity.name.en, ...(entity.aliases ?? [])].some(
-        (value) => value.toLowerCase() === row.name.toLowerCase(),
-      ),
-    );
-    if (match) setEntityId(match.id);
-  }, [entities, entityId, row.name, row.status, setEntityId]);
+  const intake = row.kind === "visitor" || row.kind === "release";
+  const [decision, setDecision] = useState("");
+  const [reason, setReason] = useState("");
+  async function reopen() {
+    if (
+      !reason.trim() ||
+      !window.confirm("确认重开这条请求？原关联保留在审计中，已发布事实不会改变。")
+    )
+      return;
+    setBusy(true);
+    try {
+      const result = await adminApi.reopenRequest(token, row.id, row.version, reason.trim());
+      clearDraft(row.id);
+      onChange(result);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "重开失败");
+    } finally {
+      setBusy(false);
+    }
+  }
   const closed = row.status === "resolved" || row.status === "rejected";
   const progress = entryRequestProgress(row);
   async function decide(status: EntryRequestDecision["status"]) {
     if (busy) return;
-    if (status === "resolved" && !entityId.trim()) {
+    if (status === "resolved" && intake && !entityId.trim()) {
       setError(
         row.kind === "verification"
           ? "核验成立时，请在下方“关联已收录对象”里选上被核验的条目。"
@@ -310,7 +344,10 @@ function EntryRequestRow({
         status,
         version: row.version,
         ...(note.trim() ? { reviewerNote: note.trim() } : {}),
-        ...(status === "resolved" ? { entityId: entityId.trim() } : {}),
+        ...(status === "resolved" && row.kind !== "verification"
+          ? { entityId: row.kind === "evidence" ? row.context?.candidateId : entityId.trim() }
+          : {}),
+        ...(decision && status !== "in-review" ? { conclusion: decision } : {}),
       });
       clearDraft(row.id);
       onChange(result);
@@ -364,7 +401,100 @@ function EntryRequestRow({
       <p className={`entry-request-row__progress entry-request-row__progress--${progress.tone}`}>
         <span className="font-medium">{progress.label}</span>
       </p>
-      {entryRequestNextStep(row) && <p className="mt-2 text-sm">{entryRequestNextStep(row)}</p>}
+      <p className="mt-2 text-sm break-all">
+        {(
+          {
+            visitor: "访客",
+            directory: "厂商目录",
+            extraction: "抽取",
+            "decision-check": "决策常识",
+            "decision-evidence": "决策补证",
+          } as Record<string, string>
+        )[row.origin ?? ""] ?? "来源待复核"}{" "}
+        · {row.targetId ?? "目标待确认"} ·{" "}
+        {row.targetId
+          ? row.context?.facts?.some((f) => f.group === "目标" && f.status === "approved")
+            ? "资料已更新"
+            : row.context?.facts?.some(
+                  (f) =>
+                    f.group === "目标" && ["pending", "needs-more-evidence"].includes(f.status),
+                )
+              ? "资料审核中"
+              : "已建条目，待补资料"
+          : closed
+            ? "已结束"
+            : row.kind === "verification"
+              ? "逐项核验后确认"
+              : row.kind === "evidence"
+                ? "核对原候选缺口"
+                : row.context?.matches?.length
+                  ? "核对候选对象"
+                  : "核对来源和分类"}
+      </p>
+      <details className="mt-2 text-sm break-all">
+        <summary>查看来源与审核记录</summary>
+        <p>
+          原始提交 · {row.original?.name ?? row.name} · {row.original?.sourceUrl ?? row.sourceUrl} ·{" "}
+          {row.original?.reason}
+        </p>
+        <p>
+          当前名称 · {row.name} ·{" "}
+          {needsCategory(row) ? "历史分类·待确认" : requestKindLabel(row.entityType).zh}
+        </p>
+        {row.kind === "release" && (
+          <>
+            <p>
+              发现于 {row.context?.discoveredAt ?? row.original?.sourceUrl ?? row.sourceUrl} ·{" "}
+              {row.context?.documentDate ?? "日期待核对"}
+            </p>
+            <p>
+              官网 {row.context?.officialUrl ?? "待核对"} · 系列 {row.context?.familyId ?? "待核对"}{" "}
+              · {row.context?.objectType ?? "未知"} · {row.context?.excerpt ?? "原文待核对"}
+            </p>
+          </>
+        )}
+        {row.context?.matches?.map((m) => (
+          <p key={m.id}>
+            {m.name} · {m.english} · {m.vendor} · {m.familyId} · {m.type} · {m.basis} ·{" "}
+            {m.pending ? "待审" : m.status} · {m.id}
+            {!closed && !m.pending && intake && entities.some((e) => e.id === m.id) && (
+              <Button variant="outline" onClick={() => setEntityId(m.id)}>
+                选择此对象
+              </Button>
+            )}
+          </p>
+        ))}
+        {row.context?.facts?.map((f) => (
+          <p key={f.id}>
+            {f.group}事实 · {f.entityId} · {f.id} · {f.status}
+          </p>
+        ))}
+        {row.verificationParts?.map((part, i) => (
+          <p key={i}>
+            {part.text} · {part.verdict} · {part.sourceUrl} {part.note}
+          </p>
+        ))}
+      </details>
+      {closed && intake && (
+        <details className="mt-2">
+          <summary>纠正已结束请求</summary>
+          <Input
+            placeholder="填写重开理由"
+            value={reason}
+            onChange={(event) => setReason(event.target.value)}
+          />
+          <Button disabled={busy || !reason.trim()} onClick={() => void reopen()}>
+            重开请求
+          </Button>
+        </details>
+      )}
+      {intake && entryRequestNextStep(row) && (
+        <p className="mt-2 text-sm">{entryRequestNextStep(row)}</p>
+      )}
+      {row.autoDetail &&
+        !isBudgetWait(row) &&
+        row.autoState !== "candidates" &&
+        row.autoState !== "skipped" && <p className="break-all text-sm">{row.autoDetail}</p>}
       {isBudgetWait(row) && (
         <p className="mt-2 text-sm">
           {(row.autoDetail ?? "").replace(/^因模型预算暂停而等待：/, "")}
@@ -420,7 +550,7 @@ function EntryRequestRow({
           </summary>
           <fieldset disabled={busy} className="mt-3 space-y-2">
             <label htmlFor={`note-${row.id}`} className="block text-sm">
-              处理说明（选填）
+              处理依据（不收录、整项核验或暂无法补齐时必填）
             </label>
             <Textarea
               id={`note-${row.id}`}
@@ -437,115 +567,154 @@ function EntryRequestRow({
                 onUseNote={setNote}
               />
             )}
-            {canCreateModels &&
-              (row.entityType === "model" || row.kind !== "verification") &&
-              !entityId && (
-                <div className="rounded-md border border-dashed p-3">
-                  {!creating ? (
-                    <Button type="button" onClick={() => setCreating(true)}>
-                      {row.entityType === "model" ? "新建模型条目" : "新建条目"}
-                    </Button>
-                  ) : row.entityType === "model" ? (
-                    <CreateModelForm
-                      row={row}
-                      token={token}
-                      note={note}
-                      onCreated={onChange}
-                      onDone={() => setCreating(false)}
-                    />
-                  ) : (
-                    <CreateEntityForm
-                      row={row}
-                      token={token}
-                      note={note}
-                      onCreated={onChange}
-                      onDone={() => setCreating(false)}
-                    />
-                  )}
-                </div>
-              )}
+            {canCreateModels && intake && !row.context?.matches?.length && !entityId && (
+              <div className="rounded-md border border-dashed p-3">
+                {!creating ? (
+                  <Button type="button" onClick={() => setCreating(true)}>
+                    {row.entityType === "model" ? "新建模型条目" : "新建条目"}
+                  </Button>
+                ) : row.entityType === "model" ? (
+                  <CreateModelForm
+                    row={row}
+                    token={token}
+                    note={note}
+                    onCreated={onChange}
+                    onDone={() => setCreating(false)}
+                  />
+                ) : (
+                  <CreateEntityForm
+                    row={row}
+                    token={token}
+                    note={note}
+                    onCreated={onChange}
+                    onDone={() => setCreating(false)}
+                  />
+                )}
+              </div>
+            )}
             {!creating && (
               <>
-                <label htmlFor={`entity-${row.id}`} className="block text-sm">
-                  关联已收录对象
-                </label>
-                <Input
-                  aria-label={`搜索 ${row.name} 的关联对象`}
-                  value={entityQuery}
-                  onChange={(event) => setEntityQuery(event.target.value)}
-                  maxLength={120}
-                  placeholder="按名称搜索已收录对象"
-                />
-                <select
-                  id={`entity-${row.id}`}
-                  className="entry-request-row__entity"
-                  value={entityId}
-                  onChange={(event) => setEntityId(event.target.value)}
-                >
-                  <option value="">选择已收录对象</option>
-                  {choices.map((entity) => (
-                    <option key={entity.id} value={entity.id}>
-                      {entity.name.zh} · {entity.vendor || entity.type}
-                    </option>
-                  ))}
-                </select>
-                {canRetryAutomation(row) && (
-                  <div className="space-y-2 rounded-md border border-dashed p-3">
-                    <label className="block text-sm">
-                      名称（按官方页原文写，自动建条目要用它）
-                      <Input
-                        className="mt-1"
-                        value={retryName}
-                        maxLength={120}
-                        onChange={(event) => setRetryName(event.target.value)}
-                      />
-                    </label>
-                    <label className="block text-sm">
-                      {needsCategory(row)
-                        ? "条目分类（这条的分类不能自动建条目，必须选一个）"
-                        : `条目分类（当前：${requestKindLabel(row.entityType).zh}）`}
-                      <select
-                        className="entry-request-row__entity mt-1"
-                        value={category}
-                        onChange={(event) => setCategory(event.target.value as typeof category)}
-                      >
-                        <option value="">不改</option>
-                        {ENTITY_CATEGORIES.map((item) => (
-                          <option key={item.id} value={item.id}>
-                            {item.zh}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    <label htmlFor={`retry-url-${row.id}`} className="block text-sm">
-                      换一个有正文的官方页（可不填，不填就用原地址）
+                {intake && (
+                  <>
+                    <label htmlFor={`entity-${row.id}`} className="block text-sm">
+                      关联已收录对象
                     </label>
                     <Input
-                      id={`retry-url-${row.id}`}
-                      type="url"
-                      value={retryUrl}
-                      onChange={(event) => setRetryUrl(event.target.value)}
-                      maxLength={2048}
-                      placeholder="例如 https://developers.openai.com/api/docs/models/gpt-6.1-terra.md"
+                      aria-label={`搜索 ${row.name} 的关联对象`}
+                      value={entityQuery}
+                      onChange={(event) => setEntityQuery(event.target.value)}
+                      maxLength={120}
+                      placeholder="按名称搜索已收录对象"
                     />
-                    <p className="text-xs text-muted-foreground">
-                      下一轮自动处理会重新读取页面并抽取事实，占用 1
-                      次每日抽取额度。事实仍要在待审核队列批准后才公开。
-                    </p>
-                    <Button variant="outline" onClick={() => void retry()}>
-                      {busy ? "正在处理…" : "重新自动处理"}
-                    </Button>
-                  </div>
+                    <select
+                      id={`entity-${row.id}`}
+                      className="entry-request-row__entity"
+                      value={entityId}
+                      onChange={(event) => setEntityId(event.target.value)}
+                    >
+                      <option value="">选择已收录对象</option>
+                      {choices.map((entity) => (
+                        <option key={entity.id} value={entity.id}>
+                          {entity.name.zh} · {entity.vendor || entity.type}
+                        </option>
+                      ))}
+                    </select>
+                  </>
+                )}
+                {intake &&
+                  (canRetryAutomation(row) ||
+                    row.status === "pending" ||
+                    row.status === "in-review") && (
+                    <div className="space-y-2 rounded-md border border-dashed p-3">
+                      <label className="block text-sm">
+                        名称（按官方页原文写，自动建条目要用它）
+                        <Input
+                          className="mt-1"
+                          value={retryName}
+                          maxLength={120}
+                          onChange={(event) => setRetryName(event.target.value)}
+                        />
+                      </label>
+                      <label className="block text-sm">
+                        {needsCategory(row)
+                          ? "条目分类（这条的分类不能自动建条目，必须选一个）"
+                          : `条目分类（当前：${requestKindLabel(row.entityType).zh}）`}
+                        <select
+                          className="entry-request-row__entity mt-1"
+                          value={category}
+                          onChange={(event) => setCategory(event.target.value as typeof category)}
+                        >
+                          <option value="">不改</option>
+                          {ENTITY_CATEGORIES.map((item) => (
+                            <option key={item.id} value={item.id}>
+                              {item.zh}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <label htmlFor={`retry-url-${row.id}`} className="block text-sm">
+                        换一个有正文的官方页（可不填，不填就用原地址）
+                      </label>
+                      <Input
+                        id={`retry-url-${row.id}`}
+                        type="url"
+                        value={retryUrl}
+                        onChange={(event) => setRetryUrl(event.target.value)}
+                        maxLength={2048}
+                        placeholder="例如 https://developers.openai.com/api/docs/models/gpt-6.1-terra.md"
+                      />
+                      <p className="text-xs text-muted-foreground">
+                        下一轮自动处理会重新读取页面并抽取事实，占用 1
+                        次每日抽取额度。事实仍要在待审核队列批准后才公开。
+                      </p>
+                      <Button variant="outline" onClick={() => void retry()}>
+                        {busy ? "正在处理…" : "重新自动处理"}
+                      </Button>
+                    </div>
+                  )}
+                {row.kind === "evidence" && (
+                  <p>
+                    原候选 {row.context?.candidateId} ·{" "}
+                    {row.context?.progress === "candidate-unavailable"
+                      ? "原候选不可用"
+                      : row.context?.progress === "evidence-ready"
+                        ? "已补齐，待确认"
+                        : "待补维度"}{" "}
+                    {row.context?.dimensions?.join("、")}
+                  </p>
+                )}
+                {(row.kind === "verification" || row.kind === "release") && (
+                  <select
+                    aria-label="结论"
+                    value={decision}
+                    onChange={(e) => setDecision(e.target.value)}
+                  >
+                    <option value="">选择结论</option>
+                    {(row.kind === "release"
+                      ? ["误报", "非独立对象"]
+                      : ["成立", "部分成立", "不成立", "证据不足"]
+                    ).map((x) => (
+                      <option key={x}>{x}</option>
+                    ))}
+                  </select>
                 )}
                 <div className="flex flex-wrap gap-2">
                   <Button variant="outline" onClick={() => void decide("in-review")}>
                     {busy ? "正在处理…" : "开始处理"}
                   </Button>
                   <Button onClick={() => void decide("resolved")}>
-                    {row.kind === "verification" ? "核验成立" : "标记已收录"}
+                    {row.kind === "verification"
+                      ? "确认成立或部分成立"
+                      : row.kind === "evidence"
+                        ? "核对并标记已补齐"
+                        : "确认关联"}
                   </Button>
                   <Button variant="outline" onClick={() => void decide("rejected")}>
-                    {row.kind === "verification" ? "无法核实" : "不收录"}
+                    {row.kind === "verification"
+                      ? "确认不成立或证据不足"
+                      : row.kind === "evidence"
+                        ? "暂无法补齐"
+                        : "不收录"}
                   </Button>
                 </div>
               </>

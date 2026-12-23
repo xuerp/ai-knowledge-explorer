@@ -347,10 +347,149 @@ def entry_requests(
     offset: int = Query(default=0, ge=0),
     limit: int = Query(default=50, ge=1, le=100),
     q: str | None = Query(default=None, max_length=120),
+    kind: str | None = None,
 ):
     # Finished requests stay in the list; the page total lets the UI show five at a time.
-    response.headers["X-Total-Count"] = str(count_entry_requests(session, status, q))
-    return list_entry_requests(session, status, offset, limit, q)
+    response.headers["X-Total-Count"] = str(count_entry_requests(session, status, q, kind))
+    rows = list_entry_requests(session, status, offset, limit, q, kind)
+    from ..database import DecisionEvidenceRequestRecord
+    from ..decision_evidence_requests import evidence_progress
+
+    for item in rows:
+        if item.kind == "evidence":
+            link = session.get(DecisionEvidenceRequestRecord, item.id)
+            if link:
+                progress = evidence_progress(session, link, services.get_public_snapshot(session))
+                item.context.update(
+                    dimensions=progress["remaining_dimensions"],
+                    progress=progress["verification_state"],
+                )
+    return rows
+
+
+@router.get("/api/v2/admin/entry-requests/inventory")
+def inventory_preview(
+    services: ServicesDependency, session: SessionDependency, _: ReviewerDependency
+):
+    from ..model_inventory import report, scan
+
+    return report(scan(session, services))
+
+
+@router.post("/api/v2/admin/entry-requests/inventory/{key}")
+def inventory_confirm(
+    key: str,
+    snapshot_id: str,
+    services: ServicesDependency,
+    session: SessionDependency,
+    principal: ReviewerDependency,
+):
+    from ..database import InventoryRecord
+    from ..model_inventory import scan
+
+    item = next(
+        (r for r in scan(session, services) if r["key"] == key and r["snapshotId"] == snapshot_id),
+        None,
+    )
+    if not item or item["state"] != "确认缺条目":
+        raise HTTPException(409, "依据或任务状态已变化，请重新预览")
+    rec = session.get(InventoryRecord, key, with_for_update=True)
+    if not rec:
+        rec = InventoryRecord(key=key)
+        session.add(rec)
+    rec.details = json.dumps(item)
+    rec.updated_at = datetime.now(UTC)
+    rec.confirmed = True
+    services.audit.record(
+        session,
+        principal,
+        "entry-request.inventory.confirm",
+        "inventory",
+        key,
+        {"snapshot": snapshot_id},
+    )
+    try:
+        session.commit()
+    except IntegrityError as exc:
+        session.rollback()
+        raise HTTPException(409, "已由其他审核人确认") from exc
+    return {"confirmed": True}
+
+
+@router.get("/api/v2/admin/entry-requests/audit")
+def request_audit(
+    services: ServicesDependency,
+    session: SessionDependency,
+    _: ReviewerDependency,
+    offset: int = Query(0, ge=0),
+):
+    from ..request_audit import audit_page
+
+    return audit_page(session, services.get_public_snapshot(session), offset)
+
+
+@router.post("/api/v2/admin/entry-requests/{request_id}/reopen")
+def reopen_request(
+    request_id: str,
+    payload: EntryRequestDecision,
+    services: ServicesDependency,
+    session: SessionDependency,
+    principal: ReviewerDependency,
+):
+    from ..entry_request_automation import request_kind
+
+    row = session.get(EntryRequestRecord, request_id, with_for_update=True)
+    if not row:
+        raise HTTPException(404, "请求不存在")
+    if row.version != payload.version or row.status not in ("resolved", "rejected"):
+        raise HTTPException(409, "请刷新后重试")
+    if (
+        request_kind(row) not in ("visitor", "release")
+        or not payload.reviewer_note
+        or payload.status != "in-review"
+        or payload.conclusion != "确认重开"
+        or payload.entity_id
+    ):
+        raise HTTPException(422, "重开仅适用于收录和发现，请确认并说明理由")
+    before = {
+        "status": row.status,
+        "entityId": row.entity_id,
+        "targetId": row.target_id,
+        "conclusion": row.conclusion,
+        "note": row.reviewer_note,
+        "version": row.version,
+    }
+    if row.kind == "release":
+        from ..request_identity import in_flight, stable_key
+
+        vendor = json.loads(row.context_json or "{}").get("vendor")
+        if in_flight(session, row.name, vendor):
+            raise HTTPException(409, "已有在途请求")
+        row.active_key = stable_key(vendor, row.name)
+    row.status = "in-review"
+    row.entity_id = row.target_id = row.conclusion = None
+    row.auto_state = "no-evidence"
+    row.auto_detail = "人工重开，待复核"
+    row.origin = "unknown" if not row.origin else row.origin
+    row.reviewer_note = payload.reviewer_note
+    row.reviewed_by = principal.email
+    row.reviewed_at = datetime.now(UTC)
+    row.version += 1
+    row.context_json = json.dumps({**json.loads(row.context_json or "{}"), "manualReview": True})
+    services.audit.record(
+        session,
+        principal,
+        "entry-request.reopen",
+        "entry-request",
+        request_id,
+        {
+            "before": before,
+            "after": {"status": row.status, "entityId": None, "version": row.version},
+            "reason": row.reviewer_note,
+        },
+    )
+    session.commit()
+    return entry_request_view(row, session)
 
 
 @router.patch("/api/v2/admin/entry-requests/{request_id}", response_model=EntryRequestView)
@@ -361,10 +500,21 @@ def review_entry_request(
     session: SessionDependency,
     principal: ReviewerDependency,
 ):
+    current = session.get(EntryRequestRecord, request_id, with_for_update=True)
+    if current and current.version != payload.version:
+        raise HTTPException(409, "请求版本过期")
     if payload.status == "resolved":
         require_completed_evidence(
             session, request_id, payload.entity_id, services.get_public_snapshot(session)
         )
+    if (
+        payload.status == "resolved"
+        and payload.entity_id
+        and not any(
+            e.id == payload.entity_id for e in services.get_public_snapshot(session).entities
+        )
+    ):
+        raise HTTPException(422, "关联知识对象不存在或不可访问。")
     result = decide_entry_request(session, request_id, payload, principal.email)
     services.audit.record(
         session,
