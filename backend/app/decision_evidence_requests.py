@@ -275,7 +275,7 @@ def create_evidence_request(
         dimensions_json=json.dumps(dimensions),
     )
     try:
-        session.add(entry)
+        session.add(entry.remember("evidence", "decision-evidence"))
         session.flush()
         session.add(link)
         session.commit()

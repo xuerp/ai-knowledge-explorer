@@ -14,6 +14,7 @@ from pydantic import Field, HttpUrl, field_validator
 from sqlalchemy.orm import Session
 
 from .database import EntryRequestRecord, KnowledgeEntityRecord
+from .entry_request_automation import request_kind
 from .entry_requests import EntryRequestView, view
 from .new_models import (
     NewModelPlacement,
@@ -22,6 +23,8 @@ from .new_models import (
     place_new_model,
     source_vendor,
 )
+from .request_audit import finish
+from .request_identity import matches
 from .schemas import CamelModel, Entity, EntityKnowledge, LocalizedText
 
 
@@ -52,12 +55,12 @@ class EntryModelCreate(CamelModel):
 
 
 def _open_model_request(session: Session, request_id: str) -> EntryRequestRecord:
-    row = session.get(EntryRequestRecord, request_id)
+    row = session.get(EntryRequestRecord, request_id, with_for_update=True, populate_existing=True)
     if not row:
         raise HTTPException(404, "收录请求不存在。")
     if row.status not in {"pending", "in-review"}:
         raise HTTPException(409, "该请求已结束处理。")
-    if row.entity_type != "model":
+    if request_kind(row) in {"verification", "evidence"} or row.entity_type != "model":
         raise HTTPException(422, "只有模型类请求可以一键建条目。")
     return row
 
@@ -90,7 +93,8 @@ def model_draft(session: Session, request_id: str, entities: list[Entity]) -> En
         families=[
             {"id": e.id, "name": e.name.zh, "vendor": e.vendor or ""} for e in _families(entities)
         ],
-        exists=any(e.slug == slug or _slug(e.name.en) == slug for e in entities),
+        exists=bool(matches(session, name, vendor))
+        or any(e.slug == slug or _slug(e.name.en) == slug for e in entities),
     )
 
 
@@ -112,7 +116,9 @@ def create_requested_model(
     slug = _slug(payload.name)
     if not slug:
         raise HTTPException(422, "名称里需要有字母或数字。")
-    if any(e.slug == slug or _slug(e.name.en) == slug for e in entities):
+    if matches(session, payload.name) or any(
+        e.slug == slug or _slug(e.name.en) == slug for e in entities
+    ):
         raise HTTPException(409, "目录里已有同名条目，请在下方直接关联它。")
     family = next((e for e in _families(entities) if e.id == payload.family_id), None)
     if family is None:
@@ -141,14 +147,20 @@ def create_requested_model(
         created = repository.upsert_entity(session, entity)
     except ValueError as error:
         raise HTTPException(422, f"无法建条目：{error}") from error
+    import json
+
+    row.context_json = json.dumps(
+        {
+            **json.loads(row.context_json or "{}"),
+            "familyId": family.id,
+            "officialUrl": str(payload.official_url),
+        }
+    )
     note = payload.reviewer_note or f"已按官方页面新建条目 {payload.name}。"
-    row.status = "resolved"
-    row.entity_id = created.id
-    row.reviewer_note = note
-    row.reviewed_at = datetime.now(UTC)
-    row.reviewed_by = actor
-    row.version += 1
-    session.flush()
+    row.name = payload.name
+    row.entity_type = "model"
+    row.source_url = str(payload.official_url)
+    finish(session, row, "resolved", created.id, "已新建", note, actor, datetime.now(UTC))
     return created, view(row, session)
 
 
@@ -189,7 +201,7 @@ def create_requested_entity(
     """Create a minimal entry of any non-model category and resolve the request."""
     from .entity_editor import EntityCreate, EntityEditFields, new_entry
 
-    row = session.get(EntryRequestRecord, request_id)
+    row = session.get(EntryRequestRecord, request_id, with_for_update=True, populate_existing=True)
     if not row:
         raise HTTPException(404, "收录请求不存在。")
     if row.status not in {"pending", "in-review"}:
@@ -198,6 +210,14 @@ def create_requested_entity(
         raise HTTPException(409, "请求已被其他审核人更新，请刷新后重试。")
     if payload.category == "model":
         raise HTTPException(422, "模型请用“新建模型条目”，需要选模型系列。")
+    if request_kind(row) in {"verification", "evidence"}:
+        raise HTTPException(422, "该业务不能新建条目。")
+    if any(
+        x["type"] == payload.entity_type
+        or (x["type"] == "company") == (payload.category == "organizations")
+        for x in matches(session, payload.name)
+    ):
+        raise HTTPException(409, "发现同名对象，请核对后关联。")
     fields = {"name_en": payload.name, "name_zh": payload.name, "category": payload.category}
     if payload.entity_type:
         fields["type"] = payload.entity_type
@@ -222,11 +242,17 @@ def create_requested_entity(
         created = repository.upsert_entity(session, entry)
     except ValueError as error:
         raise HTTPException(422, f"无法建条目：{error}") from error
-    row.status = "resolved"
-    row.entity_id = created.id
-    row.reviewer_note = payload.reviewer_note or f"已按官方页面新建条目 {payload.name}。"
-    row.reviewed_at = datetime.now(UTC)
-    row.reviewed_by = actor
-    row.version += 1
-    session.flush()
+    row.name = payload.name
+    row.entity_type = payload.category
+    row.source_url = str(payload.official_url)
+    finish(
+        session,
+        row,
+        "resolved",
+        created.id,
+        "已新建",
+        payload.reviewer_note or f"已按官方页面新建条目 {payload.name}。",
+        actor,
+        datetime.now(UTC),
+    )
     return created, view(row, session)

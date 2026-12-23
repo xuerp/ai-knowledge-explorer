@@ -19,6 +19,24 @@ const {
 
 test.after(async () => vite.close());
 
+test("部分成立与证据不足保留独立结论，已有对象先核对", () => {
+  for (const conclusion of ["部分成立", "证据不足"])
+    assert.equal(
+      entryRequestProgress(row({ kind: "verification", status: "resolved", conclusion })).label,
+      conclusion,
+    );
+  assert.match(
+    entryRequestNextStep(
+      row({
+        kind: "release",
+        autoState: "no-evidence",
+        context: { matches: [{ id: "e-existing" }] },
+      }),
+    ),
+    /已有对象/,
+  );
+});
+
 function row(overrides = {}) {
   return {
     id: "r",
@@ -48,7 +66,7 @@ test("收录请求只在自动处理不了时要求人工", () => {
   assert.equal(needsPerson(row({ autoState: "failed" })), false);
 
   const reviewed = row({ status: "in-review", autoState: "candidates", candidatesApproved: 1 });
-  assert.equal(entryRequestProgress(reviewed).label, "事实已审核，下一轮自动结束");
+  assert.equal(entryRequestProgress(reviewed).label, "事实已审核，待核对请求目标");
   // Facts merged or removed from the queue can never close the request on their own.
   assert.equal(needsPerson(row({ status: "in-review", autoState: "candidates" })), true);
 
@@ -70,7 +88,7 @@ test("收录请求不重复显示自动处理说明，也不把后台占位地�
   assert.equal(hasOfficialPage(row()), true);
   assert.equal(
     entryRequestNextStep(row({ kind: "release", autoState: "no-evidence" })),
-    "自动建条目没有接手。展开下方，点“新建模型条目”，核对名称和系列后一键建好。",
+    "请核对发现页原文、对象类型和所属系列。",
   );
   assert.equal(entryRequestNextStep(row()), null);
 });

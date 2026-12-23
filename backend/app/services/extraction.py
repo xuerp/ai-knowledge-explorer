@@ -44,6 +44,7 @@ from ..quality import (
 )
 from ..release_discovery import MAX_UNPLACED_RELEASE_LEADS, queue_unplaced_release
 from ..repository import OPEN_REVIEW_STATUSES
+from ..request_identity import classify, matches
 from ..schemas import (
     CandidateCreate,
     Claim,
@@ -144,6 +145,7 @@ class ExtractionServices:
         candidates: list[CandidateCreate],
         source: SourceRecord,
         snapshot,
+        document="",
         requested_model: str | None = None,
     ) -> dict[str, Entity]:
         """Proposed entities for unknown models whose release this batch states.
@@ -170,6 +172,10 @@ class ExtractionServices:
             if placement is None:
                 continue
             excerpt = candidate.evidence[0].source_excerpt if candidate.evidence else None
+            if release and not any(
+                classify(name, line) == "独立型号" for line in document.splitlines()
+            ):
+                continue
             released = (
                 claim.valid_from
                 if release and claim.valid_from and claim.valid_from <= today
@@ -550,9 +556,24 @@ class ExtractionServices:
         # A release of an unknown model proposes a new entity; its other facts in the
         # same batch then attach to that proposal instead of being dropped.
         proposals = self.new_model_proposals(
-            candidates, source, public_snapshot, requested_model=requested_model
+            candidates,
+            source,
+            public_snapshot,
+            document=snapshot_row.content_text,
+            requested_model=requested_model,
         )
+        for alias, proposal in list(proposals.items()):
+            if matches(session, proposal.name.en, proposal.vendor):
+                del proposals[alias]
         for candidate in candidates:
+            excerpt = next(
+                (
+                    item.source_excerpt
+                    for item in candidate.evidence
+                    if item.source_excerpt and item.source_excerpt in snapshot_row.content_text
+                ),
+                None,
+            )
             assessment = self.quality_gate.assess(candidate, public_snapshot)
             proposed = proposals.get(normalize_entity_alias(candidate.claim.subject or ""))
             if not assessment.resolved_entity_id and proposed is not None:
@@ -573,7 +594,12 @@ class ExtractionServices:
                         for entity in public_snapshot.entities
                     )
                     and queue_unplaced_release(
-                        session, candidate.claim.subject or "", source, datetime.now(UTC)
+                        session,
+                        candidate.claim.subject or "",
+                        source,
+                        datetime.now(UTC),
+                        excerpt,
+                        snapshot_row.published_at,
                     )
                 ):
                     # A new model with no family to join: a person adds it from the request.
@@ -781,6 +807,8 @@ class ExtractionServices:
         )
 
     def run_automatic_extraction(self, session: Session) -> dict[str, object]:
+        from ..model_inventory import resume
+
         limit = self.app_settings.auto_extraction_max_snapshots_per_cycle
         summary: dict[str, object] = {
             "configured": self.extraction.enabled,
@@ -795,6 +823,7 @@ class ExtractionServices:
             "failed": 0,
         }
         if not summary["enabled"]:
+            resume(session, self, 0)
             if self.extraction.enabled and limit > 0:
                 summary["pausedReason"] = "monetary-budget-not-configured"
             return summary
@@ -808,6 +837,7 @@ class ExtractionServices:
             summary["pausedReason"] = "monetary-budget-unavailable"
             summary["budgetReason"] = refusal or "budget-locked"
             # Requests would otherwise look as if nobody needed to act.
+            resume(session, self, 0)
             mark_budget_wait(session, summary["budgetReason"])
             session.commit()
             return summary
@@ -836,6 +866,20 @@ class ExtractionServices:
         remaining = self.app_settings.auto_extraction_max_snapshots_per_day - attempted
         capacity = self.app_settings.auto_extraction_review_backlog_limit - pending
         summary.update({"reviewBacklog": pending, "dailySlotsRemaining": max(0, remaining)})
+        resume(
+            session,
+            self,
+            max(
+                0,
+                min(
+                    4,
+                    remaining,
+                    capacity,
+                    limit,
+                    self.app_settings.auto_extraction_max_candidates_per_snapshot,
+                ),
+            ),
+        )
         if remaining <= 0 or capacity <= 0:
             summary["pausedReason"] = "daily-limit" if remaining <= 0 else "review-backlog"
             return summary

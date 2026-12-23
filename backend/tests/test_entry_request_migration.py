@@ -14,7 +14,16 @@ AUTOMATION_COLUMNS = {
     "candidate_ids_json",
 }
 # Added later by 0036.
-LATER_COLUMNS = {"verification_parts_json"}
+REQUEST_COLUMNS = {
+    "kind",
+    "origin",
+    "original_json",
+    "context_json",
+    "target_id",
+    "conclusion",
+    "active_key",
+}
+LATER_COLUMNS = {"verification_parts_json"} | REQUEST_COLUMNS
 
 
 def test_entry_request_migration_matches_orm_and_can_roll_back(tmp_path, monkeypatch):
@@ -67,7 +76,7 @@ def test_verification_parts_migration_matches_orm_and_rolls_back(tmp_path, monke
     engine = create_engine(database_url)
     assert {column["name"] for column in inspect(engine).get_columns("entry_requests")} == set(
         EntryRequestRecord.__table__.columns.keys()
-    )
+    ) - REQUEST_COLUMNS
     # Plain add_column keeps the catalog revision triggers from 0032.
     with engine.connect() as connection:
         triggers = connection.scalars(
@@ -79,4 +88,30 @@ def test_verification_parts_migration_matches_orm_and_rolls_back(tmp_path, monke
     engine = create_engine(database_url)
     columns = {column["name"] for column in inspect(engine).get_columns("entry_requests")}
     assert not columns & LATER_COLUMNS
+
+
+def test_legacy_identity_preserves_association_without_confirming_it(tmp_path, monkeypatch):
+    root = Path(__file__).resolve().parents[1]
+    url = f"sqlite:///{(tmp_path / 'legacy.db').as_posix()}"
+    monkeypatch.setenv("AI_RADAR_DATABASE_URL", url)
+    config = Config(str(root / "alembic.ini"))
+    config.set_main_option("script_location", str(root / "migrations"))
+    command.upgrade(config, "20261205_0036")
+    engine = create_engine(url)
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO entry_requests(id,name,entity_type,source_url,reason,status,created_at,entity_id,version,auto_attempts) VALUES ('old','Original','product','https://example.org','官方目录发现新模型：test','resolved',CURRENT_TIMESTAMP,'old-link',9,1)"
+            )
+        )
+    command.upgrade(config, "head")
+    command.upgrade(config, "head")
+    with engine.connect() as conn:
+        assert conn.execute(
+            text("SELECT status,entity_id,target_id,kind,origin,version FROM entry_requests")
+        ).one() == ("resolved", "old-link", None, "release", "unknown", 9)
+        assert {c["name"] for c in inspect(conn).get_columns("entry_requests")} == set(
+            EntryRequestRecord.__table__.columns.keys()
+        )
+    engine.dispose()
     engine.dispose()

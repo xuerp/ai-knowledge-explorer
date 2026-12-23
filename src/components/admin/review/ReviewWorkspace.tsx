@@ -198,7 +198,7 @@ export function ReviewWorkspace() {
   const sections = [
     ["queue", "审核队列"],
     ["sources", "信源采集"],
-    ["requests", "收录请求"],
+    ["requests", "知识维护请求"],
     ...(user.role === "admin"
       ? [
           ["editor", "条目编辑"],

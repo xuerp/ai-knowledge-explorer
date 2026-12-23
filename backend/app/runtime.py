@@ -67,6 +67,20 @@ class ApplicationServices(
     task_interpreter: Any
     detail_snapshot_cache: DetailSnapshotCache = field(default_factory=DetailSnapshotCache)
 
+    def adopt_proposed_entity(self, row, session, actor):
+        from fastapi import HTTPException
+
+        from .request_identity import matches
+        from .schemas import Entity
+
+        if row.proposed_entity_json:
+            entity = Entity.model_validate_json(row.proposed_entity_json)
+            if any(
+                item["id"] != entity.id for item in matches(session, entity.name.en, entity.vendor)
+            ):
+                raise HTTPException(409, "发现同名条目或在途提案，请复核目标。")
+        return super().adopt_proposed_entity(row, session, actor)
+
 
 def create_services(
     settings: Settings | None = None, *, task_interpreter=None

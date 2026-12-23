@@ -42,6 +42,100 @@ def payload():
     }
 
 
+def test_visitor_cannot_forge_kind_and_reopen_is_audited(client):
+    body = {**payload(), "name": "核验：Example", "reason": "官方目录发现新模型：Example"}
+    path = "/api/v2/admin/entry-requests"
+    client.post("/api/v2/entry-requests", json=body)
+    row = client.get(
+        path, params={"q": body["requestId"], "kind": "visitor"}, headers=HEADERS
+    ).json()[0]
+    assert row["origin"] == "visitor" and row["kind"] == "visitor"
+    url = path + "/" + row["id"]
+    result = client.patch(
+        url, headers=HEADERS, json={"version": 1, "status": "rejected", "reviewerNote": "重复"}
+    )
+    assert result.status_code == 200
+    data = {
+        "version": 2,
+        "status": "in-review",
+        "reviewerNote": "核对目标",
+        "conclusion": "确认重开",
+    }
+    assert client.post(url + "/reopen", json=data).status_code in (401, 403)
+    assert (
+        client.post(url + "/reopen", headers=HEADERS, json={**data, "reviewerNote": ""}).status_code
+        == 422
+    )
+    assert (
+        client.post(url + "/reopen", headers=HEADERS, json=data).json()["original"]["name"]
+        == body["name"]
+    )
+    assert client.post(url + "/reopen", headers=HEADERS, json=data).status_code == 409
+    from app.database import AuditLogRecord
+
+    with client.app.state.database.session() as session:
+        event = session.scalar(
+            select(AuditLogRecord).where(AuditLogRecord.action == "entry-request.reopen")
+        )
+        assert json.loads(event.detail_json)["before"]["status"] == "rejected"
+
+
+def test_wrong_target_does_not_close_or_move_four_facts(client):
+    from app.entry_request_automation import close_reviewed_requests
+    from app.request_audit import inspect_closed
+
+    now = datetime.now(UTC)
+    with client.app.state.database.session() as session:
+        names = ["Claude Code", "Cursor", "Codex", "Gemini CLI"]
+        row = EntryRequestRecord(
+            id=str(uuid4()),
+            name="Google Antigravity",
+            entity_type="coding",
+            reason="",
+            source_url="https://example.org/",
+            created_at=now,
+            status="in-review",
+            auto_state="candidates",
+            candidate_ids_json=json.dumps(names),
+        ).remember("visitor", "visitor")
+        session.add(row)
+        for name in names:
+            session.add(
+                ReviewJobRecord(
+                    id=name,
+                    entity_id=name,
+                    claim_id=name,
+                    claim_json="{}",
+                    evidence_ids_json="[]",
+                    created_at=now,
+                    status="approved",
+                )
+            )
+        session.commit()
+        assert close_reviewed_requests(session, now) == 0
+        assert row.status == "in-review"
+        row.status = "resolved"
+        row.entity_id = names[0]
+        session.commit()
+        assert inspect_closed(session, row, None)["state"] != "正常"
+        request_id = row.id
+    result = client.post(
+        f"/api/v2/admin/entry-requests/{request_id}/reopen",
+        headers=HEADERS,
+        json={
+            "status": "in-review",
+            "conclusion": "确认重开",
+            "version": 1,
+            "reviewerNote": "历史错链",
+        },
+    )
+    assert result.status_code == 200
+    with client.app.state.database.session() as session:
+        for name in names:
+            job = session.get(ReviewJobRecord, name)
+            assert (job.entity_id, job.status) == (name, "approved")
+
+
 def test_submission_is_persisted_idempotent_and_never_publishes_knowledge(client, tmp_path):
     body = payload()
     before = client.get("/api/v2/snapshot").json()
@@ -291,12 +385,19 @@ def test_finished_requests_stay_and_page_five_at_a_time(client):
     }
 
 
-def test_the_reviewer_note_is_optional_and_defaults_to_the_action(client):
+def test_rejection_requires_a_specific_reason(client):
     receipt = client.post("/api/v2/entry-requests", json=payload()).json()
     response = client.patch(
         f"/api/v2/admin/entry-requests/{receipt['id']}",
         headers=HEADERS,
         json={"status": "rejected", "version": 1},
     )
-    assert response.status_code == 200, response.text
-    assert response.json()["reviewerNote"] == "已核对，不收录。"
+    assert response.status_code == 422
+    assert (
+        client.patch(
+            f"/api/v2/admin/entry-requests/{receipt['id']}",
+            headers=HEADERS,
+            json={"status": "rejected", "version": 1, "reviewerNote": "对象不是独立产品"},
+        ).json()["reviewerNote"]
+        == "对象不是独立产品"
+    )

@@ -10,6 +10,7 @@ export interface EntryRequestPayload {
   reason: string;
 }
 export interface EntryRequestReceipt {
+  existingIds?: string[];
   id: string;
   status: EntryRequestStatus;
   createdAt: string;
@@ -22,6 +23,34 @@ export interface EntryRequestView
   entityId: string | null;
   version: number;
   kind: EntryRequestKind;
+  targetId?: string | null;
+  conclusion?: string | null;
+  original?: { name?: string; sourceUrl?: string; entityType?: string; reason?: string };
+  origin?: string | null;
+  context?: {
+    manualReview?: boolean;
+    dimensions?: string[];
+    progress?: string;
+    candidateId?: string;
+    matches?: {
+      id: string;
+      name: string;
+      english: string;
+      vendor?: string;
+      type: string;
+      basis: string;
+      pending: boolean;
+      status: string;
+      familyId?: string;
+    }[];
+    facts?: { id: string; entityId?: string; group: string; status: string }[];
+    excerpt?: string;
+    discoveredAt?: string;
+    officialUrl?: string;
+    familyId?: string;
+    objectType?: string;
+    documentDate?: string;
+  };
   autoState: EntryRequestAutoState | null;
   autoDetail: string | null;
   autoAttemptedAt: string | null;
@@ -42,6 +71,7 @@ export interface VerificationPart {
 export type EntryRequestKind = "release" | "verification" | "evidence" | "visitor";
 export type EntryRequestAutoState = "candidates" | "no-evidence" | "failed" | "skipped";
 export interface EntryRequestDecision {
+  conclusion?: string;
   status: Exclude<EntryRequestStatus, "pending">;
   version: number;
   reviewerNote?: string;

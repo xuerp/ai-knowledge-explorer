@@ -91,7 +91,8 @@ def test_the_request_closes_only_after_every_part_is_judged(client):
         "note": "MIT 许可并在 Hugging Face 发布，可推出权重开源。",
     }
     assert save(client, parts, version=2).status_code == 200
-    assert decide(client, 3, "rejected").status_code == 200
+    assert decide(client, 3, "rejected").status_code == 422
+    assert decide(client, 3).json()["conclusion"] == "成立"
 
 
 def test_only_verification_requests_can_be_split_and_versions_are_checked(client):
@@ -119,5 +120,7 @@ def decide_without_note(client, status):
 
 def test_a_verification_request_closes_with_verification_wording(client):
     response = decide_without_note(client, "rejected")
-    assert response.status_code == 200, response.text
-    assert response.json()["reviewerNote"] == "无法核实。"
+    assert response.status_code == 422
+    result = decide(client, 1, "rejected").json()
+    assert result["conclusion"] == "证据不足"
+    assert result["reviewerNote"] == "逐项核对完毕。"

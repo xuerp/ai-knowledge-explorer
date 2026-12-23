@@ -5,10 +5,10 @@ import type {
 } from "@/services/entry-request-types";
 
 export const entryRequestKindLabels: Record<EntryRequestKind, string> = {
-  release: "新模型发现",
-  verification: "核验请求",
-  evidence: "补证请求",
-  visitor: "访客提交",
+  release: "自动发现",
+  verification: "常识核验",
+  evidence: "资料补证",
+  visitor: "收录申请",
 };
 
 export const entryRequestKindHints: Record<EntryRequestKind, string> = {
@@ -23,6 +23,8 @@ export function entryRequestProgress(row: EntryRequestView): {
   label: string;
   tone: "done" | "waiting" | "action" | "pending";
 } {
+  if (row.conclusion && ["resolved", "rejected"].includes(row.status))
+    return { label: row.conclusion, tone: "done" };
   const verification = row.kind === "verification";
   if (row.status === "resolved")
     return { label: verification ? "核验成立" : "已收录", tone: "done" };
@@ -35,7 +37,7 @@ export function entryRequestProgress(row: EntryRequestView): {
     }
     // Facts that were merged or removed from the queue cannot close the request.
     return row.candidatesApproved + row.candidatesRejected > 0
-      ? { label: "事实已审核，下一轮自动结束", tone: "waiting" }
+      ? { label: "事实已审核，待核对请求目标", tone: "waiting" }
       : { label: "生成的事实已不在队列里，需要人工确认", tone: "action" };
   }
   if (state === "no-evidence") return { label: "没找到新事实，需要人工确认", tone: "action" };
@@ -83,8 +85,11 @@ export function canRetryAutomation(row: EntryRequestView): boolean {
 /** One concrete next step. The long automation note stays off the status bar. */
 export function entryRequestNextStep(row: EntryRequestView): string | null {
   if (!needsPerson(row)) return null;
+  if (row.autoState === "skipped" && row.autoDetail?.startsWith("已核实待放行"))
+    return row.autoDetail;
+  if (row.context?.matches?.length) return "请核对已有对象或在途提案，确认目标后关联。";
   if (row.kind === "release") {
-    return "自动建条目没有接手。展开下方，点“新建模型条目”，核对名称和系列后一键建好。";
+    return "请核对发现页原文、对象类型和所属系列。";
   }
   if (row.kind === "verification") {
     return "官方页没有能逐字核对的句子，所以没有自动驳回。展开下方用“逐项核验”拆开判断，每项选原文支持、根据原文推断、与来源不符或找不到来源。";

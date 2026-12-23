@@ -35,6 +35,8 @@ PLACEHOLDER_HOSTS = {"airadar.rainza.cn"}
 
 
 def request_kind(row: EntryRequestRecord) -> EntryRequestKind:
+    if row.kind:
+        return row.kind
     reason = row.reason or ""
     if reason.startswith(RELEASE_PREFIXES):
         return "release"
@@ -149,7 +151,9 @@ def skip_reason(row: EntryRequestRecord, allowed: tuple[str, ...]) -> str | None
     if parsed.scheme != "https" or not host or host in PLACEHOLDER_HOSTS:
         return "没有可访问的官方页面，需要人工找到来源后处理。"
     if not any(host == item or host.endswith(f".{item}") for item in allowed):
-        return f"官方页面所在域名 {host} 不在采集允许名单里，需要先把它加入名单。"
+        if host == "deepseek-harness.github.io":
+            return "已核实待放行：官方仓库 https://github.com/deepseek-ai/deepseek-harness 指向该文档，请核对采集允许名单配置。"
+        return f"来源待核实：域名 {host} 不在采集允许名单里，请先核实归属。"
     return None
 
 
@@ -217,7 +221,9 @@ def rewrite_legacy_release_reasons(session: Session) -> int:
     """Give release requests queued with the English wording the Chinese one."""
     legacy = RELEASE_PREFIXES[1]
     rows = session.scalars(
-        select(EntryRequestRecord).where(EntryRequestRecord.reason.startswith(legacy))
+        select(EntryRequestRecord).where(
+            EntryRequestRecord.kind.is_(None), EntryRequestRecord.reason.startswith(legacy)
+        )
     ).all()
     for row in rows:
         publisher = row.reason.removeprefix(legacy).split(".", 1)[0].strip() or "官方"
@@ -229,37 +235,60 @@ def rewrite_legacy_release_reasons(session: Session) -> int:
     return len(rows)
 
 
-def close_reviewed_requests(session: Session, now: datetime) -> int:
-    """Close requests whose generated facts have all been reviewed.
-
-    Any approved fact resolves the request and links its entity; all rejected
-    rejects it. Evidence requests stay with their own completeness check.
-    """
+def close_reviewed_requests(session: Session, now: datetime, visible=None) -> int:
     from .database import DecisionEvidenceRequestRecord, ReviewJobRecord
+    from .request_audit import finish
+    from .request_identity import matches
 
     closed = 0
-    rows = session.scalars(
-        select(EntryRequestRecord).where(
-            EntryRequestRecord.status == "in-review",
-            EntryRequestRecord.auto_state == "candidates",
+    for row in session.scalars(
+        select(EntryRequestRecord)
+        .where(
+            EntryRequestRecord.status.in_(("pending", "in-review")),
+            EntryRequestRecord.auto_state.in_(("candidates", "no-evidence")),
         )
-    ).all()
-    for row in rows:
-        if session.get(DecisionEvidenceRequestRecord, row.id) is not None:
+        .with_for_update()
+    ):
+        if (
+            json.loads(row.context_json or "{}").get("manualReview")
+            or json.loads(row.context_json or "{}").get("inventory")
+            or row.origin in (None, "unknown")
+            or request_kind(row) not in ("visitor", "release")
+            or session.get(DecisionEvidenceRequestRecord, row.id)
+        ):
             continue
-        ids = json.loads(row.candidate_ids_json or "[]")
-        jobs = session.scalars(select(ReviewJobRecord).where(ReviewJobRecord.id.in_(ids))).all()
-        if not jobs or any(job.status not in {"approved", "rejected"} for job in jobs):
+        ids = set(json.loads(row.candidate_ids_json or "[]"))
+        jobs = list(session.scalars(select(ReviewJobRecord).where(ReviewJobRecord.id.in_(ids))))
+        if len(jobs) != len(ids) or any(j.status not in ("approved", "rejected") for j in jobs):
             continue
-        approved = [job for job in jobs if job.status == "approved"]
-        row.status = "resolved" if approved else "rejected"
-        row.entity_id = approved[0].entity_id if approved else None
-        row.reviewer_note = (
-            f"自动结束：{len(approved)} 条事实已批准，{len(jobs) - len(approved)} 条已驳回。"
+        options = matches(session, row.name, json.loads(row.context_json or "{}").get("vendor"))
+        if len(options) != 1 or not options[0]["reliable"]:
+            continue
+        target = options[0]["id"]
+        if visible is not None and target not in visible:
+            continue
+        if row.target_id and row.target_id != target:
+            continue
+        if jobs and not any(j.entity_id == target and j.status == "approved" for j in jobs):
+            continue
+        from .entry_request_models import request_category
+
+        if (row.entity_type == "organizations") != (options[0]["type"] == "company"):
+            continue
+        if not request_category(row.entity_type) or (row.entity_type == "model") != (
+            options[0]["type"] == "model"
+        ):
+            continue
+        finish(
+            session,
+            row,
+            "resolved",
+            target,
+            "已新建" if row.target_id else "已关联",
+            "官方页面与目录对象唯一匹配",
+            "automation@ai-radar.local",
+            now,
         )
-        row.reviewed_by = "automation@ai-radar.local"
-        row.reviewed_at = now
-        row.version += 1
         closed += 1
     if closed:
         session.commit()

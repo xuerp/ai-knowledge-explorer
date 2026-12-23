@@ -8,6 +8,7 @@ from uuid import NAMESPACE_URL, uuid5
 from sqlalchemy import func, or_, select
 
 from .database import EntryRequestRecord, KnowledgeEntityRecord, SourceRecord
+from .request_identity import classify, in_flight, matches, stable_key
 
 OPENAI_RELEASE_ROOTS = ("s-openai-api-changelog", "s-openai-models")
 OPENAI_RELEASE_SLUG = r"gpt-\d+(?:\.\d+)?-(?:astra|sol|terra|luna|pro)\Z"
@@ -76,8 +77,11 @@ def discover_release_leads(session, source, document, current):
         .where(
             EntryRequestRecord.status.in_(("pending", "in-review")),
             or_(
-                EntryRequestRecord.reason.startswith(RELEASE_REASON_PREFIX),
-                EntryRequestRecord.reason.startswith(LEGACY_RELEASE_REASON_PREFIX),
+                EntryRequestRecord.kind == "release",
+                EntryRequestRecord.kind.is_(None)
+                & EntryRequestRecord.reason.startswith(RELEASE_REASON_PREFIX),
+                EntryRequestRecord.kind.is_(None)
+                & EntryRequestRecord.reason.startswith(LEGACY_RELEASE_REASON_PREFIX),
             ),
         )
     )
@@ -93,18 +97,28 @@ def discover_release_leads(session, source, document, current):
             select(SourceRecord.id).where(SourceRecord.url.in_([url, url.rstrip("/")])).limit(1)
         ):
             continue
+        if matches(session, label, source.publisher) or in_flight(session, label, source.publisher):
+            continue
         if count >= limit:
             return ReleaseDiscoveryResult(queued=count, deferred=True)
         session.add(
             EntryRequestRecord(
                 id=key,
                 name=label,
+                active_key=stable_key(source.publisher, label),
                 entity_type="model",
                 source_url=url,
                 version=1,
                 status="pending",
                 created_at=current,
                 reason=f"{RELEASE_REASON_PREFIX}{source.publisher} 官方模型目录出现新型号，请核对型号和发布范围。",
+            ).remember(
+                "release",
+                "directory",
+                discoveredAt=source.url,
+                objectType="目录线索",
+                excerpt=label if label in document.content else None,
+                vendor=source.publisher,
             )
         )
         count += 1
@@ -115,7 +129,9 @@ def discover_release_leads(session, source, document, current):
 MAX_UNPLACED_RELEASE_LEADS = 4
 
 
-def queue_unplaced_release(session, name: str, source, current) -> bool:
+def queue_unplaced_release(
+    session, name: str, source, current, excerpt=None, published=None
+) -> bool:
     """Record an announced model that extraction could not place in any family.
 
     The fact itself cannot be published without an entity, so instead of dropping
@@ -126,10 +142,14 @@ def queue_unplaced_release(session, name: str, source, current) -> bool:
     if len(name) < 2 or not source.url.startswith("https://"):
         return False
     key = str(uuid5(NAMESPACE_URL, f"{source.url.rstrip('/')}#{name.casefold()}"))
-    if session.get(EntryRequestRecord, key):
+    if (
+        session.get(EntryRequestRecord, key)
+        or matches(session, name, source.publisher)
+        or in_flight(session, name, source.publisher)
+    ):
         return False
     slug = re.sub(r"[^a-z0-9]+", "-", name.casefold()).strip("-")
-    if session.scalar(
+    if slug and session.scalar(
         select(KnowledgeEntityRecord.id).where(KnowledgeEntityRecord.slug == slug).limit(1)
     ):
         return False
@@ -137,19 +157,25 @@ def queue_unplaced_release(session, name: str, source, current) -> bool:
         EntryRequestRecord(
             id=key,
             name=name,
-            entity_type="model",
+            active_key=stable_key(source.publisher, name),
+            entity_type="model" if classify(name, excerpt) == "独立型号" else "other",
             source_url=source.url,
             version=1,
             status="pending",
             created_at=current,
-            reason=(
-                f"{RELEASE_REASON_PREFIX}{source.publisher} 官方页面写明发布了目录里没有的"
-                f"型号 {name}，请核对后建条目。"
-            ),
+            reason=(f"{source.publisher} 页面中的候选 {name}，请核对对象及发布依据。"),
             auto_state="no-evidence",
-            auto_detail="抽取时发现这个新型号，但目录里没有可以归入的系列，需要人工建条目。",
+            auto_detail="抽取未能确定对象归属，请核对来源和分类。",
             auto_attempted_at=current,
             auto_attempts=0,
+        ).remember(
+            "release",
+            "extraction",
+            discoveredAt=source.url,
+            excerpt=excerpt,
+            documentDate=str(published) if published else None,
+            objectType=classify(name, excerpt),
+            vendor=source.publisher,
         )
     )
     return True
