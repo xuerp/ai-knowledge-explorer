@@ -96,7 +96,24 @@ export interface GraphEdge {
 
 export type Relation = GraphEdge;
 
+export interface DirectoryRelation {
+  kind: string;
+  targetId: string;
+  evidenceRef: string;
+  validFrom?: string | null;
+  validUntil?: string | null;
+}
+
+export interface EntityDirectory {
+  directoryId: string;
+  subtypeId?: string | null;
+  useIds: string[];
+  evidenceRefs: string[];
+  relations: DirectoryRelation[];
+}
+
 export interface EntitySummary {
+  directory?: EntityDirectory;
   id: string;
   type: EntityType;
   slug: string;

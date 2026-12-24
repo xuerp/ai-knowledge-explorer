@@ -1,3 +1,6 @@
+import { DirectoryFields } from "@/components/knowledge/DirectoryFields";
+import type { EntityDirectory } from "@/domain/types";
+import { directoryOf } from "@/domain/taxonomy";
 import { useMemo, useState } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -33,6 +36,7 @@ const stageName = (id?: string) => MODEL_STAGE_OPTIONS.find((item) => item.id ==
 export function EntityEditorPanel({ token }: { token: string }) {
   const catalog = useEntities();
   const entities = useMemo(() => catalog.data ?? [], [catalog.data]);
+  const [pending, setPending] = useState(false);
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState<EntityCategory | "all">("all");
   const [entityId, setEntityId] = useState("");
@@ -43,6 +47,7 @@ export function EntityEditorPanel({ token }: { token: string }) {
   const matches = useMemo(() => {
     const needle = query.trim().toLowerCase();
     return entities
+      .filter((item) => !pending || !directoryOf(item).group)
       .filter((item) => category === "all" || entityCategory(item) === category)
       .filter((item) =>
         [item.name.zh, item.name.en, item.slug, ...(item.aliases ?? [])].some((value) =>
@@ -50,7 +55,7 @@ export function EntityEditorPanel({ token }: { token: string }) {
         ),
       )
       .slice(0, 300);
-  }, [entities, query, category]);
+  }, [entities, query, category, pending]);
   // One option group per category; models are grouped again by family.
   const groups = useMemo(() => {
     const names = new Map(entities.map((item) => [item.id, item.name.zh]));
@@ -89,6 +94,14 @@ export function EntityEditorPanel({ token }: { token: string }) {
         />
       ) : (
         <>
+          <label className="mt-5 flex items-center gap-2">
+            <input
+              type="checkbox"
+              checked={pending}
+              onChange={(e) => setPending(e.target.checked)}
+            />
+            仅看待分类
+          </label>
           <div className="mt-4 grid gap-2 md:grid-cols-[12rem_1fr_1fr]">
             <select
               aria-label="按分类筛选"
@@ -176,9 +189,12 @@ function EntityForm({
   const [busy, setBusy] = useState(false);
   const set = <K extends keyof EntityFormValues>(key: K, value: EntityFormValues[K]) =>
     setValues((current) => ({ ...current, [key]: value }));
-  const fields = changedFields(entity, values, newLine ?? "");
+  const [directory, setDirectory] = useState<EntityDirectory | null | undefined>(entity.directory);
+  const changed = directory !== entity.directory;
+  const fields = { ...changedFields(entity, values, newLine ?? ""), ...(changed && { directory }) };
   const problems = formProblems(entity, values);
   if (newLine !== null && newLine.trim().length < 2) problems.push("请填写新产品线的名称。");
+  if (changed && !reason.trim()) problems.push("请填写目录变更原因。");
   const count = Object.keys(fields).length;
   const update = entity.release?.lifecycleUpdate;
 
@@ -254,8 +270,16 @@ function EntityForm({
           </TabsContent>
         )}
       </Tabs>
+      <DirectoryFields
+        editing
+        previous={entity.directory}
+        kind={values.type}
+        entities={entities.filter((e) => e.id !== entity.id)}
+        value={directory}
+        onChange={setDirectory}
+      />
       <div className="entity-editor__field mt-4">
-        <label htmlFor="edit-reason">修改原因（选填）</label>
+        <label htmlFor="edit-reason">修改原因（目录变更必填）</label>
         <Input
           id="edit-reason"
           value={reason}
@@ -294,6 +318,7 @@ function EntityForm({
             type="button"
             variant="ghost"
             onClick={() => {
+              setDirectory(entity.directory);
               setValues(entityFormValues(entity));
               setNewLine(null);
             }}

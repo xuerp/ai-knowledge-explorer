@@ -3,6 +3,15 @@ import { adminApi } from "@/services/admin-api";
 import { Button } from "@/components/ui/button";
 import { exportRows } from "./RequestAudit";
 
+function coverageNote(state: string, confirmed: boolean) {
+  if (state === "已建不可见或错分") return "已有条目，请核查公开展示、所属系列和型号类别。";
+  if (state === "确认缺条目")
+    return confirmed ? "已确认缺口，等待续办，尚未补抽。" : "未运行补抽，请先核实身份和来源。";
+  if (state === "证据不足") return "来源尚未核实，无法判断是否缺条目。";
+  if (state === "已建缺资料") return "目录已可见，请定向补证。";
+  return "";
+}
+
 export function ModelInventory({ token }: { token: string }) {
   const [data, show] = useState<Awaited<ReturnType<typeof adminApi.inventory>>>();
   const [error, setError] = useState("");
@@ -38,6 +47,7 @@ export function ModelInventory({ token }: { token: string }) {
                     "能力",
                     "状态",
                     "下一步",
+                    "目录核对",
                     "问题",
                     "来源",
                     "快照时间",
@@ -58,6 +68,7 @@ export function ModelInventory({ token }: { token: string }) {
                     r.ability,
                     r.state,
                     r.next,
+                    coverageNote(r.state, r.confirmed),
                     r.issues.join("、"),
                     r.sourceUrl,
                     r.observedAt,
@@ -93,6 +104,7 @@ export function ModelInventory({ token }: { token: string }) {
                 {r.vendor} · {r.name}
               </strong>{" "}
               {r.state} · {r.next}
+              <p className="my-2 text-muted-foreground">{coverageNote(r.state, r.confirmed)}</p>
               <p>
                 {r.issues.join("、")} {r.entityId} {r.requestId}
               </p>

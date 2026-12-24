@@ -1,3 +1,4 @@
+import { DIRECTORIES } from "@/domain/taxonomy";
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -358,6 +359,9 @@ function EntryRequestRow({
     entities.find((e) => e.id === id)?.name.zh ??
     row.context?.matches?.find((m) => m.id === id)?.name;
   const originalUrl = row.original?.sourceUrl ?? row.sourceUrl;
+  const intent = row.context?.directoryIntent;
+  const suggested = DIRECTORIES.find((g) => g.id === intent?.directoryId);
+  const subtype = suggested?.subtypes.find((s) => s.id === intent?.subtypeId);
   const discovery = row.context?.discoveredAt ?? originalUrl;
   async function decide(status: EntryRequestDecision["status"]) {
     if (busy) return;
@@ -480,6 +484,12 @@ function EntryRequestRow({
         <p className="mt-2 text-sm">
           {(row.autoDetail ?? "").replace(/^因模型预算暂停而等待：/, "")}
           预算恢复后会自动处理，不需要你操作。
+        </p>
+      )}
+      {intent && (
+        <p className="mt-4 text-sm">
+          申请人建议 · {suggested?.zh ?? "不确定"} · {subtype?.zh ?? "子类型待确认"}
+          {subtype && !subtype.types.length && " · 缺少兼容类型，请保留待分类"}
         </p>
       )}
       <p className="mt-4 max-w-prose whitespace-pre-wrap break-words text-sm leading-7">
@@ -662,31 +672,35 @@ function EntryRequestRow({
                 onUseNote={setNote}
               />
             )}
-            {canCreateModels && intake && !row.context?.matches?.length && !entityId && (
-              <div className="rounded-md border border-dashed p-3">
-                {!creating ? (
-                  <Button type="button" onClick={() => setCreating(true)}>
-                    {row.entityType === "model" ? "新建模型条目" : "新建条目"}
-                  </Button>
-                ) : row.entityType === "model" ? (
-                  <CreateModelForm
-                    row={row}
-                    token={token}
-                    note={note}
-                    onCreated={onChange}
-                    onDone={() => setCreating(false)}
-                  />
-                ) : (
-                  <CreateEntityForm
-                    row={row}
-                    token={token}
-                    note={note}
-                    onCreated={onChange}
-                    onDone={() => setCreating(false)}
-                  />
-                )}
-              </div>
-            )}
+            {canCreateModels &&
+              intake &&
+              (!subtype || subtype.types.length > 0) &&
+              !row.context?.matches?.length &&
+              !entityId && (
+                <div className="rounded-md border border-dashed p-3">
+                  {!creating ? (
+                    <Button type="button" onClick={() => setCreating(true)}>
+                      {row.entityType === "model" ? "新建模型条目" : "新建条目"}
+                    </Button>
+                  ) : row.entityType === "model" ? (
+                    <CreateModelForm
+                      row={row}
+                      token={token}
+                      note={note}
+                      onCreated={onChange}
+                      onDone={() => setCreating(false)}
+                    />
+                  ) : (
+                    <CreateEntityForm
+                      row={row}
+                      token={token}
+                      note={note}
+                      onCreated={onChange}
+                      onDone={() => setCreating(false)}
+                    />
+                  )}
+                </div>
+              )}
             {!creating && (
               <>
                 {intake && (

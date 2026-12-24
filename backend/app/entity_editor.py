@@ -19,6 +19,7 @@ from pydantic import Field, field_validator
 from sqlalchemy.orm import Session
 
 from .database import KnowledgeEntityRecord
+from .entity_directory import validate_directory
 from .entity_taxonomy import (
     category_ids,
     check_category,
@@ -30,7 +31,14 @@ from .entity_taxonomy import (
 from .lifecycle_sync import applied_claim_ids
 from .model_placement import resolve_line
 from .new_models import _slug
-from .schemas import CamelModel, Entity, EntitySpecs, LocalizedText, ModelReleaseMetadata
+from .schemas import (
+    CamelModel,
+    Entity,
+    EntityDirectory,
+    EntitySpecs,
+    LocalizedText,
+    ModelReleaseMetadata,
+)
 
 _ISO_DAY = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
@@ -38,6 +46,7 @@ _ISO_DAY = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 class EntityEditFields(CamelModel):
     """Every field is optional on update. A create needs name, type and category."""
 
+    directory: EntityDirectory | None = None
     type: str | None = None
     name_zh: str | None = Field(default=None, min_length=1, max_length=120)
     name_en: str | None = Field(default=None, min_length=1, max_length=120)
@@ -176,7 +185,7 @@ def apply_fields(entity: Entity, fields: EntityEditFields, entities: list[Entity
         if kind is not None and kind not in model_kind_ids():
             raise _fail(f"未知的模型类别：{kind}")
         data.model_kind = None
-        data.model_kind = None if kind == model_kind(data) else kind
+        data.model_kind = None if kind == "chat" and kind == model_kind(data) else kind
     if "status" in sent and fields.status:
         if data.release is not None:
             raise _fail("模型版本的状态由“发布阶段”决定。")
@@ -186,6 +195,41 @@ def apply_fields(entity: Entity, fields: EntityEditFields, entities: list[Entity
         data = _apply_release(data, fields, sent, entities)
     elif sent & {"family_id", "stage", "released_at", "retirement_not_before", "replacement_id"}:
         raise _fail("只有具体模型版本有系列、阶段、下线日期和替代型号。")
+    if data.name != entity.name:
+        data.aliases = _clean_list(
+            [
+                *(data.aliases or []),
+                *(
+                    name
+                    for name in (entity.name.zh, entity.name.en)
+                    if name not in (data.name.zh, data.name.en)
+                ),
+            ]
+        )
+    if data.aliases != entity.aliases or data.name != entity.name:
+        from .entity_aliases import normalize_entity_alias
+
+        added = {normalize_entity_alias(a) for a in data.aliases or []} - {
+            normalize_entity_alias(a) for a in entity.aliases or []
+        }
+        for other in entities:
+            if other.id == entity.id:
+                continue
+            owners = {
+                normalize_entity_alias(a)
+                for a in (other.name.zh, other.name.en, other.slug, *(other.aliases or []))
+            }
+            if added & owners or (
+                data.name != entity.name
+                and other.type == data.type
+                and {normalize_entity_alias(data.name.zh), normalize_entity_alias(data.name.en)}
+                & owners
+            ):
+                raise _fail("名称或别名已有归属，请人工审核。")
+    if "directory" in sent:
+        data.directory = fields.directory
+    if data.directory and sent & {"directory", "type", "family_id"}:
+        validate_directory(data, data.directory, entities)
     return data
 
 
@@ -270,12 +314,18 @@ def save_edit(
     edit: EntityEdit,
 ) -> tuple[Entity, dict[str, dict[str, object]], list[str]]:
     """Return the saved entry, the changed fields and the lifecycle facts it overrode."""
-    record = session.get(KnowledgeEntityRecord, entity_id)
+    record = session.get(
+        KnowledgeEntityRecord, entity_id, with_for_update=True, populate_existing=True
+    )
     if record is None:
         raise HTTPException(404, "条目不存在。")
     before = Entity.model_validate_json(record.payload_json)
     if edit.expected_updated_at and edit.expected_updated_at != before.last_updated_at:
         raise HTTPException(409, "这个条目已被其他人修改，请刷新后再改。")
+    if "directory" in edit.fields.model_fields_set and (
+        not edit.expected_updated_at or not edit.reason
+    ):
+        raise _fail("请核对版本并填写目录变更理由。")
     after = apply_fields(before, edit.fields, entities)
     overridden: list[str] = []
     if (
@@ -301,6 +351,10 @@ def save_edit(
         saved = repository.upsert_entity(session, after)
     except ValueError as error:
         raise _fail(f"无法保存：{error}") from error
+    session.refresh(record)
+    saved = Entity.model_validate_json(record.payload_json)
+    if saved.directory != after.directory:
+        raise _fail("目录保存核对失败。")
     return saved, changes, overridden
 
 

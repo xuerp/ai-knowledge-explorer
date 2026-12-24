@@ -18,6 +18,40 @@ export interface CategoryDefinition {
   defaultType: EntityType;
 }
 
+export const DIRECTORIES = taxonomy.directories;
+export const USE_GROUPS = taxonomy.useGroups;
+export const USE_OPTIONS = USE_GROUPS.flatMap((group) => group.items);
+export const DIRECTORY_RELATIONS = taxonomy.directoryRelations;
+export const isVersion = (e: Entity) => e.type === "model" && !!(e.familyId || e.release);
+export function directoryOf(e: Entity) {
+  const overrides: Record<string, string[]> = taxonomy.directoryOverrides;
+  const defaults: Record<string, string[]> = taxonomy.directoryDefaults;
+  const fallback = overrides[e.id] ?? defaults[e.type];
+  const mapped: Record<string, string[]> = taxonomy.directoryUses;
+  const approved = e.directory?.useIds ?? mapped[e.id] ?? [];
+  const value = e.directory;
+  const group = DIRECTORIES.find(
+    (g) => g.id === (value?.directoryId ?? fallback?.[0]) && g.types.includes(e.type),
+  );
+  const subtype = value
+    ? value.subtypeId
+    : e.type === "model"
+      ? isVersion(e)
+        ? "version"
+        : "family"
+      : fallback?.[1];
+  const option = group?.subtypes.find(
+    (s) => s.id === subtype && (s.types as string[]).includes(e.type),
+  );
+  if (
+    !group ||
+    (subtype && !option) ||
+    (value && (!Array.isArray(value.useIds) || !Array.isArray(value.evidenceRefs)))
+  )
+    return { group: undefined, option: undefined, uses: [] };
+  return { group, option, uses: USE_OPTIONS.filter((u) => approved.includes(u.id)) };
+}
+
 export const ENTITY_CATEGORIES = taxonomy.categories as CategoryDefinition[];
 export const ENTITY_TYPE_OPTIONS = taxonomy.entityTypes as Array<
   { id: EntityType } & LocalizedText

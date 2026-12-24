@@ -1,3 +1,4 @@
+import { DirectoryMetadata } from "@/components/knowledge/DirectoryMetadata";
 import { createFileRoute, Link, notFound } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { ArrowRight, Building2, ExternalLink, Layers3, MapPin, Sparkles } from "lucide-react";
@@ -135,6 +136,7 @@ function GenericEntityDetail() {
               <h1 className="text-3xl font-bold tracking-tight text-foreground md:text-4xl">
                 {pick(entity.name, lang)}
               </h1>
+              <DirectoryMetadata entity={entity} />
               {entity.name.zh !== entity.name.en && (
                 <p className="mt-1 text-sm text-muted-foreground">{entity.name.en}</p>
               )}

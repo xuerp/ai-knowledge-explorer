@@ -6,6 +6,7 @@ vendor family, official page) and create it in one step. The new entity starts
 minimal: later reviewed facts from the official page fill in the rest.
 """
 
+import json
 from datetime import UTC, datetime
 from urllib.parse import urlsplit
 
@@ -25,7 +26,7 @@ from .new_models import (
 )
 from .request_audit import finish
 from .request_identity import matches
-from .schemas import CamelModel, Entity, EntityKnowledge, LocalizedText
+from .schemas import CamelModel, Entity, EntityDirectory, EntityKnowledge, LocalizedText
 
 
 class EntryModelDraft(CamelModel):
@@ -42,6 +43,7 @@ class EntryModelDraft(CamelModel):
 
 
 class EntryModelCreate(CamelModel):
+    directory: EntityDirectory | None = None
     version: int = Field(ge=1)
     name: str = Field(min_length=2, max_length=80)
     family_id: str = Field(min_length=2, max_length=128)
@@ -143,11 +145,14 @@ def create_requested_model(
         official_url=str(payload.official_url),
         verified_on=today,
     )
+    if payload.directory:
+        from .entity_directory import validate_directory
+
+        entity.directory = validate_directory(entity, payload.directory, entities)
     try:
         created = repository.upsert_entity(session, entity)
     except ValueError as error:
         raise HTTPException(422, f"无法建条目：{error}") from error
-    import json
 
     row.context_json = json.dumps(
         {
@@ -166,6 +171,8 @@ def create_requested_model(
 
 class EntryEntityCreate(CamelModel):
     """A non-model request: staff choose the category and check the name."""
+
+    directory: EntityDirectory | None = None
 
     version: int = Field(ge=1)
     name: str = Field(min_length=2, max_length=80)
@@ -208,6 +215,17 @@ def create_requested_entity(
         raise HTTPException(409, "该请求已结束处理。")
     if row.version != payload.version:
         raise HTTPException(409, "请求已被其他审核人更新，请刷新后重试。")
+    intent = json.loads(row.context_json or "{}").get("directoryIntent")
+    if intent:
+        from .entity_directory import definition
+
+        if (
+            intent.get("subtypeId")
+            and not definition(intent["directoryId"], intent["subtypeId"])["types"]
+        ):
+            raise HTTPException(422, "缺少兼容实体类型，请保留待分类请求。")
+        if not payload.directory:
+            raise HTTPException(422, "请先确认目录及分类依据。")
     if payload.category == "model":
         raise HTTPException(422, "模型请用“新建模型条目”，需要选模型系列。")
     if request_kind(row) in {"verification", "evidence"}:
@@ -219,6 +237,8 @@ def create_requested_entity(
     ):
         raise HTTPException(409, "发现同名对象，请核对后关联。")
     fields = {"name_en": payload.name, "name_zh": payload.name, "category": payload.category}
+    if payload.directory:
+        fields["directory"] = payload.directory
     if payload.entity_type:
         fields["type"] = payload.entity_type
     entry = new_entry(

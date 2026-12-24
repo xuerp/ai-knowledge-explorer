@@ -1,3 +1,5 @@
+import { DirectoryFields } from "@/components/knowledge/DirectoryFields";
+import type { EntityDirectory } from "@/domain/types";
 import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -42,6 +44,7 @@ export function CreateEntityForm({
   const [type, setType] = useState("");
   const [officialUrl, setOfficialUrl] = useState(row.sourceUrl);
   const [error, setError] = useState("");
+  const [directory, setDirectory] = useState<EntityDirectory | null>(null);
   const [busy, setBusy] = useState(false);
   const definition = category ? categoryDefinition(category) : undefined;
 
@@ -60,6 +63,7 @@ export function CreateEntityForm({
       onCreated(
         await adminApi.createRequestedEntity(token, row.id, {
           version: row.version,
+          ...(directory && { directory }),
           name: name.trim(),
           category,
           ...(type ? { entityType: type } : {}),
@@ -138,6 +142,11 @@ export function CreateEntityForm({
       <p className="text-xs text-muted-foreground">
         只建最小条目；简介、标签等在“编辑条目”里补充，事实仍走抽取和审核。
       </p>
+      <DirectoryFields
+        value={directory}
+        onChange={setDirectory}
+        kind={type || definition?.defaultType || ""}
+      />
       {error && <p className="text-sm text-destructive">{error}</p>}
       <div className="flex flex-wrap gap-2">
         <Button type="button" onClick={() => void create()} disabled={!category}>

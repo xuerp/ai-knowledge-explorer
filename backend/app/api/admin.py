@@ -799,6 +799,8 @@ def upsert_catalog_entity(
     principal: AdminDependency,
     session: SessionDependency,
 ) -> Entity:
+    if "directory" in payload.model_fields_set:
+        raise HTTPException(422, "目录变更请通过条目编辑提交版本和审核理由。")
     try:
         entity = services.repository.upsert_entity(session, payload)
         services.audit.record(

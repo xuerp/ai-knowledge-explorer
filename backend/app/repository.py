@@ -975,10 +975,19 @@ class KnowledgeRepository:
             raise ValueError("Only model families can declare latestVersion.")
 
         now = datetime.now(UTC)
-        row = session.get(KnowledgeEntityRecord, entity.id)
+        row = session.get(
+            KnowledgeEntityRecord, entity.id, with_for_update=True, populate_existing=True
+        )
         if row is None:
             session.add(self._entity_record(entity, now))
         else:
+            if "directory" not in entity.model_fields_set:
+                previous = Entity.model_validate_json(row.payload_json)
+                if previous.directory is not None:
+                    from .entity_directory import check_fields
+
+                    check_fields(entity, previous.directory)
+                    entity.directory = previous.directory
             row.entity_type = entity.type
             row.slug = entity.slug
             row.family_id = entity.family_id
@@ -1167,9 +1176,9 @@ class KnowledgeRepository:
             )
         ).all()
         if entity_rows:
-            snapshot.entities = [
-                Entity.model_validate_json(row.payload_json) for row in entity_rows
-            ]
+            from .entity_directory import read_entry
+
+            snapshot.entities = [read_entry(row.payload_json) for row in entity_rows]
             previous_importance = {node.entity_id: node.importance for node in snapshot.graph.nodes}
             snapshot.graph.nodes = [
                 GraphNode(

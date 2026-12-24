@@ -61,6 +61,28 @@ def offline(names):
     )
 
 
+def misplaced(entity, visible, ability):
+    if not entity or entity.type != "model":
+        return True
+    family = visible.get(entity.family_id)
+    if not family or family.type != "model" or family.family_id or family.release:
+        return True
+    expected = {
+        "视频": ("video",),
+        "video": ("video",),
+        "图像": ("image",),
+        "image": ("image",),
+        "音频": ("speech", "music"),
+        "audio": ("speech", "music"),
+        "3d": ("3d",),
+        "向量": ("embedding",),
+        "重排": ("embedding",),
+        "embedding": ("embedding",),
+        "rerank": ("embedding",),
+    }.get(ability.casefold())
+    return bool(expected and entity.model_kind not in expected)
+
+
 def scan(session, services, names=()):
     snapshot = services.get_public_snapshot(session)
     visible = {e.id: e for e in snapshot.entities}
@@ -205,13 +227,7 @@ def scan(session, services, names=()):
                 item.update(
                     family=entity.family_id, lifecycle=entity.status, aliases=entity.aliases or []
                 )
-            if (
-                not entity
-                or entity.type != "model"
-                or not entity.family_id
-                or entity.family_id not in visible
-                or (item["ability"] != "待核实" and not entity.model_kind)
-            ):
+            if misplaced(entity, visible, item["ability"]):
                 state = "已建不可见或错分"
             elif not any(c.entity_id == eid for c in snapshot.claims):
                 state = "已建缺资料"
