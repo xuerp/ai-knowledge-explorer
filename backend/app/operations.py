@@ -186,10 +186,24 @@ class OperationsService:
             raise RuntimeError(f"Automation run {run_id} does not exist.")
         run.status = status
         run.finished_at = current
+        ingestion = result.get("ingestion")
+        if isinstance(ingestion, dict) and ingestion.get("failedSourceIds"):
+            ingestion["errors"] = [
+                {
+                    "sourceId": source.id,
+                    "sourceTitle": source.title,
+                    "kind": source.failure_kind,
+                    "paused": source.auto_paused_at is not None,
+                    "retryAt": _utc(source.next_fetch_at).isoformat()
+                    if source.next_fetch_at
+                    else None,
+                }
+                for source in session.scalars(
+                    select(SourceRecord).where(SourceRecord.id.in_(ingestion["failedSourceIds"]))
+                )
+            ]
         run.result_json = json.dumps(result, ensure_ascii=False)
         run.error = self._result_error(result)
-        if status == "partial" and run.error is None:
-            run.error = "One or more automatic tasks reported failed items."
 
         worker = self._worker(session, worker_id, current)
         worker.state = "idle"
@@ -474,13 +488,23 @@ class OperationsService:
 
     @staticmethod
     def _result_error(result: dict[str, object]) -> str | None:
-        errors = result.get("errors")
-        if isinstance(errors, dict) and errors:
-            return "; ".join(f"{key}: {value}" for key, value in errors.items())[:2000]
-        delivery = result.get("emailDelivery")
-        if isinstance(delivery, dict) and delivery.get("error"):
-            return str(delivery["error"])[:2000]
-        return None
+        labels = {
+            "ingestion": "信源采集",
+            "extraction": "事实抽取",
+            "digests": "摘要生成",
+            "emailDelivery": "邮件投递",
+        }
+        errors = result.get("errors") or {}
+        messages = []
+        for key in dict.fromkeys([*labels, *errors]):
+            stage = result.get(key)
+            count = stage.get("failed", 0) if isinstance(stage, dict) else 0
+            label = labels.get(key, key)
+            if count:
+                messages.append(f"{label}失败 {count} 项")
+            elif key in errors:
+                messages.append(f"{label}失败")
+        return "，".join(messages) or None
 
     @staticmethod
     def _worker_view(row: WorkerStatusRecord, current: datetime) -> WorkerStatusView:

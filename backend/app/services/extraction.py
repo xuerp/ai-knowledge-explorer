@@ -1230,7 +1230,17 @@ class ExtractionServices:
                 if is_relation_backfill:
                     backfill_attempts_this_cycle += 1
                 summary["failed"] = int(summary["failed"]) + 1
-                errors.append({"sourceId": source.id, "error": str(error)[:500]})
+                failure = {
+                    "sourceId": source.id,
+                    "sourceTitle": source.title,
+                    "error": str(error)[:500],
+                }
+                if not is_relation_backfill and not isinstance(error, ExtractionBudgetUnavailable):
+                    failure["retryAt"] = (
+                        datetime.now(UTC)
+                        + timedelta(minutes=self.app_settings.auto_extraction_retry_minutes)
+                    ).isoformat()
+                errors.append(failure)
                 if isinstance(error, ExtractionBudgetUnavailable):
                     summary["pausedReason"] = "monetary-budget-unavailable"
                     summary["budgetReason"] = error.reason
