@@ -81,6 +81,9 @@ test("用途并集与目录交集，输入和生成互不推断", () => {
   });
   assert.equal(query.uses, "video-generation,embedding");
   assert.ok(directoryMatches(sample("embedding"), query));
+  const manual = sample("embedding");
+  manual.directory.evidenceRefs = [];
+  assert.ok(directoryMatches(manual, query));
   assert.ok(directoryMatches(sample("video-generation", "embedding"), query));
   assert.equal(directoryMatches(sample("video-understanding"), query), false);
   assert.equal(

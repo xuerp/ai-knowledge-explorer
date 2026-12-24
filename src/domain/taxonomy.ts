@@ -46,10 +46,7 @@ export function directoryOf(e: Entity) {
   if (
     !group ||
     (subtype && !option) ||
-    (value &&
-      (!Array.isArray(value.useIds) ||
-        !Array.isArray(value.evidenceRefs) ||
-        !value.evidenceRefs.length))
+    (value && (!Array.isArray(value.useIds) || !Array.isArray(value.evidenceRefs)))
   )
     return { group: undefined, option: undefined, uses: [] };
   return { group, option, uses: USE_OPTIONS.filter((u) => approved.includes(u.id)) };

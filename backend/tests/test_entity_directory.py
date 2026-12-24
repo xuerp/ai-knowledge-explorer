@@ -241,7 +241,8 @@ def test_legacy_post_preserves_reviewed_directory(tmp_path):
             assert entity(client, key) == saved
 
 
-def test_request_saves_confirmed_directory(tmp_path):
+@pytest.mark.parametrize("refs", [[REF], [], ["", "  "], None])
+def test_request_saves_confirmed_directory(tmp_path, refs):
     with TestClient(create_app(settings(tmp_path))) as client:
         body = {
             **payload(),
@@ -260,10 +261,17 @@ def test_request_saves_confirmed_directory(tmp_path):
         }
         assert client.post(url, json=request, headers=HEADERS).status_code == 422
         request["directory"] = choice(useIds=["review"]).model_dump(by_alias=True)
+        if refs is None:
+            request["directory"].pop("evidenceRefs")
+        else:
+            request["directory"]["evidenceRefs"] = refs
         response = client.post(url, json=request, headers=HEADERS)
         assert response.status_code == 200, response.text
         assert response.json()["original"]["entityType"] == "other"
-        assert entity(client, response.json()["entityId"])["directory"] == request["directory"]
+        assert entity(client, response.json()["entityId"])["directory"] == {
+            **request["directory"],
+            "evidenceRefs": [REF] if refs == [REF] else [],
+        }
 
 
 def test_intent_waits_for_review(tmp_path):

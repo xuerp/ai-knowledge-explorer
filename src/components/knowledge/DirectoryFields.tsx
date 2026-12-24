@@ -104,9 +104,10 @@ export function DirectoryFields({
             <strong role="alert">目录与所选类型不兼容，请重新确认。</strong>
           )}
           <label className="grid gap-2">
-            分类与用途依据（必填，每行一个公开 HTTPS 链接）
+            分类与用途依据（选填）
             <textarea
               className={control}
+              placeholder="每行一个公开 HTTPS 链接"
               value={value.evidenceRefs.join("\n")}
               onChange={(e) => change({ evidenceRefs: e.target.value.split("\n") })}
             />

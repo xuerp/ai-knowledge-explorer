@@ -206,8 +206,13 @@ class EntityDirectory(CamelModel):
     directory_id: str
     subtype_id: str | None = None
     use_ids: list[str] = Field(default_factory=list)
-    evidence_refs: list[str] = Field(min_length=1)
+    evidence_refs: list[str] = Field(default_factory=list)
     relations: list[DirectoryRelation] = Field(default_factory=list)
+
+    @field_validator("evidence_refs")
+    @classmethod
+    def normalize_evidence_refs(cls, refs: list[str]) -> list[str]:
+        return [ref.strip() for ref in refs if ref.strip()]
 
 
 class Entity(CamelModel):
