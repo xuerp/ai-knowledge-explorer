@@ -154,7 +154,7 @@ export function ConflictControl({
 }
 
 type Mode = "suggestions" | "runs" | "held";
-export function FilterPreview({ context }: { context: Context }) {
+export function FilterPreview({ context, title }: { context: Context; title: string }) {
   const { token, refresh, askConfirm } = context;
   const [mode, setMode] = useState<Mode>();
   const [items, setItems] = useState<FilterSuggestion[]>([]);
@@ -225,10 +225,12 @@ export function FilterPreview({ context }: { context: Context }) {
   }
   return (
     <section className="min-w-0 space-y-3 text-sm [overflow-wrap:anywhere]">
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <h2 className="mr-auto w-full text-xl font-semibold sm:w-auto">{title}</h2>
         {(["suggestions", "held", "runs"] as const).map((tab, i) => (
           <Button
             key={tab}
+            size="sm"
             variant={mode === tab ? "default" : "outline"}
             disabled={busy}
             onClick={() => perform(() => load(tab, 0))}

@@ -28,7 +28,7 @@ export function CatalogPanel({ context }: { context: ReviewViewModel }) {
                 <Braces className="h-5 w-5 text-signal" />
                 关系、时间线和资料正文（JSON）
               </h2>
-              <p className="mt-2 max-w-3xl text-sm text-muted-foreground">
+              <p className="mt-1 text-sm text-muted-foreground">
                 名称、分类、阶段、下线日期、替代型号等字段请用“条目编辑”。这里只补充关系、时间线，或整段替换条目的资料正文；相同
                 ID 会覆盖原记录。
               </p>

@@ -47,13 +47,13 @@ export function RequestAudit({ token }: { token: string }) {
   }
   const attention = rows.filter((r) => r.state !== "正常").length;
   return (
-    <details className="group/audit my-6 rounded-xl border border-border text-sm">
-      <summary className="flex cursor-pointer list-none items-center gap-3 px-4 py-4 font-semibold sm:px-5 [&::-webkit-details-marker]:hidden">
+    <details className="group/audit my-3 rounded-lg border border-border text-sm">
+      <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2.5 font-semibold [&::-webkit-details-marker]:hidden">
         <ListChecks className="size-5 text-signal" />
         历史结单审计
         <ChevronDown className="ml-auto size-4 text-muted-foreground group-open/audit:rotate-180" />
       </summary>
-      <div className="border-t border-border bg-muted/25 px-4 py-5 sm:px-5">
+      <div className="border-t border-border bg-muted/25 px-4 py-3">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="space-y-1.5" role="status">
             <p className="font-medium">{status || "核对已结束请求的关联对象和处理依据"}</p>
@@ -106,7 +106,7 @@ export function RequestAudit({ token }: { token: string }) {
           {rows.map((r, i) => (
             <div
               key={r.id}
-              className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-4 gap-y-2 px-4 py-5 leading-6 [overflow-wrap:anywhere] lg:grid-cols-[minmax(0,1.3fr)_6rem_minmax(0,1fr)_minmax(0,0.7fr)] lg:gap-5 lg:px-5"
+              className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-4 gap-y-2 px-4 py-3 leading-6 [overflow-wrap:anywhere] lg:grid-cols-[minmax(0,1.3fr)_6rem_minmax(0,1fr)_minmax(0,0.7fr)] lg:gap-5 lg:px-5"
             >
               <div className="min-w-0">
                 <p className="font-semibold">{r.name || `历史请求 ${i + 1}`}</p>
