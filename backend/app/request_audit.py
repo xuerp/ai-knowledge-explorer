@@ -101,6 +101,8 @@ def inspect_closed(session, row, snapshot):
             issues.append("补证缺口待核对")
     return {
         "id": row.id,
+        "name": row.name,
+        "kind": kind,
         "state": "确凿不符" if certain else "待核实" if issues else "正常",
         "basis": "、".join(issues) or "未发现异常",
         "next": "逐条核实依据" if issues else "保留",

@@ -127,9 +127,8 @@ export function EntryRequestsPanel({
           <h2 id="entry-requests-title" className="text-xl font-semibold">
             知识维护请求
           </h2>
-          <p className="mt-1 text-sm text-muted-foreground">
-            能自动处理的会自己结束。下面只在自动处理不了时需要你操作；已结束的请求仍保留，每页 5
-            条。
+          <p className="mt-2 text-sm leading-6 text-muted-foreground">
+            选择“需要人工处理”可集中查看待办。已结束的请求保留在列表中，每页 5 条。
           </p>
         </div>
         <Button
@@ -207,7 +206,7 @@ export function EntryRequestsPanel({
             : "尚无收录请求。成功提交后会保存在这里；可刷新查看。"}
         </p>
       ) : (
-        <div className="mt-4 space-y-3">
+        <div className="mt-6 space-y-6">
           {visible.map((row) => (
             <EntryRequestRow
               key={`${row.id}-${row.status}`}
@@ -264,6 +263,34 @@ export function EntryRequestsPanel({
   );
 }
 
+const recordLabels: Record<string, string> = {
+  model: "模型",
+  agent: "智能体",
+  company: "组织",
+  app: "应用",
+  framework: "开发框架",
+  tool: "工具",
+  deprecated: "已弃用",
+  retired: "已退役",
+  active: "使用中",
+  current: "当前版本",
+  pending: "待审核",
+  approved: "已批准",
+  rejected: "已驳回",
+  "needs-more-evidence": "待补证据",
+  stated: "原文支持",
+  inferred: "推断",
+  contradicted: "与原文矛盾",
+  unfound: "未找到依据",
+};
+function RecordField({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="grid min-w-0 gap-1 sm:grid-cols-[6rem_minmax(0,1fr)] sm:gap-5">
+      <dt className="text-muted-foreground">{label}</dt>
+      <dd className="min-w-0 [overflow-wrap:anywhere]">{children}</dd>
+    </div>
+  );
+}
 function EntryRequestRow({
   row,
   token,
@@ -327,6 +354,11 @@ function EntryRequestRow({
   }
   const closed = row.status === "resolved" || row.status === "rejected";
   const progress = entryRequestProgress(row);
+  const objectName = (id?: string | null) =>
+    entities.find((e) => e.id === id)?.name.zh ??
+    row.context?.matches?.find((m) => m.id === id)?.name;
+  const originalUrl = row.original?.sourceUrl ?? row.sourceUrl;
+  const discovery = row.context?.discoveredAt ?? originalUrl;
   async function decide(status: EntryRequestDecision["status"]) {
     if (busy) return;
     if (status === "resolved" && intake && !entityId.trim()) {
@@ -383,9 +415,9 @@ function EntryRequestRow({
     }
   }
   return (
-    <article className="entry-request-row rounded-md border p-4">
+    <article className="entry-request-row min-w-0 rounded-xl border p-4 text-sm leading-7 [overflow-wrap:anywhere] sm:p-6">
       <div className="entry-request-row__header">
-        <h3 className="font-semibold break-words">
+        <h3 className="min-w-0 text-base font-semibold break-words">
           {row.name}{" "}
           <span
             className="text-sm font-normal text-muted-foreground"
@@ -401,107 +433,56 @@ function EntryRequestRow({
       <p className={`entry-request-row__progress entry-request-row__progress--${progress.tone}`}>
         <span className="font-medium">{progress.label}</span>
       </p>
-      <p className="mt-2 text-sm break-all">
-        {(
-          {
-            visitor: "访客",
-            directory: "厂商目录",
-            extraction: "抽取",
-            "decision-check": "决策常识",
-            "decision-evidence": "决策补证",
-          } as Record<string, string>
-        )[row.origin ?? ""] ?? "来源待复核"}{" "}
-        · {row.targetId ?? "目标待确认"} ·{" "}
-        {row.targetId
-          ? row.context?.facts?.some((f) => f.group === "目标" && f.status === "approved")
-            ? "资料已更新"
-            : row.context?.facts?.some(
-                  (f) =>
-                    f.group === "目标" && ["pending", "needs-more-evidence"].includes(f.status),
-                )
-              ? "资料审核中"
-              : "已建条目，待补资料"
-          : closed
-            ? "已结束"
-            : row.kind === "verification"
-              ? "逐项核验后确认"
-              : row.kind === "evidence"
-                ? "核对原候选缺口"
-                : row.context?.matches?.length
-                  ? "核对候选对象"
-                  : "核对来源和分类"}
+      <p className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
+        <span>{requestKindLabel(row.entityType).zh}</span>
+        <span>
+          {(
+            {
+              visitor: "访客",
+              directory: "厂商目录",
+              extraction: "抽取",
+              "decision-check": "决策常识",
+              "decision-evidence": "决策补证",
+            } as Record<string, string>
+          )[row.origin ?? ""] ?? "来源待复核"}{" "}
+        </span>
+        <span>{row.targetId ? (objectName(row.targetId) ?? "已关联对象") : "目标待确认"}</span>
+        <span>
+          {row.targetId
+            ? row.context?.facts?.some((f) => f.group === "目标" && f.status === "approved")
+              ? "资料已更新"
+              : row.context?.facts?.some(
+                    (f) =>
+                      f.group === "目标" && ["pending", "needs-more-evidence"].includes(f.status),
+                  )
+                ? "资料审核中"
+                : "已建条目，待补资料"
+            : closed
+              ? "已结束"
+              : row.kind === "verification"
+                ? "逐项核验后确认"
+                : row.kind === "evidence"
+                  ? "核对原候选缺口"
+                  : row.context?.matches?.length
+                    ? "核对候选对象"
+                    : "核对来源和分类"}
+        </span>
       </p>
-      <details className="mt-2 text-sm break-all">
-        <summary>查看来源与审核记录</summary>
-        <p>
-          原始提交 · {row.original?.name ?? row.name} · {row.original?.sourceUrl ?? row.sourceUrl} ·{" "}
-          {row.original?.reason}
-        </p>
-        <p>
-          当前名称 · {row.name} ·{" "}
-          {needsCategory(row) ? "历史分类·待确认" : requestKindLabel(row.entityType).zh}
-        </p>
-        {row.kind === "release" && (
-          <>
-            <p>
-              发现于 {row.context?.discoveredAt ?? row.original?.sourceUrl ?? row.sourceUrl} ·{" "}
-              {row.context?.documentDate ?? "日期待核对"}
-            </p>
-            <p>
-              官网 {row.context?.officialUrl ?? "待核对"} · 系列 {row.context?.familyId ?? "待核对"}{" "}
-              · {row.context?.objectType ?? "未知"} · {row.context?.excerpt ?? "原文待核对"}
-            </p>
-          </>
-        )}
-        {row.context?.matches?.map((m) => (
-          <p key={m.id}>
-            {m.name} · {m.english} · {m.vendor} · {m.familyId} · {m.type} · {m.basis} ·{" "}
-            {m.pending ? "待审" : m.status} · {m.id}
-            {!closed && !m.pending && intake && entities.some((e) => e.id === m.id) && (
-              <Button variant="outline" onClick={() => setEntityId(m.id)}>
-                选择此对象
-              </Button>
-            )}
-          </p>
-        ))}
-        {row.context?.facts?.map((f) => (
-          <p key={f.id}>
-            {f.group}事实 · {f.entityId} · {f.id} · {f.status}
-          </p>
-        ))}
-        {row.verificationParts?.map((part, i) => (
-          <p key={i}>
-            {part.text} · {part.verdict} · {part.sourceUrl} {part.note}
-          </p>
-        ))}
-      </details>
-      {closed && intake && (
-        <details className="mt-2">
-          <summary>纠正已结束请求</summary>
-          <Input
-            placeholder="填写重开理由"
-            value={reason}
-            onChange={(event) => setReason(event.target.value)}
-          />
-          <Button disabled={busy || !reason.trim()} onClick={() => void reopen()}>
-            重开请求
-          </Button>
-        </details>
+      {!closed && intake && entryRequestNextStep(row) && (
+        <p className="mt-3 text-sm">{entryRequestNextStep(row)}</p>
       )}
-      {intake && entryRequestNextStep(row) && (
-        <p className="mt-2 text-sm">{entryRequestNextStep(row)}</p>
-      )}
-      {row.autoDetail &&
+      {!closed &&
+        row.autoDetail &&
         !isBudgetWait(row) &&
         row.autoState !== "candidates" &&
-        row.autoState !== "skipped" && <p className="break-all text-sm">{row.autoDetail}</p>}
-      {isBudgetWait(row) && (
+        row.autoState !== "skipped" && <p className="mt-3 text-sm">{row.autoDetail}</p>}
+      {!closed && isBudgetWait(row) && (
         <p className="mt-2 text-sm">
           {(row.autoDetail ?? "").replace(/^因模型预算暂停而等待：/, "")}
           预算恢复后会自动处理，不需要你操作。
         </p>
       )}
-      <p className="mt-2 whitespace-pre-wrap break-words text-sm text-muted-foreground">
+      <p className="mt-4 max-w-prose whitespace-pre-wrap break-words text-sm leading-7">
         {tidyReason(row.reason)}
       </p>
       {hasOfficialPage(row) ? (
@@ -509,35 +490,149 @@ function EntryRequestRow({
           href={row.sourceUrl}
           target="_blank"
           rel="noreferrer"
-          className="mt-2 block break-all text-sm text-signal underline"
+          className="mt-2 inline-block max-w-full text-sm text-signal underline underline-offset-4"
         >
-          {row.sourceUrl}
+          查看来源 · {new URL(row.sourceUrl).hostname}
         </a>
       ) : (
         <p className="mt-2 text-sm text-muted-foreground">没有官方页面链接</p>
       )}
-      <p className="mt-2 break-all text-xs text-muted-foreground">
-        {requestKindLabel(row.entityType).zh} · 请求编号 {row.id}
-      </p>
-      {closed ? (
-        <p className="mt-2 text-sm">
-          {row.reviewerNote}
-          {linked && (
-            <a
-              className="ml-2 text-signal underline"
-              href={
-                linked.type === "model"
-                  ? `/knowledge/model/${linked.slug}`
-                  : `/knowledge/${linked.type}/${linked.slug}`
-              }
-            >
-              查看 {linked.name.zh} 资料
-            </a>
+      <details className="mt-5 border-t pt-4">
+        <summary className="cursor-pointer font-medium">查看来源与审核记录</summary>
+        <dl className="mt-4 grid gap-4 rounded-lg bg-muted/35 p-4 leading-6 sm:p-5">
+          <RecordField label="原始名称">{row.original?.name ?? row.name}</RecordField>
+          <RecordField label="当前名称">
+            {row.name} ·{" "}
+            {needsCategory(row) ? "历史分类待确认" : requestKindLabel(row.entityType).zh}
+          </RecordField>
+          {row.original?.reason && row.original.reason !== row.reason && (
+            <RecordField label="原始说明">{row.original.reason}</RecordField>
           )}
-        </p>
+          {originalUrl && <RecordField label="提交链接">{originalUrl}</RecordField>}
+          {row.kind === "release" && (
+            <>
+              {discovery !== originalUrl && <RecordField label="发现来源">{discovery}</RecordField>}
+              <RecordField label="文档日期">{row.context?.documentDate ?? "待核对"}</RecordField>
+              <RecordField label="官网">{row.context?.officialUrl ?? "待核对"}</RecordField>
+              <RecordField label="所属系列">
+                {objectName(row.context?.familyId) ?? "待核对"}
+              </RecordField>
+              <RecordField label="对象类型">
+                {recordLabels[row.context?.objectType ?? ""] ?? row.context?.objectType ?? "待核对"}
+              </RecordField>
+              <RecordField label="原文片段">{row.context?.excerpt ?? "待核对"}</RecordField>
+            </>
+          )}
+          {row.context?.matches?.map((m) => (
+            <RecordField key={m.id} label="匹配对象">
+              <div className="space-y-2">
+                <p className="font-medium">
+                  {m.name}
+                  {m.english && m.english !== m.name && `（${m.english}）`}
+                </p>
+                <p className="text-muted-foreground">
+                  {[
+                    m.vendor,
+                    objectName(m.familyId),
+                    recordLabels[m.type] ?? m.type,
+                    m.pending ? "待审核" : (recordLabels[m.status] ?? m.status),
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </p>
+                <p>匹配依据 · {m.basis}</p>
+                {!closed && !m.pending && intake && entities.some((e) => e.id === m.id) && (
+                  <Button variant="outline" onClick={() => setEntityId(m.id)}>
+                    选择此对象
+                  </Button>
+                )}
+              </div>
+            </RecordField>
+          ))}
+          {row.context?.facts?.map((f) => (
+            <RecordField key={f.id} label={f.group + "事实"}>
+              {objectName(f.entityId) ?? "对象待确认"} · {recordLabels[f.status] ?? f.status}
+            </RecordField>
+          ))}
+          {row.verificationParts?.map((part, i) => (
+            <RecordField key={i} label={`核验项 ${i + 1}`}>
+              <p>{part.text}</p>
+              <p>
+                {recordLabels[part.verdict] ?? part.verdict} {part.note}
+              </p>
+              <p>{part.sourceUrl}</p>
+            </RecordField>
+          ))}
+          {closed && row.autoDetail && <RecordField label="自动处理">{row.autoDetail}</RecordField>}
+          <RecordField label="关联编号">
+            <details>
+              <summary className="cursor-pointer text-muted-foreground">查看请求和对象编号</summary>
+              <div className="mt-2 space-y-2 text-xs leading-6">
+                <p>
+                  请求编号 · <code className="select-all">{row.id}</code>
+                </p>
+                {row.targetId && <p>关联目标 · {row.targetId}</p>}
+                {row.context?.familyId && <p>所属系列 · {row.context.familyId}</p>}
+                {row.context?.matches?.map((m) => (
+                  <p key={m.id}>
+                    {m.name} · {m.id} {m.familyId}
+                  </p>
+                ))}
+                {row.context?.facts?.map((f) => (
+                  <p key={f.id}>
+                    {f.group}事实 · {f.id} {f.entityId}
+                  </p>
+                ))}
+              </div>
+            </details>
+          </RecordField>
+        </dl>
+      </details>
+      {closed ? (
+        <>
+          {(row.reviewerNote || linked) && (
+            <p className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+              {row.reviewerNote}
+              {linked && (
+                <a
+                  className="text-signal underline underline-offset-4"
+                  href={
+                    linked.type === "model"
+                      ? `/knowledge/model/${linked.slug}`
+                      : `/knowledge/${linked.type}/${linked.slug}`
+                  }
+                >
+                  查看 {linked.name.zh} 资料
+                </a>
+              )}
+            </p>
+          )}
+          {intake && (
+            <details className="mt-4 border-t pt-4">
+              <summary className="cursor-pointer font-medium">纠正已结束请求</summary>
+              <div className="mt-5 grid items-end gap-5 sm:grid-cols-[minmax(0,1fr)_auto]">
+                <label className="grid gap-3 text-sm">
+                  重开理由
+                  <Input
+                    placeholder="说明需要重新核对的内容"
+                    value={reason}
+                    onChange={(event) => setReason(event.target.value)}
+                  />
+                </label>
+                <Button
+                  variant="outline"
+                  disabled={busy || !reason.trim()}
+                  onClick={() => void reopen()}
+                >
+                  重开请求
+                </Button>
+              </div>
+            </details>
+          )}
+        </>
       ) : (
         <details
-          className="entry-request-row__review mt-3"
+          className="entry-request-row__review mt-5 border-t pt-4"
           open={open}
           onToggle={(event) => setOpen(event.currentTarget.open)}
         >
@@ -548,7 +643,7 @@ function EntryRequestRow({
                 ? "手动处理（预算恢复后会自动处理）"
                 : "手动处理（通常不需要）"}
           </summary>
-          <fieldset disabled={busy} className="mt-3 space-y-2">
+          <fieldset disabled={busy} className="mt-5 min-w-0 space-y-4">
             <label htmlFor={`note-${row.id}`} className="block text-sm">
               处理依据（不收录、整项核验或暂无法补齐时必填）
             </label>
@@ -625,11 +720,11 @@ function EntryRequestRow({
                   (canRetryAutomation(row) ||
                     row.status === "pending" ||
                     row.status === "in-review") && (
-                    <div className="space-y-2 rounded-md border border-dashed p-3">
+                    <div className="space-y-5 rounded-lg bg-muted/35 p-5">
                       <label className="block text-sm">
                         名称（按官方页原文写，自动建条目要用它）
                         <Input
-                          className="mt-1"
+                          className="mt-3"
                           value={retryName}
                           maxLength={120}
                           onChange={(event) => setRetryName(event.target.value)}
@@ -640,7 +735,7 @@ function EntryRequestRow({
                           ? "条目分类（这条的分类不能自动建条目，必须选一个）"
                           : `条目分类（当前：${requestKindLabel(row.entityType).zh}）`}
                         <select
-                          className="entry-request-row__entity mt-1"
+                          className="entry-request-row__entity mt-3"
                           value={category}
                           onChange={(event) => setCategory(event.target.value as typeof category)}
                         >
@@ -685,6 +780,7 @@ function EntryRequestRow({
                 )}
                 {(row.kind === "verification" || row.kind === "release") && (
                   <select
+                    className="entry-request-row__entity"
                     aria-label="结论"
                     value={decision}
                     onChange={(e) => setDecision(e.target.value)}
