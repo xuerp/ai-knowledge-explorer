@@ -731,11 +731,16 @@ export const adminApi = {
       token,
     ),
   auditRequests: (token: string, offset: number) =>
-    request<{ id: string; basis: string; state: string; next: string }[]>(
-      `/api/v2/admin/entry-requests/audit?offset=${offset}`,
-      {},
-      token,
-    ),
+    request<
+      {
+        id: string;
+        name?: string;
+        kind?: import("./entry-request-types").EntryRequestKind;
+        basis: string;
+        state: string;
+        next: string;
+      }[]
+    >(`/api/v2/admin/entry-requests/audit?offset=${offset}`, {}, token),
   reopenRequest: (token: string, id: string, version: number, reviewerNote: string) =>
     request<import("./entry-request-types").EntryRequestView>(
       `/api/v2/admin/entry-requests/${encodeURIComponent(id)}/reopen`,

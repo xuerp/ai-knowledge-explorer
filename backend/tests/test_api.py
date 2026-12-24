@@ -1639,7 +1639,7 @@ def test_automation_extraction_failure_does_not_block_the_next_snapshot(
         extraction_api_url="https://provider.example/v1/chat/completions",
         extraction_api_key="test-provider-key",
         extraction_model="test-structured-model",
-        auto_extraction_max_snapshots_per_cycle=2,
+        auto_extraction_max_snapshots_per_cycle=3,
     )
     extraction_calls: list[str] = []
 
@@ -1659,7 +1659,7 @@ def test_automation_extraction_failure_does_not_block_the_next_snapshot(
     monkeypatch.setattr(StructuredExtractionService, "extract", extract_with_first_failure)
     with TestClient(create_app(settings)) as automatic_client:
         admin_headers = {"X-Admin-Token": "test-admin-token"}
-        for suffix in ("one", "two"):
+        for suffix in ("one", "two", "three"):
             source_id = f"source-isolated-{suffix}"
             created = automatic_client.post(
                 "/api/v2/admin/sources",
@@ -1691,10 +1691,12 @@ def test_automation_extraction_failure_does_not_block_the_next_snapshot(
         )
         assert response.status_code == 200
         extraction = response.json()["result"]["extraction"]
-        assert extraction["planned"] == 2
-        assert extraction["processed"] == 1
+        assert extraction["planned"] == 3
+        assert extraction["processed"] == 2
         assert extraction["failed"] == 1
-        assert len(extraction_calls) == 2
+        assert len(extraction_calls) == 3
+        assert extraction["errors"][0]["sourceTitle"].startswith("Isolated extraction source")
+        assert datetime.fromisoformat(extraction["errors"][0]["retryAt"]) > datetime.now(UTC)
 
 
 def test_automation_only_auto_approves_strictly_grounded_low_ambiguity_relations(

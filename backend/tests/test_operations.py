@@ -30,12 +30,30 @@ def test_worker_heartbeat_cycle_history_and_stale_detection(tmp_path: Path):
             "scheduled",
             now=started + timedelta(seconds=1),
         )
+        session.add(
+            SourceRecord(
+                id="sample",
+                title="示例文档",
+                url="https://example.com",
+                publisher="Example",
+                created_at=started,
+                failure_kind="timeout",
+                next_fetch_at=started + timedelta(minutes=15),
+            )
+        )
+        session.commit()
         status = service.complete_cycle(
             session,
             "scheduler",
             run_id,
             {
-                "ingestion": {"due": 2, "succeeded": 1, "unchanged": 0, "failed": 1},
+                "ingestion": {
+                    "due": 2,
+                    "succeeded": 1,
+                    "unchanged": 0,
+                    "failed": 1,
+                    "failedSourceIds": ["sample"],
+                },
                 "digests": {"recipients": 0, "messagesQueued": 0},
                 "emailDelivery": {
                     "configured": False,
@@ -58,7 +76,7 @@ def test_worker_heartbeat_cycle_history_and_stale_detection(tmp_path: Path):
         assert healthy.worker is not None
         assert healthy.worker.last_cycle_status == "partial"
         assert healthy.worker.consecutive_failures == 1
-        assert "failed items" in (healthy.worker.last_error or "")
+        assert healthy.worker.last_error == "信源采集失败 1 项"
         assert healthy.worker.next_cycle_at is not None
         assert healthy.worker.next_cycle_at.replace(tzinfo=UTC) == started + timedelta(minutes=15)
         assert healthy.recent_runs[0].duration_ms == 2000
@@ -66,6 +84,15 @@ def test_worker_heartbeat_cycle_history_and_stale_detection(tmp_path: Path):
         ingestion = healthy.recent_runs[0].result["ingestion"]
         assert isinstance(ingestion, dict)
         assert ingestion["failed"] == 1
+        assert ingestion["errors"] == [
+            {
+                "sourceId": "sample",
+                "sourceTitle": "示例文档",
+                "kind": "timeout",
+                "paused": False,
+                "retryAt": "2026-08-09T01:15:00+00:00",
+            }
+        ]
 
         stale = service.diagnostics(
             session,

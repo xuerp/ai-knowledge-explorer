@@ -2,12 +2,108 @@ import { Activity } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 
-import { type OperationsDiagnostics, type OutboxEntry } from "@/services/admin-api";
+import {
+  type AutomationRun,
+  type OperationsDiagnostics,
+  type OutboxEntry,
+} from "@/services/admin-api";
 
 import { FreshnessPanel } from "./FreshnessPanel";
 import { DiagnosticCard, QueueMetric, StatusBadge } from "./shared";
 import { statusLabel, workerStateLabel } from "./review-status";
 import { asRecord, numberValue, stringValue, formatTime, formatDuration } from "@/lib/format";
+
+const genericFailure = "One or more automatic tasks reported failed items.";
+const fetchReasons: Record<string, string> = {
+  timeout: "访问超时",
+  blocked: "网站拒绝访问",
+  redirect: "页面重定向异常",
+  allowlist: "地址未通过访问检查",
+  content: "页面内容无法读取",
+  "rate-limited": "网站限制访问频率",
+  upstream: "来源服务器异常",
+  network: "网络连接失败",
+  unknown: "未识别的采集错误",
+};
+
+function FailureDetails({ run }: { run: AutomationRun }) {
+  const ingestion = asRecord(run.result?.ingestion);
+  const extraction = asRecord(run.result?.extraction);
+  const delivery = asRecord(run.result?.emailDelivery);
+  const errors = asRecord(run.result?.errors);
+  const failures: { stage: string; title: string; reason: string; retry: string }[] = [];
+  for (const [stage, summary] of [
+    ["信源采集", ingestion],
+    ["事实抽取", extraction],
+  ] as const) {
+    const items = Array.isArray(summary?.errors)
+      ? summary.errors
+      : Array.isArray(summary?.failedSourceIds)
+        ? summary.failedSourceIds.map((sourceId) => ({ sourceId }))
+        : [];
+    for (const item of items) {
+      const row = asRecord(item);
+      const at = stringValue(row, "retryAt", "");
+      failures.push({
+        stage,
+        title: stringValue(row, "sourceTitle", stringValue(row, "sourceId", "未知信源")),
+        reason:
+          fetchReasons[stringValue(row, "kind", "")] ?? stringValue(row, "error", "未记录具体原因"),
+        retry: row?.paused
+          ? "已暂停自动采集，需人工处理"
+          : at
+            ? `最早可重试时间 ${formatTime(at)}`
+            : "未记录重试时间",
+      });
+    }
+    if (!items.length && numberValue(summary, "failed"))
+      failures.push({
+        stage,
+        title: `${numberValue(summary, "failed")} 项`,
+        reason: "未记录信源明细",
+        retry: "",
+      });
+  }
+  if (numberValue(delivery, "failed"))
+    failures.push({
+      stage: "邮件投递",
+      title: `${numberValue(delivery, "failed")} 封`,
+      reason: "请在邮件重试明细中核对原因和下次投递时间",
+      retry: "",
+    });
+  const names: Record<string, string> = {
+    ingestion: "信源采集",
+    extraction: "事实抽取",
+    digests: "摘要生成",
+    emailDelivery: "邮件投递",
+  };
+  for (const [key, value] of Object.entries(errors ?? {})) {
+    if (typeof value === "string")
+      failures.push({ stage: names[key] ?? key, title: "", reason: value, retry: "" });
+  }
+  if (!failures.length)
+    return run.error ? (
+      <p className="mt-3 text-sm text-conflict [overflow-wrap:anywhere]">
+        {run.error === genericFailure ? "部分任务失败，旧记录未提供明细。" : run.error}
+      </p>
+    ) : null;
+  return (
+    <ul className="mt-4 divide-y divide-conflict/15 rounded-lg bg-conflict/5 px-4 text-sm leading-6 [overflow-wrap:anywhere]">
+      {failures.map((failure, index) => (
+        <li key={index} className="grid gap-2 py-4 sm:grid-cols-[8rem_minmax(0,1fr)] sm:gap-5">
+          <strong className="font-medium text-conflict">{failure.stage}失败</strong>
+          <div className="min-w-0 space-y-1">
+            {failure.title && <p className="font-medium">{failure.title}</p>}
+            <p>{failure.reason}</p>
+            {failure.retry && (
+              <p className="text-xs leading-5 text-muted-foreground">{failure.retry}</p>
+            )}
+          </div>
+        </li>
+      ))}
+    </ul>
+  );
+}
 
 export function OperationsPanel({
   operations,
@@ -44,11 +140,6 @@ export function OperationsPanel({
     typeof extraction?.pipelineVersion === "string"
       ? extraction.pipelineVersion
       : "旧版或未记录管线";
-  const extractionErrors = Array.isArray(extraction?.errors)
-    ? extraction.errors
-        .map((value) => asRecord(value))
-        .filter((value): value is Record<string, unknown> => value !== null)
-    : [];
   const extractionQuota = describeExtractionQuota(extraction);
   const digests = asRecord(latest?.result?.digests);
   const delivery = asRecord(latest?.result?.emailDelivery);
@@ -116,7 +207,11 @@ export function OperationsPanel({
                 下次周期：{worker.nextCycleAt ? formatTime(worker.nextCycleAt) : "正在运行或未计划"}
               </div>
               {worker.lastError && (
-                <p className="mt-2 line-clamp-3 text-xs text-conflict">{worker.lastError}</p>
+                <p className="mt-4 text-sm leading-6 text-conflict [overflow-wrap:anywhere]">
+                  {worker.lastError === genericFailure
+                    ? "部分任务失败，请查看周期明细。"
+                    : worker.lastError}
+                </p>
               )}
             </>
           ) : (
@@ -149,27 +244,27 @@ export function OperationsPanel({
                 </span>
               </div>
               {latest.result ? (
-                <div className="mt-3 space-y-1 text-xs leading-5 text-muted-foreground">
+                <div className="mt-4 space-y-3 text-sm leading-6 text-muted-foreground">
                   <div>
                     采集：到期 {numberValue(ingestion, "due")} · 成功{" "}
                     {numberValue(ingestion, "succeeded")} · 失败 {numberValue(ingestion, "failed")}
                   </div>
                   <div>
-                    抽取：{extractionPipelineVersion} · 计划 {numberValue(extraction, "planned")} ·
-                    完成 {numberValue(extraction, "processed")} · 候选{" "}
-                    {numberValue(extraction, "candidatesCreated")} · 合并/跳过重复{" "}
-                    {numberValue(extraction, "duplicatesSkipped")} · 自动批准{" "}
-                    {numberValue(extraction, "relationsAutoApproved")} · 新收录模型{" "}
-                    {numberValue(extraction, "newModelsAutoCreated")} · 失败{" "}
+                    抽取：计划 {numberValue(extraction, "planned")} · 完成{" "}
+                    {numberValue(extraction, "processed")} · 候选{" "}
+                    {numberValue(extraction, "candidatesCreated")} · 失败{" "}
                     {numberValue(extraction, "failed")}
                   </div>
+                  <details>
+                    <summary className="cursor-pointer">抽取明细</summary>
+                    <p className="mt-2">
+                      {extractionPipelineVersion} · 过滤 {numberValue(extraction, "filtered")} ·
+                      合并/跳过重复 {numberValue(extraction, "duplicatesSkipped")} · 自动批准{" "}
+                      {numberValue(extraction, "relationsAutoApproved")} · 新收录模型{" "}
+                      {numberValue(extraction, "newModelsAutoCreated")}
+                    </p>
+                  </details>
                   {extractionQuota ? <div>{extractionQuota}</div> : null}
-                  {extractionErrors.map((failure, index) => (
-                    <div key={`${String(failure.sourceId)}-${index}`} className="text-conflict">
-                      抽取失败：{stringValue(failure, "sourceId", "未知信源")} ·{" "}
-                      {stringValue(failure, "error", "未记录原因")}
-                    </div>
-                  ))}
                   <div>
                     摘要：收件人 {numberValue(digests, "recipients")} · 新增邮件{" "}
                     {numberValue(digests, "messagesQueued")}
@@ -186,9 +281,6 @@ export function OperationsPanel({
                     : "本周期没有可用汇总。"}
                 </p>
               )}
-              {latest.error && (
-                <p className="mt-2 line-clamp-3 text-xs text-conflict">{latest.error}</p>
-              )}
               <div className="mt-2 text-xs text-muted-foreground">
                 {formatTime(latest.startedAt)}
               </div>
@@ -199,6 +291,7 @@ export function OperationsPanel({
         </DiagnosticCard>
       </div>
 
+      {latest && <FailureDetails run={latest} />}
       <FreshnessPanel freshness={operations.freshness} />
 
       {operations.recentRuns.length > 0 && (
@@ -206,16 +299,17 @@ export function OperationsPanel({
           <h3 className="text-sm font-medium">最近周期</h3>
           <div className="mt-2 divide-y divide-border">
             {operations.recentRuns.slice(0, 5).map((run) => (
-              <div key={run.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
-                <div>
-                  <div className="font-mono text-xs">{run.id}</div>
-                  <div className="mt-1 text-xs text-muted-foreground">
+              <details key={run.id} className="py-4">
+                <summary className="cursor-pointer">
+                  <span className="mr-4 text-sm leading-7">
                     {formatTime(run.startedAt)} · {run.trigger === "scheduled" ? "自动" : "手动"} ·{" "}
                     {formatDuration(run.durationMs)}
-                  </div>
-                </div>
-                <StatusBadge label={statusLabel(run.status)} status={run.status} />
-              </div>
+                  </span>
+                  <StatusBadge label={statusLabel(run.status)} status={run.status} />
+                </summary>
+                {run.id !== latest?.id && <FailureDetails run={run} />}
+                <p className="mt-3 break-all text-xs text-muted-foreground">周期编号 {run.id}</p>
+              </details>
             ))}
           </div>
         </div>
