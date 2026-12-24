@@ -63,10 +63,9 @@ export function ReviewQueuePanel({ context }: { context: ReviewViewModel }) {
   return (
     <>
       <section id="review-queue" className="scroll-mt-6 space-y-3 [overflow-wrap:anywhere]">
-        <FilterPreview context={context} />
+        <FilterPreview context={context} title="待审核队列" />
         <div className="space-y-3">
           <div>
-            <h2 className="font-serif text-2xl font-semibold">待审核队列</h2>
             <p className="mt-1 text-sm text-muted-foreground">
               当前待处理 {pendingQueue.length}{" "}
               条。缺实体或缺证据才算“无效”，可以清理。有原文但没同时逐字写明主体和取值的，留在“需核对原文”。

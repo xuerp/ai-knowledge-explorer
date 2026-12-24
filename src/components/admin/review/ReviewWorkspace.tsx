@@ -213,7 +213,7 @@ export function ReviewWorkspace() {
 
   return (
     <AppShell>
-      <main className="mx-auto max-w-7xl space-y-7 px-4 py-8 md:px-6">
+      <main className="review-workspace mx-auto max-w-7xl space-y-3 px-4 py-5 md:px-6">
         <header className="flex flex-wrap items-start justify-between gap-4">
           <div>
             <div className="text-xs font-medium uppercase tracking-widest text-signal">
@@ -279,21 +279,21 @@ export function ReviewWorkspace() {
         )}
         <nav
           aria-label="后台功能"
-          className="grid grid-cols-3 gap-1 border-b border-border pb-2 sm:flex sm:flex-wrap"
+          className="grid grid-cols-3 gap-1 border-b border-border pb-1.5 sm:flex sm:flex-wrap"
         >
           {sections.map(([id, label]) => (
             <button
               key={id}
               type="button"
               aria-current={section === id ? "page" : undefined}
-              className="rounded-md px-1 py-2 text-sm text-muted-foreground sm:px-3 hover:bg-muted aria-[current=page]:bg-signal/10 aria-[current=page]:font-semibold aria-[current=page]:text-signal"
+              className="rounded-md px-1 py-2 text-sm text-muted-foreground sm:px-2.5 hover:bg-muted aria-[current=page]:bg-signal/10 aria-[current=page]:font-semibold aria-[current=page]:text-signal"
               onClick={() => setSection(id)}
             >
               {label}
             </button>
           ))}
         </nav>
-        <div hidden={section !== "queue"} className="space-y-5">
+        <div hidden={section !== "queue"} className="space-y-4">
           <ReviewQueuePanel context={context} />
           <ReviewRiskPanel context={context} />
         </div>
@@ -316,7 +316,7 @@ export function ReviewWorkspace() {
           </p>
         ) : (
           <>
-            <div hidden={section !== "sources"} className="space-y-5">
+            <div hidden={section !== "sources"} className="space-y-4">
               {user.role === "admin" && (
                 <Button variant="outline" onClick={() => run("ingestion")} disabled={busy}>
                   <RefreshCw />
@@ -341,7 +341,7 @@ export function ReviewWorkspace() {
             <div hidden={section !== "specs"}>
               <SpecUpdatesPanel token={token} canAdopt={user.role === "admin"} />
             </div>
-            <div hidden={section !== "audit"} className="space-y-5">
+            <div hidden={section !== "audit"} className="space-y-4">
               {workspace.claimEntityAudit?.missingOrInvalidCount === 0 &&
                 workspace.relationClaimAudit?.repairableCount === 0 &&
                 workspace.relationClaimAudit.manualReviewCount === 0 && (
@@ -350,10 +350,10 @@ export function ReviewWorkspace() {
               <ClaimEntityAuditPanel context={context} />
               <RelationAuditPanel context={context} />
             </div>
-            <div hidden={section !== "quality"} className="space-y-5">
+            <div hidden={section !== "quality"} className="space-y-4">
               <QualityPanel context={context} />
             </div>
-            <div hidden={section !== "operations"} className="space-y-5">
+            <div hidden={section !== "operations"} className="space-y-4">
               <section className="grid gap-3 sm:grid-cols-5">
                 <Metric label="待审核任务" value={pendingQueue.length} />
                 <Metric label="已登记信源" value={workspace.sources.length} />

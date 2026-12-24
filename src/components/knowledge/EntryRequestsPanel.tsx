@@ -123,15 +123,10 @@ export function EntryRequestsPanel({
   }, []);
   return (
     <section className="paper-card entry-requests-panel p-5" aria-labelledby="entry-requests-title">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h2 id="entry-requests-title" className="text-xl font-semibold">
-            知识维护请求
-          </h2>
-          <p className="mt-2 text-sm leading-6 text-muted-foreground">
-            选择“需要人工处理”可集中查看待办。已结束的请求保留在列表中，每页 5 条。
-          </p>
-        </div>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 id="entry-requests-title" className="text-xl font-semibold">
+          知识维护请求
+        </h2>
         <Button
           variant="outline"
           disabled={busy}
@@ -143,6 +138,9 @@ export function EntryRequestsPanel({
           刷新请求
         </Button>
       </div>
+      <p className="mt-1 text-sm leading-6 text-muted-foreground">
+        选择“需要人工处理”可集中查看待办。已结束的请求保留在列表中，每页 5 条。
+      </p>
       <RequestAudit token={token} />
       {kind === "release" && <ModelInventory token={token} />}
       <p className="entry-requests-panel__workflow">
@@ -207,7 +205,7 @@ export function EntryRequestsPanel({
             : "尚无收录请求。成功提交后会保存在这里；可刷新查看。"}
         </p>
       ) : (
-        <div className="mt-6 space-y-6">
+        <div className="mt-4 space-y-3">
           {visible.map((row) => (
             <EntryRequestRow
               key={`${row.id}-${row.status}`}
@@ -419,25 +417,29 @@ function EntryRequestRow({
     }
   }
   return (
-    <article className="entry-request-row min-w-0 rounded-xl border p-4 text-sm leading-7 [overflow-wrap:anywhere] sm:p-6">
+    <article className="entry-request-row min-w-0 rounded-lg border p-3 text-sm leading-6 [overflow-wrap:anywhere] sm:p-4">
       <div className="entry-request-row__header">
-        <h3 className="min-w-0 text-base font-semibold break-words">
-          {row.name}{" "}
+        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+          <h3 className="min-w-0 text-base font-semibold break-words">
+            {row.name}{" "}
+            <span
+              className="text-sm font-normal text-muted-foreground"
+              title={entryRequestKindHints[row.kind]}
+            >
+              · {entryRequestKindLabels[row.kind]}
+            </span>
+          </h3>
           <span
-            className="text-sm font-normal text-muted-foreground"
-            title={entryRequestKindHints[row.kind]}
+            className={`entry-request-row__progress entry-request-row__progress--${progress.tone}`}
           >
-            · {entryRequestKindLabels[row.kind]}
+            {progress.label}
           </span>
-        </h3>
+        </div>
         <time className="text-sm text-muted-foreground" dateTime={row.createdAt}>
           {new Date(row.createdAt).toLocaleString("zh-CN")}
         </time>
       </div>
-      <p className={`entry-request-row__progress entry-request-row__progress--${progress.tone}`}>
-        <span className="font-medium">{progress.label}</span>
-      </p>
-      <p className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
+      <p className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
         <span>{requestKindLabel(row.entityType).zh}</span>
         <span>
           {(
@@ -492,22 +494,20 @@ function EntryRequestRow({
           {subtype && !subtype.types.length && " · 缺少兼容类型，请保留待分类"}
         </p>
       )}
-      <p className="mt-4 max-w-prose whitespace-pre-wrap break-words text-sm leading-7">
-        {tidyReason(row.reason)}
-      </p>
+      <p className="mt-2 whitespace-pre-wrap break-words">{tidyReason(row.reason)}</p>
       {hasOfficialPage(row) ? (
         <a
           href={row.sourceUrl}
           target="_blank"
           rel="noreferrer"
-          className="mt-2 inline-block max-w-full text-sm text-signal underline underline-offset-4"
+          className="mt-1 inline-block max-w-full text-sm text-signal underline underline-offset-4"
         >
           查看来源 · {new URL(row.sourceUrl).hostname}
         </a>
       ) : (
         <p className="mt-2 text-sm text-muted-foreground">没有官方页面链接</p>
       )}
-      <details className="mt-5 border-t pt-4">
+      <details className="mt-3 border-t pt-2.5">
         <summary className="cursor-pointer font-medium">查看来源与审核记录</summary>
         <dl className="mt-4 grid gap-4 rounded-lg bg-muted/35 p-4 leading-6 sm:p-5">
           <RecordField label="原始名称">{row.original?.name ?? row.name}</RecordField>
@@ -618,9 +618,9 @@ function EntryRequestRow({
             </p>
           )}
           {intake && (
-            <details className="mt-4 border-t pt-4">
+            <details className="mt-2.5 border-t pt-2.5">
               <summary className="cursor-pointer font-medium">纠正已结束请求</summary>
-              <div className="mt-5 grid items-end gap-5 sm:grid-cols-[minmax(0,1fr)_auto]">
+              <div className="mt-3 grid items-end gap-3 sm:grid-cols-[minmax(0,1fr)_auto]">
                 <label className="grid gap-3 text-sm">
                   重开理由
                   <Input
@@ -642,7 +642,7 @@ function EntryRequestRow({
         </>
       ) : (
         <details
-          className="entry-request-row__review mt-5 border-t pt-4"
+          className="entry-request-row__review mt-3 border-t pt-2.5"
           open={open}
           onToggle={(event) => setOpen(event.currentTarget.open)}
         >

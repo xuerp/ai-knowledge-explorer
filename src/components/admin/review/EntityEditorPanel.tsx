@@ -73,7 +73,7 @@ export function EntityEditorPanel({ token }: { token: string }) {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="font-serif text-2xl font-semibold">编辑条目</h2>
-          <p className="mt-2 max-w-3xl text-sm text-muted-foreground">
+          <p className="mt-1 text-sm text-muted-foreground">
             切换分栏会保留修改。保存时一起提交已改字段并记入审计日志，不影响已发布的事实和资料正文。
           </p>
         </div>
