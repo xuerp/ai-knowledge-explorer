@@ -2,6 +2,7 @@ import type { EntryRequestCategory } from "@/domain/taxonomy";
 
 export type EntryRequestStatus = "pending" | "in-review" | "resolved" | "rejected";
 export interface EntryRequestPayload {
+  directoryIntent?: { directoryId: string | null; subtypeId: string | null };
   requestId: string;
   name: string;
   /** A browse category from the taxonomy, or an older kind on requests saved before it. */
@@ -28,6 +29,7 @@ export interface EntryRequestView
   original?: { name?: string; sourceUrl?: string; entityType?: string; reason?: string };
   origin?: string | null;
   context?: {
+    directoryIntent?: EntryRequestPayload["directoryIntent"];
     manualReview?: boolean;
     dimensions?: string[];
     progress?: string;
@@ -98,6 +100,7 @@ export interface EntryModelDraft {
   exists: boolean;
 }
 export interface EntryModelCreate {
+  directory?: import("@/domain/types").EntityDirectory;
   version: number;
   name: string;
   familyId: string;
@@ -105,6 +108,7 @@ export interface EntryModelCreate {
   reviewerNote?: string;
 }
 export interface EntryEntityCreate {
+  directory?: import("@/domain/types").EntityDirectory;
   version: number;
   name: string;
   category: string;

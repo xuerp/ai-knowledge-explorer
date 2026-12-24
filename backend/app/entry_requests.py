@@ -18,7 +18,23 @@ from .schemas import CamelModel
 EntryRequestStatus = Literal["pending", "in-review", "resolved", "rejected"]
 
 
+class DirectoryIntent(CamelModel):
+    directory_id: str | None = None
+    subtype_id: str | None = None
+
+
 class EntryRequestCreate(CamelModel):
+    directory_intent: DirectoryIntent | None = None
+
+    @field_validator("directory_intent")
+    @classmethod
+    def valid_intent(cls, value):
+        from .entity_directory import definition
+
+        if value and (value.directory_id or value.subtype_id):
+            definition(value.directory_id, value.subtype_id)
+        return value
+
     request_id: UUID
     name: str = Field(min_length=2, max_length=120)
     # One of entity_taxonomy.v1.json "requestKinds"; the older kinds stay accepted
@@ -251,7 +267,19 @@ def create_entry_request(session: Session, payload: EntryRequestCreate) -> Entry
         row = EntryRequestRecord(
             id=request_id, **values, status="pending", created_at=datetime.now(UTC), version=1
         )
-        session.add(row.remember("visitor", "visitor"))
+        context = {}
+        if payload.directory_intent:
+            intent = payload.directory_intent.model_dump(by_alias=True)
+            context["directoryIntent"] = intent
+            if (
+                intent["directoryId"] != "models"
+                or row.entity_type != "model"
+                or intent["subtypeId"] == "family"
+            ):
+                context["manualReview"] = True
+                row.auto_state = "no-evidence"
+                row.auto_detail = "请人工确认目录及可兼容的实体类型"
+        session.add(row.remember("visitor", "visitor", **context))
         try:
             session.commit()
             return receipt(row).model_copy(
@@ -269,6 +297,11 @@ def create_entry_request(session: Session, payload: EntryRequestCreate) -> Entry
     if existing.kind and existing.kind != "visitor":
         raise HTTPException(409, "请求编号已使用")
     original = json.loads(existing.original_json or "{}")
+    intent = payload.directory_intent
+    if json.loads(existing.context_json or "{}").get("directoryIntent") != (
+        intent.model_dump(by_alias=True) if intent else None
+    ):
+        raise HTTPException(409, "请求编号已用于其他目录意向")
     if any(
         original.get(
             {"source_url": "sourceUrl", "entity_type": "entityType"}.get(key, key),
@@ -478,7 +511,15 @@ def retry_entry_request(
         if existing and existing.id != row.id:
             raise HTTPException(409, "该对象已有在途请求")
         row.active_key = stable_key(context.get("vendor"), row.name)
-    if matches(session, row.name):
+    intent = context.get("directoryIntent")
+    if matches(session, row.name) or (
+        intent
+        and (
+            intent.get("directoryId") != "models"
+            or row.entity_type != "model"
+            or intent.get("subtypeId") == "family"
+        )
+    ):
         context["manualReview"] = True
     row.context_json = json.dumps(context)
     row.status = "pending"

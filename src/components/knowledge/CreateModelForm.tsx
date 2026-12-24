@@ -1,3 +1,5 @@
+import { DirectoryFields } from "@/components/knowledge/DirectoryFields";
+import type { EntityDirectory } from "@/domain/types";
 import { useEffect, useState } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -27,6 +29,7 @@ export function CreateModelForm({
   const [familyId, setFamilyId] = useState("");
   const [officialUrl, setOfficialUrl] = useState("");
   const [error, setError] = useState("");
+  const [directory, setDirectory] = useState<EntityDirectory | null>(null);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -64,6 +67,7 @@ export function CreateModelForm({
       onCreated(
         await adminApi.createRequestedModel(token, row.id, {
           version: row.version,
+          ...(directory && { directory }),
           name: name.trim(),
           familyId,
           officialUrl: officialUrl.trim(),
@@ -137,6 +141,7 @@ export function CreateModelForm({
       <p className="text-xs text-muted-foreground">
         只建最小条目，参数和价格等事实会在之后的抽取里进入待审核队列。
       </p>
+      <DirectoryFields value={directory} onChange={setDirectory} kind={"model"} />
       {error && <p className="text-sm text-destructive">{error}</p>}
       <div className="flex flex-wrap gap-2">
         <Button type="button" onClick={create} disabled={draft.exists}>

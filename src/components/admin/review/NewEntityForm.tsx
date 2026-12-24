@@ -1,3 +1,5 @@
+import { DirectoryFields } from "@/components/knowledge/DirectoryFields";
+import type { EntityDirectory } from "@/domain/types";
 import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -30,6 +32,7 @@ export function NewEntityForm({
   const [nameZh, setNameZh] = useState("");
   const [familyId, setFamilyId] = useState("");
   const [error, setError] = useState("");
+  const [directory, setDirectory] = useState<EntityDirectory | null>(null);
   const [busy, setBusy] = useState(false);
   const definition = categoryDefinition(category);
   const families = entities
@@ -49,6 +52,7 @@ export function NewEntityForm({
       onCreated(
         await adminApi.createEntity(token, {
           fields: {
+            ...(directory && { directory }),
             nameEn: nameEn.trim(),
             nameZh: nameZh.trim() || nameEn.trim(),
             category,
@@ -146,6 +150,7 @@ export function NewEntityForm({
       <p className="entity-editor__hint mt-3">
         只建最小条目。建好后在编辑表单里补充其他字段；参数、价格等事实仍走抽取和审核。
       </p>
+      <DirectoryFields value={directory} onChange={setDirectory} kind={type} />
       {error && (
         <p role="alert" className="mt-3 text-sm text-destructive">
           {error}

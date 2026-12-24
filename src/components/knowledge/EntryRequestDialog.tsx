@@ -14,13 +14,17 @@ import { Textarea } from "@/components/ui/textarea";
 import { useApp } from "@/lib/app-state";
 import { userApi } from "@/services/user-api";
 import type { EntryRequestPayload, EntryRequestReceipt } from "@/services/entry-request-types";
-import { ENTRY_REQUEST_KINDS, REQUEST_EXAMPLES, requestKindLabel } from "@/domain/taxonomy";
+import { DIRECTORIES } from "@/domain/taxonomy";
 
 export function EntryRequestDialog() {
   const { t } = useApp();
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
-  const [entityType, setEntityType] = useState<EntryRequestPayload["entityType"]>("model");
+  const [directoryId, setDirectoryId] = useState("");
+  const [subtypeId, setSubtypeId] = useState("");
+  const directory = DIRECTORIES.find((g) => g.id === directoryId);
+  const entityType: EntryRequestPayload["entityType"] =
+    directoryId === "models" ? "model" : "other";
   const [sourceUrl, setSourceUrl] = useState("");
   const [reason, setReason] = useState("");
   const [error, setError] = useState("");
@@ -35,6 +39,7 @@ export function EntryRequestDialog() {
     const fields = {
       name: name.trim(),
       entityType,
+      directoryIntent: { directoryId: directoryId || null, subtypeId: subtypeId || null },
       sourceUrl: sourceUrl.trim(),
       reason: reason.trim(),
     };
@@ -94,6 +99,8 @@ export function EntryRequestDialog() {
     if (next && receipt) {
       setReceipt(null);
       setName("");
+      setDirectoryId("");
+      setSubtypeId("");
       setSourceUrl("");
       setReason("");
       submission.current = null;
@@ -121,8 +128,8 @@ export function EntryRequestDialog() {
           <DialogDescription>
             {receipt
               ? t(
-                  "系统会在 30 分钟内读取官方页面并整理出待审事实，审核通过后进入知识库。",
-                  "Within 30 minutes the official page is read and its facts queued; approved facts enter the knowledge base.",
+                  "分类需核实的请求会交给审核人员确认，可凭请求编号跟踪进度。",
+                  "Uncertain classifications require review. Keep the request ID for tracking.",
                 )
               : t(
                   "填名称和官方网址即可，系统会自动读取页面。无需注册。",
@@ -168,24 +175,39 @@ export function EntryRequestDialog() {
                 maxLength={120}
                 autoComplete="off"
               />
-              <label htmlFor="entry-type">{t("对象类型", "Type")}</label>
+              <label htmlFor="entry-type">{t("建议目录", "Suggested directory")}</label>
               <select
                 id="entry-type"
-                value={entityType}
-                onChange={(event) =>
-                  setEntityType(event.target.value as EntryRequestPayload["entityType"])
-                }
+                value={directoryId}
+                onChange={(e) => {
+                  setDirectoryId(e.target.value);
+                  setSubtypeId("");
+                }}
               >
-                {ENTRY_REQUEST_KINDS.map((value) => {
-                  const label = requestKindLabel(value);
-                  const example = REQUEST_EXAMPLES[value];
-                  return (
-                    <option key={value} value={value}>
-                      {t(`${label.zh}（${example.zh}）`, `${label.en} (${example.en})`)}
-                    </option>
-                  );
-                })}
+                <option value="">{t("不确定", "Unsure")}</option>
+                {DIRECTORIES.map((g) => (
+                  <option key={g.id} value={g.id}>
+                    {t(g.zh, g.en)}
+                  </option>
+                ))}
               </select>
+              {directory && (
+                <>
+                  <label htmlFor="entry-subtype">{t("建议子类型", "Suggested subtype")}</label>
+                  <select
+                    id="entry-subtype"
+                    value={subtypeId}
+                    onChange={(e) => setSubtypeId(e.target.value)}
+                  >
+                    <option value="">{t("不确定", "Unsure")}</option>
+                    {directory.subtypes.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {t(s.zh, s.en)}
+                      </option>
+                    ))}
+                  </select>
+                </>
+              )}
               <label htmlFor="entry-source">{t("官方来源网址", "Official source URL")}</label>
               <Input
                 id="entry-source"

@@ -85,6 +85,8 @@ class EntryRequestServices:
         from ..entry_request_models import request_category
         from ..schemas import EntityKnowledge, LocalizedText
 
+        if json.loads(row.context_json or "{}").get("directoryIntent"):
+            return
         category = request_category(row.entity_type)
         name = " ".join((row.name or "").split())
         if not category or category == "model" or row.target_id or len(name) < 2:

@@ -1,3 +1,5 @@
+import { DirectoryMetadata } from "@/components/knowledge/DirectoryMetadata";
+import { parseEntitySearch, knowledgeReturnSearch } from "@/domain/knowledge-browse";
 import { createFileRoute, Link, notFound } from "@tanstack/react-router";
 import { useState, type ReactNode } from "react";
 import {
@@ -92,6 +94,7 @@ type ModelPageData = Pick<KnowledgeSnapshot, "entities" | "evidence" | "claims" 
 };
 
 export const Route = createFileRoute("/knowledge_/model/$slug")({
+  validateSearch: parseEntitySearch,
   loader: async ({ params }) => {
     const snapshot = await knowledgeRepository.getEntityPage("model", params.slug);
     if (!snapshot) throw notFound();
@@ -129,6 +132,7 @@ export const Route = createFileRoute("/knowledge_/model/$slug")({
 
 function EntityDetail() {
   const { entity: e, page } = Route.useLoaderData();
+  const { browse } = Route.useSearch();
   const { t, lang, mode, setMode } = useApp();
 
   if (e.familyId) {
@@ -208,7 +212,11 @@ function EntityDetail() {
       <div className="model-detail-page">
         <div className="page-container model-detail__hero pb-5 pt-8 md:pt-10">
           <div className="text-xs text-muted-foreground mb-3 flex items-center gap-1">
-            <Link to="/knowledge" className="hover:text-signal">
+            <Link
+              to="/knowledge"
+              search={knowledgeReturnSearch(e, browse)}
+              className="hover:text-signal"
+            >
               {t("知识库", "Knowledge")}
             </Link>
             <span>/</span>
@@ -242,6 +250,7 @@ function EntityDetail() {
                 <h1 className="text-3xl font-bold tracking-tight text-foreground md:text-4xl">
                   {displayName}
                 </h1>
+                <DirectoryMetadata entity={e} />
                 <p className="mt-3 text-base text-ink-soft max-w-3xl leading-relaxed">
                   {pick(e.summary, lang)}
                 </p>
@@ -1014,6 +1023,7 @@ function EntityDetail() {
 }
 
 function ModelVersionDetail({ entity, page }: { entity: Entity; page: ModelPageData }) {
+  const { browse } = Route.useSearch();
   const { t, lang } = useApp();
   const [activeTab, setActiveTab] = useState("overview");
   const family = page.entities.find((item) => item.id === entity.familyId);
@@ -1119,7 +1129,9 @@ function ModelVersionDetail({ entity, page }: { entity: Entity; page: ModelPageD
     <AppShell>
       <main className="model-version-page">
         <div className="model-version__breadcrumb">
-          <Link to="/knowledge">{t("知识库", "Knowledge")}</Link>
+          <Link to="/knowledge" search={knowledgeReturnSearch(entity, browse)}>
+            {t("知识库", "Knowledge")}
+          </Link>
           <span>/</span>
           {family ? (
             <Link to="/knowledge/model/$slug" params={{ slug: family.slug }}>
@@ -1144,6 +1156,7 @@ function ModelVersionDetail({ entity, page }: { entity: Entity; page: ModelPageD
               <div className="model-version__header-copy">
                 <div className="model-version__title-row">
                   <h1>{displayName}</h1>
+                  <DirectoryMetadata entity={entity} />
                   <span className="model-version__verified">
                     <span aria-hidden="true">✓</span>
                     {verifiedCount > 0
