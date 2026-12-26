@@ -12,11 +12,14 @@ Hard constraints (docs/HANDOFF_DECISION_MODEL_LED_20261122.md):
 from __future__ import annotations
 
 import re
+import unicodedata
 
 from pydantic import ValidationError
 
 from .answer_generation import _quoted_values
+from .decision_citation_scope import CitationScope, unverified_condition
 from .decision_constraints import constraint_failures, is_available_version
+from .decision_trace import observe
 from .generation_runtime import ANALYSIS_INPUT_LIMIT, ModelInputTooLarge, compact_evidence
 from .model_budget import ModelBudgetBusy, ModelBudgetUnavailable
 from .schemas import (
@@ -90,15 +93,31 @@ def _clip(value: str, limit: int) -> str:
     return value if len(value) <= limit else value[: limit - 1].rstrip() + "…"
 
 
-def _trim_point(point):
+def _trim_point(point, trims, section, index=0, candidate=None):
     if not isinstance(point, dict):
         return point
+    original = point
     point = dict(point)
     for key in ("textZh", "textEn"):
         if isinstance(point.get(key), str):
             point[key] = _clip(point[key], _TEXT_LIMITS[key])
     if isinstance(point.get("claimIds"), list):
         point["claimIds"] = point["claimIds"][:4]
+    if point != original:
+        trims.append("point")
+        ids = original.get("claimIds")
+        count = len(ids) if isinstance(ids, list) else 0
+        observe(
+            "clipped",
+            section,
+            candidate,
+            index,
+            count,
+            "citation-limit" if count > 4 else "text-limit",
+        )
+        if point.get("basis") == "verified":
+            # Never certify a prefix when a subject or conflicting ID was cut off.
+            point["claimIds"] = []
     return point
 
 
@@ -122,7 +141,7 @@ def parse_model_led(raw: str) -> tuple[ModelLedPayload, list[str]]:
             data[key] = _clip(data[key], limit)
             trims.append(f"text:{key}")
     if "summary" in data:
-        data["summary"] = _trim_point(data["summary"])
+        data["summary"] = _trim_point(data["summary"], trims, "summary")
     for key, limit in _LIST_LIMITS.items():
         items = data.get(key)
         if isinstance(items, list):
@@ -137,12 +156,14 @@ def parse_model_led(raw: str) -> tuple[ModelLedPayload, list[str]]:
                         if len(candidate["points"]) > _POINT_LIMIT:
                             trims.append("list:candidate.points")
                         candidate["points"] = [
-                            _trim_point(point) for point in candidate["points"][:_POINT_LIMIT]
+                            _trim_point(point, trims, key, i, len(trimmed))
+                            for i, point in enumerate(candidate["points"][:_POINT_LIMIT])
                         ]
                     trimmed.append(candidate)
                 items = trimmed
             else:
-                items = [_trim_point(point) for point in items]
+                section = "first_steps" if key == "firstSteps" else key
+                items = [_trim_point(point, trims, section, i) for i, point in enumerate(items)]
             data[key] = items
     try:
         return ModelLedPayload.model_validate(data), trims
@@ -160,8 +181,8 @@ _NAME_CONTINUES = re.compile(r"[0-9A-Za-z.\-_]")
 _SPACED_VERSION = re.compile(r"\s+v?\d")
 
 
-def mentions_name(text: str, name: str) -> bool:
-    """True when `name` appears in `text` as a whole name, not inside a longer one."""
+def _name_matches(text, name):
+    """Yield left-boundary matches, including unrecognized continuations."""
     needle = name.casefold()
     haystack = text.casefold()
     start = haystack.find(needle)
@@ -174,10 +195,24 @@ def mentions_name(text: str, name: str) -> bool:
         extended = bool(after and _NAME_CONTINUES.match(after)) or bool(
             _SPACED_VERSION.match(haystack, after_index)
         )
-        if left_ok and not extended:
-            return True
+        if left_ok:
+            yield start, after_index, extended
         start = haystack.find(needle, start + 1)
-    return False
+
+
+def mentions_name(text: str, name: str) -> bool:
+    return any(not extended for _, _, extended in _name_matches(text, name))
+
+
+def _normalized(text):
+    return "".join(
+        char
+        for char in unicodedata.normalize("NFKC", text).casefold()
+        if not char.isspace() and unicodedata.category(char)[0] not in "PZ"
+    )
+
+
+_SCOPE_FAILURES = ("citation-", "condition-", "comparison-", "verified-without-citation")
 
 
 def _texts(point: ModelLedPoint) -> tuple[str, str]:
@@ -238,37 +273,127 @@ def validate_model_led(
     snapshot,
     context,
     language: str,
+    *,
+    for_report: bool = False,
 ) -> ModelLedAnalysis:
     """Prune non-compliant content. Raise ValueError when nothing safe remains."""
     if payload.refused:
         raise ModelLedRejected("refused")
-    by_claim = {item.claim.id: item for item in citations}
     entities = {entity.id: entity for entity in snapshot.entities}
+    scope = CitationScope(entities, citations, context, _name_matches)
+    by_claim = scope.citations
     claims_by_entity: dict[str, list] = {}
     for item in citations:
         if item.claim.entity_id:
             claims_by_entity.setdefault(item.claim.entity_id, []).append(item.claim)
     pruned: list[ModelLedPrunedItem] = []
 
-    def keep(points, section, entity_id=None):
-        kept = []
+    shared = {item.entity_id for item in payload.candidates}
+    rejected_text = set()
+    lost_primary = False
+    excluded = set()
+
+    def problem_for(point, entity_id, section):
+        def check_values(text, ids):
+            clause = point.model_copy(update={"text_zh": text, "text_en": text, "claim_ids": ids})
+            return point_problem(clause, by_claim)
+
+        return point_problem(point, by_claim) or scope.problem(
+            point, _texts(point), entity_id, shared, check_values, section
+        )
+
+    def repeats(text):
+        normalized = _normalized(text)
+        return any(value in normalized for value in rejected_text)
+
+    def excluded_name(text):
+        for key in sorted(excluded):
+            entity = entities[key]
+            if any(
+                mentions_name(text, name)
+                for name in (entity.name.zh, entity.name.en, *(entity.aliases or []))
+                if name
+            ):
+                return key
+        return None
+
+    inspected = {}
+
+    def inspect_points(points, section, entity_id=None):
         for point in points:
-            problem = point_problem(point, by_claim)
+            problem = problem_for(point, entity_id, section)
+            inspected[id(point), section, entity_id] = problem
+            if problem and point.basis == "verified":
+                rejected_text.update(
+                    value for value in map(_normalized, _texts(point)) if len(value) >= 6
+                )
+
+    def keep(points, section, entity_id=None, candidate_index=None):
+        kept = []
+        for index, point in enumerate(points):
+            problem = inspected[id(point), section, entity_id]
+            text = " ".join(_texts(point))
+            if not problem and (hit := excluded_name(text)):
+                problem = "recommends-excluded:" + hit
+            if not problem and point.basis == "model-knowledge" and repeats(text):
+                problem = "repeats-rejected"
             if problem:
                 pruned.append(
                     ModelLedPrunedItem(section=section, entity_id=entity_id, reason=problem)
                 )
             else:
                 kept.append(_line(point, language))
+            observe(
+                "position",
+                section,
+                candidate_index,
+                index,
+                point,
+                entity_id,
+                problem,
+                "pruned" if problem else "kept",
+                None if problem else kept[-1],
+            )
         return kept
 
-    summary_problem = point_problem(payload.summary, by_claim)
+    # Resolve hard exclusions before processing any narrative that could name them.
+    violations = {}
+    for key in shared.intersection(entities):
+        if context is not None:
+            failures = constraint_failures(entities[key], claims_by_entity.get(key, []), context)
+            if violated := VIOLATIONS.intersection(failures):
+                violations[key] = "hard-requirement:" + ",".join(sorted(violated))
+    excluded.update(violations)
+
+    # Check first, render second. A later rejected premise also invalidates an
+    # earlier uncited repetition. Skip whole excluded/duplicate proposals.
+    prepared = set()
+    for proposal in payload.candidates:
+        key = proposal.entity_id
+        if key in entities and key not in prepared and key not in excluded:
+            inspect_points(proposal.points, "candidates", key)
+            prepared.add(key)
+            if all(inspected[id(p), "candidates", key] for p in proposal.points):
+                excluded.add(key)
+    inspect_points([payload.summary], "summary")
+    for section in ("tradeoffs", "gaps", "first_steps"):
+        inspect_points(getattr(payload, section), section)
 
     candidates: list[DecisionModelLedCandidate] = []
     seen: set[str] = set()
-    for proposal in payload.candidates:
+    for candidate_index, proposal in enumerate(payload.candidates):
         entity = entities.get(proposal.entity_id)
         if entity is None or proposal.entity_id in seen:
+            observe(
+                "position",
+                "candidates",
+                candidate_index,
+                None,
+                None,
+                proposal.entity_id,
+                "unknown-entity",
+                "skipped",
+            )
             pruned.append(
                 ModelLedPrunedItem(
                     section="candidates", entity_id=proposal.entity_id, reason="unknown-entity"
@@ -276,26 +401,41 @@ def validate_model_led(
             )
             continue
         seen.add(proposal.entity_id)
-        if context is not None:
-            violated = VIOLATIONS.intersection(
-                constraint_failures(entity, claims_by_entity.get(entity.id, []), context)
+        if entity.id in violations:
+            observe(
+                "position",
+                "candidates",
+                candidate_index,
+                None,
+                None,
+                entity.id,
+                violations[entity.id],
+                "skipped",
             )
-            if violated:
-                pruned.append(
-                    ModelLedPrunedItem(
-                        section="candidates",
-                        entity_id=entity.id,
-                        reason="hard-requirement:" + ",".join(sorted(violated)),
-                    )
+            pruned.append(
+                ModelLedPrunedItem(
+                    section="candidates", entity_id=entity.id, reason=violations[entity.id]
                 )
-                continue
-        points = keep(proposal.points, "candidates", entity.id)
+            )
+            continue
+        points = keep(proposal.points, "candidates", entity.id, candidate_index)
         if points:
             candidates.append(
                 DecisionModelLedCandidate(entity_id=entity.id, role=proposal.role, points=points)
             )
-    if candidates and not any(item.role == "primary" for item in candidates):
+        else:
+            observe(
+                "position", "candidates", candidate_index, None, None, entity.id, None, "removed"
+            )
+            excluded.add(entity.id)
+            if proposal.role == "primary":
+                lost_primary = True
+    if candidates and not lost_primary and not any(item.role == "primary" for item in candidates):
         candidates[0].role = "primary"
+    summary_problem = inspected[id(payload.summary), "summary", None]
+    tradeoffs = keep(payload.tradeoffs, "tradeoffs")
+    gaps = keep(payload.gaps, "gaps")
+    first_steps = keep(payload.first_steps, "first_steps")
     headline_text = payload.headline_zh + " " + payload.headline_en
     all_values: set[str] = set()
     for item in citations:
@@ -314,32 +454,43 @@ def validate_model_led(
     # A pruned candidate must not survive in free text that recommends it. The
     # offending headline or summary is replaced below, never shown as written.
     summary_text = " ".join(_texts(payload.summary)).casefold()
-    excluded_names = []
-    for item in pruned:
-        if not item.reason.startswith("hard-requirement:") or item.entity_id not in entities:
-            continue
-        entity = entities[item.entity_id]
-        names = [
-            name
-            for name in {entity.name.zh, entity.name.en, *(entity.aliases or [])}
-            if name and len(name) > 2
-        ]
-        excluded_names.append((entity.id, names))
-
-    def names_excluded(text: str) -> str | None:
-        for entity_id, names in excluded_names:
-            if any(mentions_name(text, name) for name in names):
-                return entity_id
-        return None
-
-    if headline_problem is None and (hit := names_excluded(headline_text.casefold())):
+    if headline_problem is None and (hit := excluded_name(headline_text)):
         headline_problem = "recommends-excluded:" + hit
-    if summary_problem is None and (hit := names_excluded(summary_text)):
+    if summary_problem is None and (hit := excluded_name(summary_text)):
         summary_problem = "recommends-excluded:" + hit
+    if not headline_problem and repeats(headline_text):
+        headline_problem = "repeats-rejected"
+    if not headline_problem and any(
+        unverified_condition(text, context, "headline")
+        for text in (payload.headline_zh, payload.headline_en)
+    ):
+        headline_problem = "condition-unsupported"
+    if not summary_problem and payload.summary.basis == "model-knowledge" and repeats(summary_text):
+        summary_problem = "repeats-rejected"
+    scope_failure = any(
+        reason and reason.startswith(_SCOPE_FAILURES)
+        for reason in (*inspected.values(), headline_problem)
+    )
+    supported = {
+        item.entity_id for item in candidates if any(p.basis == "verified" for p in item.points)
+    }
+
+    def unsupported(*texts):
+        return scope_failure and any((scope.subjects(text) or set()) - supported for text in texts)
+
+    # Standalone pruning can return candidate-free steps for inspection.
+    # Only the report path can promote an otherwise intact lead to advice.
+    if (
+        for_report
+        or payload.candidates
+        or summary_problem
+        or not any(line.basis == "verified" for line in first_steps)
+    ):
+        if not headline_problem and unsupported(payload.headline_zh, payload.headline_en):
+            headline_problem = "recommends-unsupported"
+        if not summary_problem and unsupported(*_texts(payload.summary)):
+            summary_problem = "recommends-unsupported"
     pick = (lambda zh, en: zh) if language == "zh" else (lambda zh, en: en)
-    tradeoffs = keep(payload.tradeoffs, "tradeoffs")
-    gaps = keep(payload.gaps, "gaps")
-    first_steps = keep(payload.first_steps, "first_steps")
     summary = _line(payload.summary, language)
     if summary_problem:
         # Replace one bad lead sentence with the first compliant line instead of
@@ -354,21 +505,53 @@ def validate_model_led(
                     *first_steps,
                 )
                 # The stand-in must not reintroduce an excluded product either.
-                if not names_excluded(line.text.casefold())
+                if not excluded_name(line.text)
+                and not unsupported(line.text)
+                and not repeats(line.text)
+                and (
+                    line.basis == "verified"
+                    or not unverified_condition(line.text, context, "summary")
+                )
+                and (line.basis != "verified" or len(candidates) == 1 or scope.subjects(line.text))
             ),
             None,
         )
         if fallback is None:
+            observe(
+                "position", "summary", None, 0, payload.summary, None, summary_problem, "rejected"
+            )
             raise ModelLedRejected("summary:" + summary_problem)
         summary = fallback
+    observe(
+        "position",
+        "summary",
+        None,
+        0,
+        payload.summary,
+        None,
+        summary_problem,
+        "replaced" if summary_problem else "kept",
+        summary,
+    )
     headline = pick(payload.headline_zh, payload.headline_en)
     if headline_problem:
         pruned.append(ModelLedPrunedItem(section="headline", reason=headline_problem))
         primary = next((item for item in candidates if item.role == "primary"), None)
         if primary is None:
+            observe("position", "headline", None, 0, None, None, headline_problem, "rejected")
             raise ModelLedRejected("headline:" + headline_problem)
         name = entities[primary.entity_id].name
         headline = pick(f"可以先从 {name.zh} 开始", f"Start with {name.en}")
+    observe(
+        "position",
+        "headline",
+        None,
+        0,
+        None,
+        None,
+        headline_problem,
+        "replaced" if headline_problem else "kept",
+    )
     return ModelLedAnalysis(
         understood_task=pick(payload.understood_task_zh, payload.understood_task_en),
         headline=headline,
@@ -378,6 +561,46 @@ def validate_model_led(
         gaps=gaps,
         first_steps=first_steps,
         pruned=pruned,
+    )
+
+
+def saved_analysis_safe(analysis, citations, snapshot, context):
+    """Read-only verification. Never compact saved arrays keyed by their positions."""
+    entities = {e.id: e for e in snapshot.entities}
+    scope = CitationScope(entities, citations, context, _name_matches)
+    shared = {c.entity_id for c in analysis.candidates}
+    if unverified_condition(analysis.headline, context, "headline"):
+        return False
+    if len(shared) != len(analysis.candidates) or not shared <= entities.keys():
+        return False
+    for key in shared:
+        claims = [item.claim for item in citations if item.claim.entity_id == key]
+        if context and VIOLATIONS.intersection(constraint_failures(entities[key], claims, context)):
+            return False
+
+    def safe(line, section, owner=None):
+        def check_values(text, ids):
+            point = ModelLedPoint.model_construct(
+                basis=line.basis, text_zh=text, text_en="", claim_ids=ids
+            )
+            return point_problem(point, scope.citations)
+
+        return not (
+            check_values(line.text, line.claim_ids)
+            or scope.problem(line, (line.text,), owner, shared, check_values, section)
+        )
+
+    return (
+        all(
+            c.points and all(safe(p, "candidates", c.entity_id) for p in c.points)
+            for c in analysis.candidates
+        )
+        and safe(analysis.summary, "summary")
+        and all(
+            safe(line, section)
+            for section in ("tradeoffs", "gaps", "first_steps")
+            for line in getattr(analysis, section)
+        )
     )
 
 
@@ -465,6 +688,7 @@ def run_model_led(
     attempts = 0
     for _ in range(2):
         attempts += 1
+        observe("attempt", citations)
         try:
             raw = generator.analyze(
                 task,
@@ -476,7 +700,23 @@ def run_model_led(
                 **({"previous_error": previous_error} if previous_error else {}),
             )
             payload, trims = parse_model_led(raw)
-            analysis = validate_model_led(payload, citations, snapshot, context, language)
+            observe("parsed", trims)
+            analysis = validate_model_led(
+                payload, citations, snapshot, context, language, for_report=True
+            )
+            observe("validated")
+            primary = next((c for c in analysis.candidates if c.role == "primary"), None)
+            if payload.candidates and primary is None:
+                raise ModelLedRejected("no-safe-primary")
+            if (
+                primary
+                and not any(p.basis == "verified" for p in primary.points)
+                and any(
+                    p.entity_id == primary.entity_id and p.reason.startswith(_SCOPE_FAILURES)
+                    for p in analysis.pruned
+                )
+            ):
+                raise ModelLedRejected("no-safe-primary")
             analysis.pruned.extend(
                 ModelLedPrunedItem(section="output", reason="trimmed:" + item) for item in trims
             )
@@ -488,6 +728,7 @@ def run_model_led(
         except ModelBudgetUnavailable:
             return ModelLedOutcome(None, "model-led-unavailable", attempts=attempts)
         except ModelLedRejected as error:
+            observe("result", error.reason)
             if attempts == 1 and error.reason.startswith(_RETRYABLE):
                 previous_error = error.reason
                 continue
@@ -497,6 +738,7 @@ def run_model_led(
         except (ValueError, TypeError) as error:
             # The generator's own transport validation; the code is in the message.
             reason = _short_reason(error)
+            observe("result", reason)
             if attempts == 1 and reason.startswith(_RETRYABLE):
                 previous_error = reason
                 continue
@@ -560,7 +802,10 @@ def fit_request(task, citations, snapshot, requirements, language):
     """Drop the lowest-ranked evidence, then catalog rows, until the request fits."""
     citations = list(citations)
     catalog = catalog_digest(snapshot, citations)
-    while request_size(task, citations, catalog, requirements, language) > ANALYSIS_INPUT_LIMIT:
+    original, original_catalog = citations.copy(), catalog
+    while (
+        size := request_size(task, citations, catalog, requirements, language)
+    ) > ANALYSIS_INPUT_LIMIT:
         if len(citations) > 8:
             citations.pop()
             catalog = catalog_digest(snapshot, citations, limit=len(catalog))
@@ -568,4 +813,5 @@ def fit_request(task, citations, snapshot, requirements, language):
             catalog = catalog[:-5]
         else:
             break
+    observe("fitted", original, original_catalog, citations, catalog, size, ANALYSIS_INPUT_LIMIT)
     return citations, catalog
