@@ -11,6 +11,7 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from . import decision_trace
 from .answer_generation import AnswerResult, CitedAnswerService
 from .database import (
     DecisionEvidenceRequestRecord,
@@ -18,6 +19,7 @@ from .database import (
     EmailOutboxRecord,
     FollowRecord,
     NotificationRecord,
+    ResearchDecisionTraceRecord,
     ResearchRecord,
     UserRecord,
 )
@@ -60,7 +62,12 @@ from .schemas import (
 
 def revalidate_research(result: ResearchView, snapshot: KnowledgeSnapshot) -> ResearchView:
     """Reconcile saved advice against current publication, without rewriting history."""
-    public_citations = {item.claim.id: item for item in grounded_retrieval_citations(snapshot)}
+    from .decision_citation_scope import conflicting_ids
+    from .decision_model_led import saved_analysis_safe
+
+    current = list(grounded_retrieval_citations(snapshot))
+    ambiguous = conflicting_ids(current) | conflicting_ids(result.citations)
+    public_citations = {item.claim.id: item for item in current}
     public = {key: item.claim for key, item in public_citations.items()}
     today = datetime.now(UTC).date()
     public = {
@@ -105,7 +112,8 @@ def revalidate_research(result: ResearchView, snapshot: KnowledgeSnapshot) -> Re
         if claim_id not in public:
             states[claim_id] = "unavailable"
         elif (
-            claim_id not in saved
+            claim_id in ambiguous
+            or claim_id not in saved
             or saved[claim_id] != public_citations[claim_id]
             or (
                 result.decision is not None
@@ -124,6 +132,18 @@ def revalidate_research(result: ResearchView, snapshot: KnowledgeSnapshot) -> Re
             saved[key] for key, state in states.items() if state == "current" and key in saved
         ],
     }
+    if (
+        not stale
+        and result.decision
+        and result.decision.model_led
+        and not saved_analysis_safe(
+            result.decision.model_led, updates["citations"], snapshot, result.decision_context
+        )
+    ):
+        # Legacy verification requests use array positions. Hide the whole analysis,
+        # never shift a later request onto a different sentence.
+        stale = True
+        updates["answer_mode"] = "extractive"
     if stale:
         updates["status"] = "insufficient-evidence"
         updates["summary"] = (
@@ -236,12 +256,14 @@ class EngagementService:
         task_meaning_service: TaskMeaningService | None = None,
         *,
         model_led: bool = False,
+        record_decision_trace: bool = True,
     ):
         self.retriever = retriever or LexicalRagRetriever()
         self.answer_service = answer_service or CitedAnswerService()
         self.task_meaning_service = task_meaning_service or TaskMeaningService()
         # Model-led analysis replaces rule gating only when explicitly enabled.
         self.model_led = model_led
+        self.record_decision_trace = record_decision_trace
 
     def follow(
         self,
@@ -418,12 +440,20 @@ class EngagementService:
         )
         previous = session.get(ResearchRecord, revision_id)
         if previous:
+            if previous.user_id != user_id:
+                raise HTTPException(404, "Research not found.")
             return self._research_view(previous)
         duplicate = self._recent_duplicate(session, user_id, payload, snapshot)
         if duplicate is not None:
             # A double click, second tab or refresh resubmits the identical task.
             # Return the record already made instead of paying for another one.
             return self._research_view(duplicate)
+        enabled = self.record_decision_trace and context and context.workflow_version == 2
+        with decision_trace.collect(enabled, snapshot) as recorder:
+            return self._new_research(session, user_id, payload, snapshot, revision_id, recorder)
+
+    def _new_research(self, session, user_id, payload, snapshot, revision_id, recorder):
+        context = payload.decision_context
         if (
             context
             and context.workflow_version == 2
@@ -464,6 +494,7 @@ class EngagementService:
                 for item in grounded
                 if item.claim.entity_id in requested and item.claim.id in current_ids
             ]
+            decision_trace.observe("initial", citations, requested)
             retrieval = RagSearchResult(
                 citations,
                 RetrievalDiagnostics(
@@ -609,6 +640,7 @@ class EngagementService:
                 )
                 recommendation.summary_source = "model"
                 recommendation.summary_claim_ids = answer.lead.claim_ids
+                decision_trace.observe("adopted_summary", recommendation.summary_claim_ids)
             summary = recommendation.summary
         diagnostics = retrieval.diagnostics.model_copy(
             update={
@@ -670,16 +702,45 @@ class EngagementService:
             status=status,
             created_at=datetime.now(UTC),
         )
+        encoded = decision_trace.serialize(
+            recorder,
+            model_led_outcome,
+            answer,
+            retrieval.citations,
+            diagnostics.catalog_fingerprint,
+        )
+        return self._research_view(self._save_research(session, row, encoded))
+
+    @staticmethod
+    def _save_research(session, row, encoded):
+        revision_id, owner = row.id, row.user_id
         session.add(row)
+        parent_flushed = False
         try:
+            session.flush([row])
+            parent_flushed = True
+            if encoded is not None:
+                session.add(
+                    ResearchDecisionTraceRecord(research_id=revision_id, payload_json=encoded)
+                )
             session.commit()
-        except IntegrityError:
+        except IntegrityError as error:
             session.rollback()
-            existing = session.get(ResearchRecord, revision_id)
-            if existing is None:
+            # Only a competing insert of this parent can be treated as a replay.
+            constraint = getattr(getattr(error.orig, "diag", None), "constraint_name", None)
+            if parent_flushed or not (
+                constraint == "research_records_pkey"
+                or "UNIQUE constraint failed: research_records.id" in str(error.orig)
+            ):
                 raise
-            return self._research_view(existing)
-        return self._research_view(row)
+            existing = session.get(ResearchRecord, revision_id)
+            if existing is None or existing.user_id != owner:
+                raise
+            return existing
+        except Exception:
+            session.rollback()
+            raise
+        return row
 
     DUPLICATE_WINDOW_SECONDS = 60
 
@@ -753,21 +814,38 @@ class EngagementService:
         try:
             broad = self.retriever.search(session, snapshot, task, limit=24)
             session.commit()
+            decision_trace.observe("expanded", broad)
         except Exception:  # noqa: BLE001 -- retrieval failure keeps the rule path
             session.rollback()
-            broad = retrieval
+            broad = None
+            decision_trace.observe("expanded", None)
         # Retired, unreleased and rumoured versions stay in the catalog for history
         # but are never offered to the model: it cannot recommend what it never sees.
         # Previews remain available, matching the rule screening.
         usable = {entity.id for entity in snapshot.entities if is_available_version(entity)}
         merged, seen = [], set()
-        for item in [*broad.citations, *retrieval.citations]:
+        unavailable, duplicates, conflicts = [], [], []
+        inputs = [*(broad.citations if broad else []), *retrieval.citations]
+        by_id = {}
+        ambiguous = {
+            item.claim.id
+            for item in inputs
+            if by_id.setdefault(item.claim.id, item.claim) != item.claim
+        }
+        for item in inputs:
+            if item.claim.id in ambiguous:
+                conflicts.append(item)
+                continue
             entity_id = item.claim.entity_id
             if entity_id and entity_id not in usable:
+                unavailable.append(item)
                 continue
             if item.claim.id not in seen:
                 seen.add(item.claim.id)
                 merged.append(item)
+            else:
+                duplicates.append(item)
+        decision_trace.observe("merged", merged, unavailable, duplicates, conflicts)
         return run_model_led(
             self.answer_service.generator,
             task,
@@ -1176,10 +1254,11 @@ class EngagementService:
             # A clarifying question is not a title for a saved result: it reads
             # as if the record asked the user something. Show the task instead.
             asks_back = guidance.get("outcome") == "clarify" or bool(guidance.get("clarification"))
-            headline = model_led.get("headline") or (
-                None if asks_back else (guidance.get("recommendation") or {}).get("headline")
-            )
-            headline = headline or (context.get("task") or row.question or row.summary)
+            headline = context.get("task") or row.question
+            if not model_led:
+                if not asks_back:
+                    headline = (guidance.get("recommendation") or {}).get("headline") or headline
+                headline = headline or row.summary
             created = row.created_at
             summaries.append(
                 ResearchSummaryView(
@@ -1213,6 +1292,11 @@ class EngagementService:
         saved = self._research_view(row)
         delete_pending_checks(
             session, research_id, saved.decision.model_led if saved.decision else None
+        )
+        session.execute(
+            delete(ResearchDecisionTraceRecord).where(
+                ResearchDecisionTraceRecord.research_id == research_id
+            )
         )
         session.execute(
             delete(DecisionEvidenceRequestRecord).where(
