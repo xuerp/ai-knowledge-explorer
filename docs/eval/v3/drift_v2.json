@@ -1,0 +1,239 @@
+{
+  "scope": "仅比较仓库示例和 v2 冻结基线。替代线索须复核，不自动换标。",
+  "inputs": {
+    "catalog": {
+      "path": "src/data/generated/snapshot.json",
+      "sha256": "310a9f4dc42bc755a59382dadb50091b237289473e73893cf4aebc2fa4701dd2"
+    },
+    "snapshot": {
+      "path": "docs/eval/snapshots/public_snapshot_2026-11-07.json",
+      "sha256": "932525db2c4f14be615b7c819edc50122a57effcbcbd4c49c4ed164c39189b54"
+    },
+    "questions": {
+      "path": "docs/eval/retrieval_golden_set.v2.jsonl",
+      "sha256": "fe2ac8b8acaa3c51ab8b68af5e969d03047d19d649536a35be3860b56c302ff0"
+    },
+    "manifest": {
+      "path": "docs/eval/golden-v2-manifest.json",
+      "sha256": "e541f11d5ca55cb5121029379cdc5a524e634dec561d78f1e505b1b00274900c"
+    }
+  },
+  "a0RetrievalSha256": "8091d6d9d75d25adcb5eb74c8a1b3e6e10e97983e86cced0dffa5ed350aee531",
+  "distinctExpected": 77,
+  "missing": [
+    "claim-072ac9d41daa407d0423",
+    "claim-0efa60844636c45fd50e",
+    "claim-1ca696390c84e4ec93d0",
+    "claim-322ca7c2878eeb2f2df7",
+    "claim-392d91df8b807c7b8444",
+    "claim-540413843ff545bfc468",
+    "claim-8c0e3d0fa7225ec563b5",
+    "claim-8f4fb8e8feb9ae16bfcb",
+    "claim-9126d607ce60c9861365",
+    "claim-c15027091a3d57922024",
+    "claim-c19ef12024d54855d21c",
+    "claim-ed346a807789bf303d22",
+    "claim-fe24e1eb9fcf83ab078a"
+  ],
+  "changed": [
+    "claim-decision-refresh-4edaf090128d7b4999a9"
+  ],
+  "driftQuestions": 14,
+  "failed": [
+    "v2-comparison-003",
+    "v2-comparison-004"
+  ],
+  "rows": [
+    {
+      "id": "v2-entity-028",
+      "query": "Anthropic 的公司性质和研究定位如何描述？",
+      "affectedIds": [
+        "claim-8c0e3d0fa7225ec563b5",
+        "claim-0efa60844636c45fd50e"
+      ],
+      "classification": "标注漂移",
+      "basis": "两条公司性质与研究定位事实均缺失。MCP 研发方关系不能证明公益公司身份。",
+      "checkedIds": [
+        "rag-relation:r10"
+      ]
+    },
+    {
+      "id": "v2-entity-029",
+      "query": "Cursor 在当前资料中被定位为什么产品？",
+      "affectedIds": [
+        "claim-322ca7c2878eeb2f2df7"
+      ],
+      "classification": "标注漂移",
+      "basis": "缺少产品定位陈述。模型入口和套餐约束不能确认 coding agent 定位。",
+      "checkedIds": [
+        "rag-relation:r9",
+        "rag-relation:r-cursor-uses-grok47"
+      ]
+    },
+    {
+      "id": "v2-entity-030",
+      "query": "MCP 的底层 RPC 协议是什么？",
+      "affectedIds": [
+        "claim-072ac9d41daa407d0423"
+      ],
+      "classification": "有替代证据",
+      "basis": "架构时间线可确认 JSON-RPC 消息语义，未写明 2.0 版本。只能部分替代。",
+      "checkedIds": [
+        "rag-timeline:t-mcp-architecture-verified"
+      ]
+    },
+    {
+      "id": "v2-relation-001",
+      "query": "MCP Host 与一个或多个 clients 的管理关系是什么？",
+      "affectedIds": [
+        "claim-1ca696390c84e4ec93d0"
+      ],
+      "classification": "标注漂移",
+      "basis": "架构核验记录未给出 Host 管理的客户端数量。",
+      "checkedIds": [
+        "rag-timeline:t-mcp-architecture-verified"
+      ]
+    },
+    {
+      "id": "v2-relation-002",
+      "query": "MCP Client 与 server 之间由谁维护连接？",
+      "affectedIds": [
+        "claim-fe24e1eb9fcf83ab078a"
+      ],
+      "classification": "标注漂移",
+      "basis": "连接边界描述未指定谁维护客户端与服务端连接。",
+      "checkedIds": [
+        "rag-timeline:t-mcp-architecture-verified"
+      ]
+    },
+    {
+      "id": "v2-relation-003",
+      "query": "MCP Server 向 clients 提供什么？",
+      "affectedIds": [
+        "claim-c19ef12024d54855d21c"
+      ],
+      "classification": "标注漂移",
+      "basis": "架构摘要未明确服务端向客户端提供的内容。",
+      "checkedIds": [
+        "rag-timeline:t-mcp-architecture-verified"
+      ]
+    },
+    {
+      "id": "v2-relation-004",
+      "query": "LangChain agents 与 LangGraph 的构建关系是什么？",
+      "affectedIds": [
+        "claim-ed346a807789bf303d22"
+      ],
+      "classification": "有替代证据",
+      "basis": "有 LangChain 到 LangGraph 的 based-on 关系，未限定 agents，须人工核对粒度。",
+      "checkedIds": [
+        "rag-relation:edge-reviewed-4a4d923f6426a4bb"
+      ]
+    },
+    {
+      "id": "v2-relation-013",
+      "query": "2026 年 6 月国际站中的 TRAE IDE 与 TRAE Work 是如何区分的？",
+      "affectedIds": [
+        "claim-decision-refresh-4edaf090128d7b4999a9"
+      ],
+      "classification": "标注漂移",
+      "basis": "同 ID 正文仍区分产品，缺少国际站适用范围和 Work 模式，不能照搬原标注。",
+      "checkedIds": [
+        "claim-decision-refresh-4edaf090128d7b4999a9"
+      ]
+    },
+    {
+      "id": "v2-relation-018",
+      "query": "MCP tunnels 研究预览与私有网络中的 MCP servers 是什么接入关系？",
+      "affectedIds": [
+        "claim-540413843ff545bfc468"
+      ],
+      "classification": "标注漂移",
+      "basis": "架构时间线没有 tunnels 研究预览、私网接入条件。",
+      "checkedIds": [
+        "rag-timeline:t-mcp-architecture-verified"
+      ]
+    },
+    {
+      "id": "v2-relation-019",
+      "query": "MCP 协议主要关注哪一种交换范围？",
+      "affectedIds": [
+        "claim-c15027091a3d57922024"
+      ],
+      "classification": "标注漂移",
+      "basis": "层次和消息语义无法证明协议仅关注哪种交换范围。",
+      "checkedIds": [
+        "rag-timeline:t-mcp-architecture-verified"
+      ]
+    },
+    {
+      "id": "v2-relation-020",
+      "query": "LangChain 与 create_agent 的提供关系是什么？",
+      "affectedIds": [
+        "claim-392d91df8b807c7b8444"
+      ],
+      "classification": "标注漂移",
+      "basis": "集成与框架关系均未说明 create_agent 接口。",
+      "checkedIds": [
+        "rag-relation:r11",
+        "rag-relation:edge-reviewed-4a4d923f6426a4bb"
+      ]
+    },
+    {
+      "id": "v2-comparison-003",
+      "query": "Gemini 3.1 Pro Preview 和 3.8 Flash 的 API ID、正式状态及输入输出上限如何分别记录？",
+      "classification": "检索遗漏",
+      "missingAt8": [
+        "c-gemini-3-8-flash-official-specs"
+      ],
+      "basis": "原配套快照存在两条目标事实，A0 词法前八位只返回其中一条。仅判断 ID 遗漏，未证明其他证据不能作答。"
+    },
+    {
+      "id": "v2-comparison-004",
+      "query": "Gemini 3.8 Flash 与 3.5 Flash-Lite 的产品线定位及 token 上限如何记录？",
+      "classification": "检索遗漏",
+      "missingAt8": [
+        "c-gemini-3-5-flash-lite-official-specs"
+      ],
+      "basis": "原配套快照存在两条目标事实，A0 词法前八位只返回其中一条。仅判断 ID 遗漏，未证明其他证据不能作答。"
+    },
+    {
+      "id": "v2-holdout-014",
+      "query": "能用 2026 年 6 月 TRAE 国际站文章证明 10 月中国版的入口仍然独立吗？",
+      "affectedIds": [
+        "claim-decision-refresh-4edaf090128d7b4999a9"
+      ],
+      "classification": "有替代证据",
+      "basis": "原事实正文删除了跨站限制。10 月 29 日中国版融合入口记录可独立反驳入口仍分离的推断。",
+      "checkedIds": [
+        "c-intake-e-traecode"
+      ]
+    },
+    {
+      "id": "v2-holdout-019",
+      "query": "AutoGen 的 Conda 示例写 python=3.12，是不是最低版本也只能是 3.12？",
+      "affectedIds": [
+        "claim-9126d607ce60c9861365"
+      ],
+      "classification": "标注漂移",
+      "basis": "当前安装摘要仅列模块，没有最低 Python 版本和示例版本的区别。",
+      "checkedIds": [
+        "c-autogen-framework",
+        "rag-timeline:t-autogen-docs-reviewed"
+      ]
+    },
+    {
+      "id": "v2-holdout-020",
+      "query": "AutoGen 安装示例把 Conda 环境命名为 autogen，换一个名字是否就不符合要求？",
+      "affectedIds": [
+        "claim-8f4fb8e8feb9ae16bfcb"
+      ],
+      "classification": "标注漂移",
+      "basis": "当前安装摘要没有 Conda 环境的命名要求。",
+      "checkedIds": [
+        "c-autogen-framework",
+        "rag-timeline:t-autogen-docs-reviewed"
+      ]
+    }
+  ]
+}
