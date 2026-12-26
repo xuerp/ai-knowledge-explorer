@@ -284,7 +284,7 @@ const recordLabels: Record<string, string> = {
 };
 function RecordField({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div className="grid min-w-0 gap-1 sm:grid-cols-[6rem_minmax(0,1fr)] sm:gap-5">
+    <div className="grid min-w-0 grid-cols-[4.5rem_minmax(0,1fr)] gap-x-2 sm:grid-cols-[6rem_minmax(0,1fr)] sm:gap-x-3">
       <dt className="text-muted-foreground">{label}</dt>
       <dd className="min-w-0 [overflow-wrap:anywhere]">{children}</dd>
     </div>
@@ -360,6 +360,12 @@ function EntryRequestRow({
   const intent = row.context?.directoryIntent;
   const suggested = DIRECTORIES.find((g) => g.id === intent?.directoryId);
   const subtype = suggested?.subtypes.find((s) => s.id === intent?.subtypeId);
+  const canCreate =
+    canCreateModels &&
+    intake &&
+    (!subtype || subtype.types.length > 0) &&
+    !row.context?.matches?.length &&
+    !entityId;
   const discovery = row.context?.discoveredAt ?? originalUrl;
   async function decide(status: EntryRequestDecision["status"]) {
     if (busy) return;
@@ -509,7 +515,7 @@ function EntryRequestRow({
       )}
       <details className="mt-3 border-t pt-2.5">
         <summary className="cursor-pointer font-medium">查看来源与审核记录</summary>
-        <dl className="mt-4 grid gap-4 rounded-lg bg-muted/35 p-4 leading-6 sm:p-5">
+        <dl className="mt-2 grid gap-1.5 rounded-lg bg-muted/35 p-3 leading-5">
           <RecordField label="原始名称">{row.original?.name ?? row.name}</RecordField>
           <RecordField label="当前名称">
             {row.name} ·{" "}
@@ -535,7 +541,7 @@ function EntryRequestRow({
           )}
           {row.context?.matches?.map((m) => (
             <RecordField key={m.id} label="匹配对象">
-              <div className="space-y-2">
+              <div className="space-y-1">
                 <p className="font-medium">
                   {m.name}
                   {m.english && m.english !== m.name && `（${m.english}）`}
@@ -577,7 +583,7 @@ function EntryRequestRow({
           <RecordField label="关联编号">
             <details>
               <summary className="cursor-pointer text-muted-foreground">查看请求和对象编号</summary>
-              <div className="mt-2 space-y-2 text-xs leading-6">
+              <div className="mt-1 space-y-1 text-xs leading-5">
                 <p>
                   请求编号 · <code className="select-all">{row.id}</code>
                 </p>
@@ -620,8 +626,8 @@ function EntryRequestRow({
           {intake && (
             <details className="mt-2.5 border-t pt-2.5">
               <summary className="cursor-pointer font-medium">纠正已结束请求</summary>
-              <div className="mt-3 grid items-end gap-3 sm:grid-cols-[minmax(0,1fr)_auto]">
-                <label className="grid gap-3 text-sm">
+              <div className="mt-2 grid items-end gap-2 sm:grid-cols-[minmax(0,1fr)_auto]">
+                <label className="grid gap-1 text-sm">
                   重开理由
                   <Input
                     placeholder="说明需要重新核对的内容"
@@ -653,17 +659,19 @@ function EntryRequestRow({
                 ? "手动处理（预算恢复后会自动处理）"
                 : "手动处理（通常不需要）"}
           </summary>
-          <fieldset disabled={busy} className="mt-5 min-w-0 space-y-4">
-            <label htmlFor={`note-${row.id}`} className="block text-sm">
-              处理依据（不收录、整项核验或暂无法补齐时必填）
-            </label>
-            <Textarea
-              id={`note-${row.id}`}
-              value={note}
-              onChange={(event) => setNote(event.target.value)}
-              maxLength={2000}
-              rows={2}
-            />
+          <fieldset disabled={busy} className="mt-2 grid min-w-0 grid-cols-1 gap-3 leading-5">
+            <div className="grid min-w-0 gap-1">
+              <label htmlFor={`note-${row.id}`} className="block text-sm">
+                处理依据（不收录、整项核验或暂无法补齐时必填）
+              </label>
+              <Textarea
+                id={`note-${row.id}`}
+                value={note}
+                onChange={(event) => setNote(event.target.value)}
+                maxLength={2000}
+                rows={2}
+              />
+            </div>
             {row.kind === "verification" && (
               <VerificationPartsEditor
                 row={row}
@@ -672,113 +680,124 @@ function EntryRequestRow({
                 onUseNote={setNote}
               />
             )}
-            {canCreateModels &&
-              intake &&
-              (!subtype || subtype.types.length > 0) &&
-              !row.context?.matches?.length &&
-              !entityId && (
-                <div className="rounded-md border border-dashed p-3">
-                  {!creating ? (
-                    <Button type="button" onClick={() => setCreating(true)}>
-                      {row.entityType === "model" ? "新建模型条目" : "新建条目"}
-                    </Button>
-                  ) : row.entityType === "model" ? (
-                    <CreateModelForm
-                      row={row}
-                      token={token}
-                      note={note}
-                      onCreated={onChange}
-                      onDone={() => setCreating(false)}
-                    />
-                  ) : (
-                    <CreateEntityForm
-                      row={row}
-                      token={token}
-                      note={note}
-                      onCreated={onChange}
-                      onDone={() => setCreating(false)}
-                    />
-                  )}
-                </div>
-              )}
+            {canCreate && creating && (
+              <div className="min-w-0 rounded-md border border-dashed p-3">
+                {row.entityType === "model" ? (
+                  <CreateModelForm
+                    row={row}
+                    token={token}
+                    note={note}
+                    onCreated={onChange}
+                    onDone={() => setCreating(false)}
+                  />
+                ) : (
+                  <CreateEntityForm
+                    row={row}
+                    token={token}
+                    note={note}
+                    onCreated={onChange}
+                    onDone={() => setCreating(false)}
+                  />
+                )}
+              </div>
+            )}
             {!creating && (
               <>
                 {intake && (
-                  <>
-                    <label htmlFor={`entity-${row.id}`} className="block text-sm">
-                      关联已收录对象
-                    </label>
-                    <Input
-                      aria-label={`搜索 ${row.name} 的关联对象`}
-                      value={entityQuery}
-                      onChange={(event) => setEntityQuery(event.target.value)}
-                      maxLength={120}
-                      placeholder="按名称搜索已收录对象"
-                    />
-                    <select
-                      id={`entity-${row.id}`}
-                      className="entry-request-row__entity"
-                      value={entityId}
-                      onChange={(event) => setEntityId(event.target.value)}
-                    >
-                      <option value="">选择已收录对象</option>
-                      {choices.map((entity) => (
-                        <option key={entity.id} value={entity.id}>
-                          {entity.name.zh} · {entity.vendor || entity.type}
-                        </option>
-                      ))}
-                    </select>
-                  </>
+                  <div className="grid min-w-0 grid-cols-1 gap-1">
+                    <div className="flex flex-wrap items-center justify-between gap-1">
+                      <label htmlFor={`entity-${row.id}`} className="block text-sm">
+                        关联已收录对象
+                      </label>
+                      {canCreate && (
+                        <Button
+                          type="button"
+                          variant="link"
+                          className="h-auto px-0 py-0 text-signal"
+                          onClick={() => setCreating(true)}
+                        >
+                          {row.entityType === "model" ? "新建模型条目" : "新建条目"}
+                        </Button>
+                      )}
+                    </div>
+                    <div className="entry-request-row__pair">
+                      <Input
+                        aria-label={`搜索 ${row.name} 的关联对象`}
+                        value={entityQuery}
+                        onChange={(event) => setEntityQuery(event.target.value)}
+                        maxLength={120}
+                        placeholder="按名称搜索已收录对象"
+                      />
+                      <select
+                        id={`entity-${row.id}`}
+                        className="entry-request-row__entity"
+                        value={entityId}
+                        onChange={(event) => setEntityId(event.target.value)}
+                      >
+                        <option value="">选择已收录对象</option>
+                        {choices.map((entity) => (
+                          <option key={entity.id} value={entity.id}>
+                            {entity.name.zh} · {entity.vendor || entity.type}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
                 )}
                 {intake &&
                   (canRetryAutomation(row) ||
                     row.status === "pending" ||
                     row.status === "in-review") && (
-                    <div className="space-y-5 rounded-lg bg-muted/35 p-5">
-                      <label className="block text-sm">
-                        名称（按官方页原文写，自动建条目要用它）
+                    <div className="grid min-w-0 grid-cols-1 gap-2.5 rounded-lg bg-muted/35 p-3">
+                      <div className="entry-request-row__pair">
+                        <label className="grid min-w-0 gap-1 text-sm">
+                          名称（按官方页原文写，自动建条目要用它）
+                          <Input
+                            value={retryName}
+                            maxLength={120}
+                            onChange={(event) => setRetryName(event.target.value)}
+                          />
+                        </label>
+                        <label className="grid min-w-0 gap-1 text-sm">
+                          {needsCategory(row)
+                            ? "条目分类（这条的分类不能自动建条目，必须选一个）"
+                            : `条目分类（当前：${requestKindLabel(row.entityType).zh}）`}
+                          <select
+                            className="entry-request-row__entity"
+                            value={category}
+                            onChange={(event) => setCategory(event.target.value as typeof category)}
+                          >
+                            <option value="">不改</option>
+                            {ENTITY_CATEGORIES.map((item) => (
+                              <option key={item.id} value={item.id}>
+                                {item.zh}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      </div>
+                      <div className="grid min-w-0 gap-1">
+                        <label htmlFor={`retry-url-${row.id}`} className="block text-sm">
+                          换一个有正文的官方页（可不填，不填就用原地址）
+                        </label>
                         <Input
-                          className="mt-3"
-                          value={retryName}
-                          maxLength={120}
-                          onChange={(event) => setRetryName(event.target.value)}
+                          id={`retry-url-${row.id}`}
+                          type="url"
+                          value={retryUrl}
+                          onChange={(event) => setRetryUrl(event.target.value)}
+                          maxLength={2048}
+                          placeholder="例如 https://developers.openai.com/api/docs/models/gpt-6.1-terra.md"
                         />
-                      </label>
-                      <label className="block text-sm">
-                        {needsCategory(row)
-                          ? "条目分类（这条的分类不能自动建条目，必须选一个）"
-                          : `条目分类（当前：${requestKindLabel(row.entityType).zh}）`}
-                        <select
-                          className="entry-request-row__entity mt-3"
-                          value={category}
-                          onChange={(event) => setCategory(event.target.value as typeof category)}
-                        >
-                          <option value="">不改</option>
-                          {ENTITY_CATEGORIES.map((item) => (
-                            <option key={item.id} value={item.id}>
-                              {item.zh}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                      <label htmlFor={`retry-url-${row.id}`} className="block text-sm">
-                        换一个有正文的官方页（可不填，不填就用原地址）
-                      </label>
-                      <Input
-                        id={`retry-url-${row.id}`}
-                        type="url"
-                        value={retryUrl}
-                        onChange={(event) => setRetryUrl(event.target.value)}
-                        maxLength={2048}
-                        placeholder="例如 https://developers.openai.com/api/docs/models/gpt-6.1-terra.md"
-                      />
-                      <p className="text-xs text-muted-foreground">
-                        下一轮自动处理会重新读取页面并抽取事实，占用 1
-                        次每日抽取额度。事实仍要在待审核队列批准后才公开。
-                      </p>
-                      <Button variant="outline" onClick={() => void retry()}>
-                        {busy ? "正在处理…" : "重新自动处理"}
-                      </Button>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p className="min-w-0 flex-[1_1_24rem] text-xs leading-5 text-muted-foreground">
+                          下一轮自动处理会重新读取页面并抽取事实，占用 1
+                          次每日抽取额度。事实仍要在待审核队列批准后才公开。
+                        </p>
+                        <Button variant="outline" onClick={() => void retry()}>
+                          {busy ? "正在处理…" : "重新自动处理"}
+                        </Button>
+                      </div>
                     </div>
                   )}
                 {row.kind === "evidence" && (
