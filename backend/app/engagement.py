@@ -64,27 +64,21 @@ def revalidate_research(result: ResearchView, snapshot: KnowledgeSnapshot) -> Re
     """Reconcile saved advice against current publication, without rewriting history."""
     from .decision_citation_scope import conflicting_ids
     from .decision_model_led import saved_analysis_safe
+    from .schemas import ResearchCitation
 
-    current = list(grounded_retrieval_citations(snapshot))
-    ambiguous = conflicting_ids(current) | conflicting_ids(result.citations)
-    public_citations = {item.claim.id: item for item in current}
-    public = {key: item.claim for key, item in public_citations.items()}
-    today = datetime.now(UTC).date()
-    public = {
-        key: claim
-        for key, claim in public.items()
-        if (
-            not claim.valid_from
-            or (date_value(claim.valid_from) is not None and date_value(claim.valid_from) <= today)
-        )
-        and (
-            not claim.valid_to
-            or (date_value(claim.valid_to) is not None and date_value(claim.valid_to) > today)
-        )
-    }
+    ambiguous = conflicting_ids(result.citations)
     saved = {citation.claim.id: citation for citation in result.citations}
+    today = datetime.now(UTC).date()
+    public: dict[str, list[ResearchCitation]] = {}
     groups: dict[str, list[Claim]] = {}
-    for claim in public.values():
+    # A timeline event can be published under both a family and a model.
+    for item in grounded_retrieval_citations(snapshot):
+        claim = item.claim
+        if claim.valid_from and ((start := date_value(claim.valid_from)) is None or start > today):
+            continue
+        if claim.valid_to and ((end := date_value(claim.valid_to)) is None or end <= today):
+            continue
+        public.setdefault(claim.id, []).append(item)
         if claim.entity_id:
             groups.setdefault(claim.entity_id, []).append(claim)
     conflicts = conflicting_entities(groups, result.decision_context)
@@ -111,14 +105,16 @@ def revalidate_research(result: ResearchView, snapshot: KnowledgeSnapshot) -> Re
     for claim_id in result.claim_ids:
         if claim_id not in public:
             states[claim_id] = "unavailable"
-        elif (
+            continue
+        original = saved.get(claim_id)
+        match = next((item for item in public[claim_id] if item == original), None)
+        if (
             claim_id in ambiguous
-            or claim_id not in saved
-            or saved[claim_id] != public_citations[claim_id]
+            or match is None
             or (
                 result.decision is not None
                 and result.decision.status != "conflict"
-                and public[claim_id].entity_id in conflicts
+                and match.claim.entity_id in conflicts
             )
         ):
             states[claim_id] = "updated"

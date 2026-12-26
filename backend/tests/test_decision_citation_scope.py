@@ -687,3 +687,67 @@ def test_r1_candidate_free_steps_cannot_authorize_a_report():
     outcome = run_model_led(gen, "demo", FACTS, SNAP, None, "zh")
     assert outcome.analysis is None and outcome.detail == "headline:recommends-unsupported"
     gen.analyze.assert_called_once()
+
+
+@pytest.fixture
+def shared_timeline():
+    from datetime import UTC, datetime
+    from pathlib import Path
+
+    from app.rag import grounded_retrieval_citations
+    from app.repository import KnowledgeRepository
+    from app.schemas import ResearchView
+
+    seed = Path(__file__).resolve().parents[1] / "data" / "demo_snapshot.json"
+    snapshot = KnowledgeRepository(seed).load_seed()
+    key = "rag-timeline:t-gpt-4o"
+    pair = [x for x in grounded_retrieval_citations(snapshot) if x.claim.id == key]
+    assert len(pair) == 2
+    assert {x.claim.entity_id for x in pair} == {"e-gpt", "e-gpt-4o"}
+    assert pair[0].evidence == pair[1].evidence
+    report = ResearchView(
+        id="timeline",
+        question="GPT-4o",
+        summary="Release",
+        claim_ids=[key],
+        steps=[],
+        status="ready",
+        created_at=datetime.now(UTC),
+    )
+    return snapshot, report, pair
+
+
+def test_shared_timeline_matches_either_publication_in_both_orders(shared_timeline):
+    from app.engagement import revalidate_research
+
+    snapshot, report, pair = shared_timeline
+    reversed_snapshot = snapshot.model_copy(
+        update={"timeline": dict(reversed(snapshot.timeline.items()))}
+    )
+    for item in pair:
+        saved = report.model_copy(update={"citations": [item]})
+        for current in (snapshot, reversed_snapshot):
+            reopened = revalidate_research(saved, current)
+            assert reopened.status == "ready"
+            assert reopened.citation_states == {item.claim.id: "current"}
+            assert reopened.citations == [item]
+
+
+def test_shared_timeline_changed_saved_copy(shared_timeline):
+    from app.engagement import revalidate_research
+
+    snapshot, report, pair = shared_timeline
+    changed = pair[0].model_copy(deep=True)
+    changed.claim.text.zh += " (edited)"
+    reopened = revalidate_research(report.model_copy(update={"citations": [changed]}), snapshot)
+    assert reopened.citation_states == {changed.claim.id: "updated"}
+    assert reopened.status == "insufficient-evidence"
+
+
+def test_shared_timeline_conflicting_saved_copies(shared_timeline):
+    from app.engagement import revalidate_research
+
+    snapshot, report, pair = shared_timeline
+    reopened = revalidate_research(report.model_copy(update={"citations": pair}), snapshot)
+    assert reopened.citation_states == {pair[0].claim.id: "updated"}
+    assert reopened.status == "insufficient-evidence"
