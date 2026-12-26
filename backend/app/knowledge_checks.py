@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 
 from .database import EntryRequestRecord
 from .decision_validation import owned_research
-from .engagement import EngagementService
+from .engagement import EngagementService, revalidate_research
 from .entity_taxonomy import effective_category
 from .entry_requests import EntryRequestReceipt, receipt
 from .schemas import CamelModel, KnowledgeSnapshot
@@ -76,6 +76,11 @@ def _key(research_id: str, payload: KnowledgeCheckCreate) -> str:
     return str(uuid5(NAMESPACE_URL, f"ai-radar:knowledge-check:{research_id}:{position}"))
 
 
+def _checked_research(session, research_id, user_id, snapshot):
+    row = owned_research(session, research_id, user_id)
+    return revalidate_research(EngagementService._research_view(row), snapshot)
+
+
 def create_knowledge_check(
     session: Session,
     research_id: str,
@@ -83,7 +88,7 @@ def create_knowledge_check(
     payload: KnowledgeCheckCreate,
     snapshot: KnowledgeSnapshot,
 ) -> KnowledgeCheckView:
-    research = EngagementService._research_view(owned_research(session, research_id, user_id))
+    research = _checked_research(session, research_id, user_id, snapshot)
     analysis = research.decision.model_led if research.decision else None
     if analysis is None:
         raise HTTPException(422, "这条结果没有模型分析，无需核验。")
@@ -136,9 +141,11 @@ def _positions(analysis) -> list[KnowledgeCheckCreate]:
     return positions
 
 
-def knowledge_checks(session: Session, research_id: str, user_id: str) -> list[KnowledgeCheckView]:
+def knowledge_checks(
+    session: Session, research_id: str, user_id: str, snapshot: KnowledgeSnapshot
+) -> list[KnowledgeCheckView]:
     """Requests already sent for this record, so the page can show their state."""
-    research = EngagementService._research_view(owned_research(session, research_id, user_id))
+    research = _checked_research(session, research_id, user_id, snapshot)
     analysis = research.decision.model_led if research.decision else None
     if analysis is None:
         return []

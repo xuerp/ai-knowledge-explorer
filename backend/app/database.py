@@ -384,6 +384,17 @@ class ResearchRecord(Base):
     published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
+class ResearchDecisionTraceRecord(Base):
+    """Private, optional diagnostics. Never loaded through a research relationship."""
+
+    __tablename__ = "research_decision_traces"
+
+    research_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("research_records.id", ondelete="CASCADE"), primary_key=True
+    )
+    payload_json: Mapped[str] = mapped_column(Text, nullable=False)
+
+
 class DecisionValidationRecord(Base):
     __tablename__ = "decision_validations"
 

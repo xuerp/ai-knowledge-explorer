@@ -144,11 +144,14 @@ def request_decision_evidence(
     "/api/v2/research/{research_id}/knowledge-checks", response_model=list[KnowledgeCheckView]
 )
 def research_knowledge_checks(
+    services: ServicesDependency,
     research_id: str,
     principal: UserDependency,
     session: SessionDependency,
 ):
-    return knowledge_checks(session, research_id, principal.subject)
+    return knowledge_checks(
+        session, research_id, principal.subject, services.get_public_snapshot(session)
+    )
 
 
 @router.post(

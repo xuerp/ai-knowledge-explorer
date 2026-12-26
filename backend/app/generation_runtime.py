@@ -299,6 +299,9 @@ class BudgetedAnswerGenerator:
         receipt=None,
         reasoning_effort=None,
     ):
+        from .decision_trace import observe
+
+        observe("invocation", purpose, request)
         cfg = self.config
 
         def strict_schema(value):
@@ -345,14 +348,17 @@ class BudgetedAnswerGenerator:
             # unmetered success can be charged that bound instead of failing.
             tolerate_missing_usage=True,
         )
+        observe("preflight", purpose)
         attempt = self.budget.reserve(user_id, purpose, input_bound, output_bound)
         validated = False
         try:
+            observe("reserved", purpose)
             raw = adapter.interpret(request)
             validate(raw)
             validated = True
             return raw
         finally:
+            observe("response", purpose, adapter, validated)
             if receipt is not None:
                 receipt.update(adapter.last_exchange)
             self.budget.finish(
