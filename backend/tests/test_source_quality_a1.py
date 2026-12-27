@@ -250,7 +250,6 @@ def test_a1_t03_batch_keys(db, tmp_path, monkeypatch):
 def test_a1_t04_reopen_keeps_hidden(db, tmp_path):
     data, header = batch(tmp_path, audit.OWNER)
     assert "public_snapshot" not in header["missing"]
-    assert data["reports"][0]["trace"] == "not-available"
     gaps, retrieval, _ = audit.reports_sheet(data, T)
     assert (
         gaps["counts"]["reports"]
@@ -266,6 +265,47 @@ def test_a1_t04_reopen_keeps_hidden(db, tmp_path):
     }
     assert v["current"]["claims"][0]["exists"] is False
     assert retrieval["counts"]["fitted"] is None
+
+
+@pytest.mark.parametrize("schema", ["absent", "empty", "populated"])
+def test_a1_trace_availability_and_privacy(db, tmp_path, schema):
+    # The fixture database is private to this case. Exercise both sides of migration 0038.
+    engine = create_engine(db[1])
+    private = "trace-private-payload-canary"
+    try:
+        with engine.begin() as conn:
+            if schema == "absent":
+                conn.exec_driver_sql("DROP TABLE IF EXISTS research_decision_traces")
+            else:
+                conn.exec_driver_sql(
+                    "CREATE TABLE IF NOT EXISTS research_decision_traces ("
+                    "research_id TEXT PRIMARY KEY REFERENCES research_records(id) ON DELETE CASCADE, "
+                    "payload_json TEXT NOT NULL)"
+                )
+                if schema == "populated":
+                    conn.exec_driver_sql(
+                        "INSERT INTO research_decision_traces (research_id, payload_json) VALUES (?, ?)",
+                        ("report-0", json.dumps({"detail": private})),
+                    )
+    finally:
+        engine.dispose()
+
+    data, header = batch(tmp_path, audit.OWNER)
+    reports = data["reports"]
+    assert len(reports) == 2
+    assert ("research_decision_traces" in header["missing"]) == (schema == "absent")
+    if schema == "absent":
+        assert all(r["trace"] == "not-available" for r in reports)
+    else:
+        parent = next(r for r in reports if r["parent"] is None)
+        child = next(r for r in reports if r["parent"] == parent["id"])
+        assert parent["trace"] is (schema == "populated")
+        assert child["trace"] is False
+
+    output = audit.build({audit.OWNER: tmp_path / audit.OWNER})
+    for file in (tmp_path / audit.OWNER).glob("*.json"):
+        assert private not in file.read_text(encoding="utf8")
+    assert all(private not in text for text in output.values())
 
 
 def test_a1_t05_event_windows(db, tmp_path):
