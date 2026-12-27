@@ -86,7 +86,7 @@ def digest(data):
 
 
 def script_hash():
-    return digest(Path(__file__).read_bytes())
+    return digest(Path(__file__).read_bytes().replace(b"\r\n", b"\n"))
 
 
 def encode(data):

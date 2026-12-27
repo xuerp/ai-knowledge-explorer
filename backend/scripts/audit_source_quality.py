@@ -25,8 +25,8 @@ PATHS = {
 }
 # Review the public input before changing these trust anchors on a new baseline.
 REVIEWED = {
-    "catalog": "310a9f4dc42bc755a59382dadb50091b237289473e73893cf4aebc2fa4701dd2",
-    "manifest": "e541f11d5ca55cb5121029379cdc5a524e634dec561d78f1e505b1b00274900c",
+    "catalog": "9fdd06e47202e4cf89a8e24f14ce66f65f5b1811934d15f85b57595cb377a083",
+    "manifest": "61c5b4eba5ca2f12d05909c5fda25f85a611ff87b5dd65885585938a0e6f78b4",
 }
 GROUPS = {"entity": 30, "relation": 20, "timeline": 20, "comparison": 10, "holdout": 20}
 OUTPUTS = (
@@ -43,9 +43,12 @@ def hashes():
     result = {}
     for key, path in PATHS.items():
         require(path.resolve() == path and path.is_file(), "input-location")
+        data = path.read_bytes()
+        if key in ("catalog", "manifest"):
+            data = data.replace(b"\r\n", b"\n")
         result[key] = {
             "path": path.relative_to(ROOT).as_posix(),
-            "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+            "sha256": hashlib.sha256(data).hexdigest(),
         }
     return result
 

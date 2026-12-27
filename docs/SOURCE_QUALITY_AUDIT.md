@@ -28,7 +28,7 @@ Get-Content -LiteralPath (Join-Path $parent 'one/summary.md') -Encoding UTF8
 ```
 
 - 只接受帮助选项或一个新输出目录。必须位于本工作树 `artifacts/` 下，父目录已经存在。不要预建 one 和 two。工具拒绝覆盖、目录跳转、URL 和网络共享路径。先在内存中完成校验，再独占新目录，最后发布运行清单。失败时保留现场，换新目录重跑。
-- 四个输入固定为[公开快照](../src/data/generated/snapshot.json)、[冻结快照](eval/snapshots/public_snapshot_2026-11-07.json)、[题集](eval/retrieval_golden_set.v2.jsonl)和[冻结清单](eval/golden-v2-manifest.json)。按原始字节计算 SHA-256。入口固定已核对的公开快照和清单哈希，后两份冻结数据的哈希由清单提供。若公开快照已在主线更新，先重新确认来源与公开范围，再在独立评审中更新公开快照哈希。禁止用私人导出替换输入或重写冻结基准。
+- 四个输入固定为[公开快照](../src/data/generated/snapshot.json)、[冻结快照](eval/snapshots/public_snapshot_2026-11-07.json)、[题集](eval/retrieval_golden_set.v2.jsonl)和[冻结清单](eval/golden-v2-manifest.json)。公开快照（catalog）和冻结清单（manifest）先将 CRLF 替换为 LF，再计算 SHA-256 并与入口固定值核对。题集（questions）和冻结快照（snapshot）按原始字节计算 SHA-256，与清单提供的值核对。若公开快照已在主线更新，先重新确认来源与公开范围，再在独立评审中更新公开快照哈希。禁止用私人导出替换输入或重写冻结基准。
 - 基线提交号、分支及未提交改动在交付报告中记录。工具不运行 Git，不访问外部网络，不接收数据库地址。唯一数据库为词法评估器使用的进程内 `sqlite://`。模拟抽取调用走 `httpx.MockTransport`，不使用供应商账号。测试使用独立临时目录。
 - 输出采用 UTF-8 和 LF。对象键排序，检索排名保持原始顺序。Git 状态、当前时刻、耗时、个人路径和运行随机标识均不写入结果。跨版本比较时先核对运行清单中的规则、合成案例和输入版本。
 
@@ -123,7 +123,7 @@ try {
 }
 ```
 
-仅接受已有 SQLite 文件或 PostgreSQL。SQLite 用只读 URI，PostgreSQL 设置连接默认只读并在每次事务开始执行只读语句。导出目录必须全新。仅接收退出码 0、同时具备 `export.json` 和 `manifest.json` 的批次。核对脚本及数据 SHA-256、记录数、实际覆盖和缺项。不同批次的随机 HMAC 键不可互联。清单没有密钥。
+仅接受已有 SQLite 文件或 PostgreSQL。SQLite 用只读 URI，PostgreSQL 设置连接默认只读并在每次事务开始执行只读语句。导出目录必须全新。仅接收退出码 0、同时具备 `export.json` 和 `manifest.json` 的批次。导出脚本的 SHA-256 同样先将 CRLF 替换为 LF，导出数据仍按原始字节计算。核对脚本及数据 SHA-256、记录数、实际覆盖和缺项。不同批次的随机 HMAC 键不可互联。清单没有密钥。
 
 - 事件按 UTC 的 [T−60 天, T−30 天) 和 [T−30 天, T) 统计。登记和审核存量按导出时点单列。审核创建与审核完成分开。状态、长度、调用单位不能证明正文有效、抽取完成或实际金额。缺失字段保留未知。空分母显示“暂无样本”。
 - [complete_cycle](../backend/app/operations.py#L172) 写入 [worker](../backend/app/worker.py#L100) 组装的对象。当前顶层整数键白名单为 **空集**。ingestion、digests、emailDelivery、errors、extraction、freshness 均为嵌套结构，全部舍弃。错误仅保留既有状态或分类。
