@@ -171,6 +171,9 @@ export interface FilterRun {
   }[];
 }
 export interface ReviewQueueItem {
+  snapshotId?: string | null;
+  dedupStatus?: string | null;
+  relatedClaimId?: string | null;
   disputed?: boolean;
   opposingClaims?: Claim[];
   opposingEvidence?: Evidence[];
@@ -221,6 +224,8 @@ export interface SpecUpdateCandidate {
 }
 
 export interface SpecAdoption {
+  expectedValue?: string | null;
+  expectedClaimId?: string;
   entityId: string;
   field: SpecField;
   claimId: string;
@@ -528,6 +533,7 @@ export interface ExtractionProbeResult {
 }
 
 export interface ExtractionPlanItem {
+  continuation?: string | null;
   sourceId: string;
   sourceTitle: string;
   snapshotId: string;
@@ -1074,7 +1080,9 @@ export const adminApi = {
                 approvalBasis: "inferred",
                 ...(inferred.note ? { inferenceNote: inferred.note } : {}),
               }
-            : {}),
+            : action === "approve"
+              ? { approvalBasis: "stated" }
+              : {}),
         }),
       },
       token,

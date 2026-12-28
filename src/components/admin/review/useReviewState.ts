@@ -56,7 +56,6 @@ export function useReviewState() {
   const [busy, setBusy] = useState(false);
   const [reasons, setReasons] = useState<Record<string, string>>({});
   const [reasonCategories, setReasonCategories] = useState<Record<string, string>>({});
-  const [inferredIds, setInferredIds] = useState<Set<string>>(() => new Set());
   const [reviewingIds, setReviewingIds] = useState<Set<string>>(() => new Set());
   const [reviewErrors, setReviewErrors] = useState<Record<string, string>>({});
   const [publicationReasons, setPublicationReasons] = useState<Record<string, string>>({});
@@ -260,8 +259,6 @@ export function useReviewState() {
     setReasons,
     reasonCategories,
     setReasonCategories,
-    inferredIds,
-    setInferredIds,
     reviewingIds,
     setReviewingIds,
     reviewErrors,

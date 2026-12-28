@@ -259,7 +259,9 @@ def suggestions(services, session, rows, lock=False):
         )
         reason = None
         basis = "证据或适用条件不足，请逐条核对"
-        if row.id in held or item.conflict_claim_ids or outcome == "dispute":
+        if row.dedup_status == "needs-check":
+            basis = "待核日期、条件或新增来源"
+        elif row.id in held or item.conflict_claim_ids or outcome == "dispute":
             basis = "待冲突核验"
         elif feedback.protected(claim) or (match and match.reason_category == "retired_model"):
             basis = "保留历史或生命周期事实"
@@ -1474,7 +1476,15 @@ def adopt_spec_update(
     principal: AdminDependency,
     session: SessionDependency,
 ) -> Entity:
-    """Write one reviewed spec value onto the entity card, keeping an audit record."""
+    from ..database import KnowledgeEntityRecord, SpecAdoptionEvent
+    from ..spec_verification import normalized_spec, same_spec, spec_basis
+
+    session.scalar(
+        select(KnowledgeEntityRecord)
+        .where(KnowledgeEntityRecord.id == payload.entity_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
     snapshot = services.get_catalog_snapshot(session)
     entity = next((item for item in snapshot.entities if item.id == payload.entity_id), None)
     claim = next((item for item in snapshot.claims if item.id == payload.claim_id), None)
@@ -1482,7 +1492,36 @@ def adopt_spec_update(
         raise HTTPException(status_code=404, detail="Entity or reviewed claim not found.")
     if spec_field_for(claim) != payload.field:
         raise HTTPException(status_code=422, detail="The claim does not describe this field.")
+    previous = card_value(entity, payload.field)
+    best = next((b for b in spec_basis(entity, snapshot.claims) if b.field == payload.field), None)
+    if (
+        not best
+        or not best.differs
+        or best.claim.id != claim.id
+        or ("expected_value" in payload.model_fields_set and previous != payload.expected_value)
+        or (
+            "expected_claim_id" in payload.model_fields_set
+            and claim.id != payload.expected_claim_id
+        )
+    ):
+        raise HTTPException(status_code=409, detail="卡片或依据已变化，请刷新后核对。")
     value = (payload.value or claim.object_or_value or "").strip()
+    actual = normalized_spec(payload.field, value)
+    if actual is None or not same_spec(
+        payload.field, actual, normalized_spec(payload.field, claim.object_or_value)
+    ):
+        raise HTTPException(status_code=422, detail="采纳值与当前依据不一致。")
+    session.add(
+        SpecAdoptionEvent(
+            entity_id=entity.id,
+            field=payload.field,
+            previous_value=previous,
+            new_value=value,
+            claim_id=claim.id,
+            actor=principal.email,
+            created_at=datetime.now(UTC),
+        )
+    )
     try:
         updated = services.repository.upsert_entity(
             session, adopt_spec(entity, payload.field, value)

@@ -43,6 +43,12 @@ function tokenCount(text: string): number | null {
 
 function price(text: string): number | null {
   const compact = text.replaceAll(",", "");
+  if (
+    /(?:\/|per\s*)\s*(?!1\s*m\b|1000000\b|mtok)\w+|batch|cached\b(?<!uncached)|套餐|每千/i.test(
+      compact,
+    )
+  )
+    return null;
   const pattern = /\$\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*(?:usd|美元)|usd\s*(\d+(?:\.\d+)?)/gi;
   const values = new Set([...compact.matchAll(pattern)].map((m) => Number(m[1] ?? m[2] ?? m[3])));
   return values.size === 1 ? [...values][0] : null;
@@ -79,14 +85,36 @@ export function specBasis(
   claims: readonly Claim[],
 ): SpecBasis | null {
   let latest: Claim | null = null;
-  const stamp = (claim: Claim) => claim.validFrom ?? claim.updatedAt ?? "";
+  const today = new Date().toISOString().slice(0, 10);
+  let conflict = false;
+  const stamp = (claim: Claim) => claim.validFrom ?? "";
   for (const claim of claims) {
     if (claim.entityId !== entityId || claim.confidence !== "verified") continue;
     if (specFieldFor(claim.predicate) !== field) continue;
     if (normalizedSpec(field, claim.objectOrValue) === null) continue;
-    if (!latest || stamp(claim) > stamp(latest)) latest = claim;
+    if (
+      !claim.validFrom ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(claim.validFrom) ||
+      claim.validFrom > today ||
+      (claim.validTo && claim.validTo < today)
+    )
+      continue;
+    if (!latest || stamp(claim) > stamp(latest)) {
+      latest = claim;
+      conflict = false;
+    } else if (stamp(claim) === stamp(latest)) {
+      if (
+        !sameSpec(
+          field,
+          normalizedSpec(field, claim.objectOrValue)!,
+          normalizedSpec(field, latest.objectOrValue)!,
+        )
+      )
+        conflict = true;
+      else if (claim.id < latest.id) latest = claim;
+    }
   }
-  if (!latest) return null;
+  if (!latest || conflict) return null;
   const fact = normalizedSpec(field, latest.objectOrValue);
   const card = normalizedSpec(field, cardValue);
   return { claim: latest, differs: card !== null && fact !== null && !sameSpec(field, fact, card) };

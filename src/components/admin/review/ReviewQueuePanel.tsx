@@ -1,3 +1,5 @@
+import { useState } from "react";
+import { adminApi, type ReviewQueueItem } from "@/services/admin-api";
 import { ConflictControl, FilterPreview, ReasonSelect } from "./FilterPreview";
 import { ReviewRevisionForm } from "@/components/knowledge/ReviewRevisionForm";
 import { Braces, Check, X } from "lucide-react";
@@ -9,7 +11,11 @@ import { useKnowledgeSnapshot } from "@/hooks/use-knowledge";
 import { findClaimLifecycleMatches } from "@/domain/claim-lifecycle";
 import { findPublishedConflicts } from "@/domain/conflict-claims";
 import { modelLifecycleLabels } from "@/domain/model-lifecycle";
-import { reviewHistoryTitle, reviewReasonCategoryLabels } from "@/domain/review-decision";
+import {
+  resolveReviewReasonCategory,
+  reviewHistoryTitle,
+  reviewReasonCategoryLabels,
+} from "@/domain/review-decision";
 import {
   assessReviewItem,
   reviewFreshnessHints,
@@ -34,8 +40,6 @@ export function ReviewQueuePanel({ context }: { context: ReviewViewModel }) {
     changePublicationState,
     decide,
     decideLifecycle,
-    inferredIds,
-    setInferredIds,
     laneCounts,
     lifecycleStages,
     orderedPendingQueue,
@@ -59,6 +63,93 @@ export function ReviewQueuePanel({ context }: { context: ReviewViewModel }) {
     verifyAutomationApprovals,
     workspace,
   } = context;
+  const [selected, setSelected] = useState<string[]>([]);
+  const [processing, setProcessing] = useState(false);
+  const [progress, setProgress] = useState("");
+  const groups = new Map<string, ReviewQueueItem[]>();
+  for (const item of orderedPendingQueue) {
+    const excerpt = item.evidenceItems[0]?.sourceExcerpt;
+    const claim = item.claim;
+    const qualifiers = (claim.text.zh + " " + claim.text.en + " " + claim.objectOrValue)
+      .toLowerCase()
+      .match(
+        /\b(?:free|basic|pro|plus|team|business|enterprise|v\d+(?:\.\d+)*)\b|(?:每|\/|per\s*)\s*(?:\d+[km]?|千|百万|次|小时)|企业版|个人版|专业版|免费版|人民币|美元/gi,
+      );
+    const key =
+      item.snapshotId && item.entityId && excerpt
+        ? JSON.stringify([
+            item.snapshotId,
+            item.entityId,
+            claim.subject,
+            excerpt,
+            claim.validFrom,
+            claim.validTo,
+            [...new Set(qualifiers)].sort(),
+          ])
+        : item.id;
+    const group = groups.get(key) ?? [];
+    group.push(item);
+    groups.set(key, group);
+  }
+  async function submitGroup(group: ReviewQueueItem[], action: "approve" | "reject") {
+    const chosen = group.filter(
+      (i) => selected.includes(i.id) && !i.disputed && !reviewingIds.has(i.id),
+    );
+    const reason = reasonCategories[chosen[0]?.id];
+    if (
+      !chosen.length ||
+      chosen.some((i) => reasonCategories[i.id] !== reason) ||
+      (action === "reject" && !reason)
+    ) {
+      setProgress("请勾选同一原因的项，拒绝前逐项选择相同分类。");
+      return;
+    }
+    if (
+      !(await context.askConfirm(chosen.map((i) => i.claim.text.zh).join("\n"), {
+        title: action === "approve" ? "按原文批准所选" : "拒绝所选",
+        confirmLabel: "确认",
+        destructive: action === "reject",
+      }))
+    )
+      return;
+    setProcessing(true);
+    const done: string[] = [];
+    let failure = "";
+    try {
+      for (const i of chosen) {
+        await adminApi.decide(
+          token,
+          i.id,
+          action,
+          i.version,
+          reasons[i.id]?.trim() || undefined,
+          resolveReviewReasonCategory(action, reason),
+        );
+        done.push(i.id);
+      }
+    } catch (e) {
+      failure = String(e);
+    }
+    setSelected((ids) => ids.filter((id) => !done.includes(id)));
+    setProgress(
+      "已处理 " +
+        (done.join("、") || "无") +
+        " · 未处理 " +
+        (chosen
+          .slice(done.length)
+          .map((i) => i.id)
+          .join("、") || "无") +
+        " " +
+        failure,
+    );
+    try {
+      await context.refresh(token);
+    } catch {
+      setProgress((v) => v + " 请刷新列表");
+    } finally {
+      setProcessing(false);
+    }
+  }
   const snapshot = useKnowledgeSnapshot().data;
   return (
     <>
@@ -145,6 +236,13 @@ export function ReviewQueuePanel({ context }: { context: ReviewViewModel }) {
             )}
           </div>
         </div>
+        {workspace.extractionPlan
+          .filter((x) => x.continuation)
+          .map((x) => (
+            <p key={x.snapshotId}>
+              {x.sourceTitle} · {x.continuation}
+            </p>
+          ))}
         {pendingQueue.length === 0 && (
           <div className="paper-card p-5 text-sm text-muted-foreground">当前没有待审核候选。</div>
         )}
@@ -174,258 +272,277 @@ export function ReviewQueuePanel({ context }: { context: ReviewViewModel }) {
             </div>
           </div>
         )}
-        {orderedPendingQueue.map((item) => {
-          const reviewing = reviewingIds.has(item.id) || Boolean(item.disputed);
-          const assessment = assessReviewItem(item);
-          const lifecycleMatches = findClaimLifecycleMatches(item, reviewHistory);
-          const modelStage = item.entityId ? lifecycleStages.get(item.entityId) : undefined;
-          return (
-            <article
-              key={item.id}
-              className={`paper-card p-5 ${recentCandidateIds.has(item.id) ? "border-signal/50 ring-1 ring-signal/20" : ""}`}
-            >
-              <div className="flex flex-wrap justify-between gap-3">
-                <div>
-                  <div className="font-mono text-xs text-muted-foreground">{item.id}</div>
-                  <h3 className="mt-2 font-medium">{item.claim.text.zh}</h3>
-                  <p className="mt-1 text-sm text-muted-foreground">{item.claim.text.en}</p>
-                </div>
-                <div className="flex flex-wrap justify-end gap-1.5">
-                  {/* Every card here is pending, so only a status that differs is shown. */}
-                  {(recentCandidateIds.has(item.id) || item.status !== "pending") && (
-                    <span className="h-fit rounded-full border border-border px-2.5 py-1 text-xs">
-                      {recentCandidateIds.has(item.id)
-                        ? "本次抽取"
-                        : reviewStatusLabel(item.status)}
-                    </span>
-                  )}
-                  {item.conflictClaimIds.length > 0 && (
-                    <span className="h-fit rounded-full bg-conflict/10 px-2.5 py-1 text-xs text-conflict">
-                      与已发布不一致
-                    </span>
-                  )}
-                  <span
-                    className={`h-fit rounded-full px-2.5 py-1 text-xs ${
-                      assessment.freshness === "undated"
-                        ? "bg-unverified/10 text-unverified"
-                        : "bg-signal/10 text-signal"
-                    }`}
-                    title={reviewFreshnessHints[assessment.freshness]}
-                  >
-                    {reviewFreshnessLabels[assessment.freshness]}
-                  </span>
-                  {modelStage && (
-                    <span
-                      className={`h-fit rounded-full px-2.5 py-1 text-xs ${
-                        modelStage === "retired"
-                          ? "bg-muted text-muted-foreground"
-                          : "bg-unverified/10 text-unverified"
-                      }`}
-                    >
-                      {modelLifecycleLabels[modelStage]}
-                    </span>
-                  )}
-                  {assessment.batchSafe && (
-                    <span className="h-fit rounded-full bg-verified/10 px-2.5 py-1 text-xs text-verified">
-                      可直接批准
-                    </span>
-                  )}
-                </div>
+        {progress && <p role="status">{progress}</p>}
+        {[...groups.values()].map((group) => (
+          <div key={group[0].id} className="min-w-0 space-y-2">
+            {group.length > 1 && (
+              <div className="flex flex-wrap gap-2 items-center bg-muted p-3">
+                <strong>同段原文 · {group.length} 条</strong>
+                <Button
+                  disabled={processing}
+                  size="sm"
+                  onClick={() => submitGroup(group, "approve")}
+                >
+                  批准勾选项
+                </Button>
+                <Button
+                  disabled={processing}
+                  variant="outline"
+                  size="sm"
+                  onClick={() => submitGroup(group, "reject")}
+                >
+                  拒绝勾选项
+                </Button>
+                <p className="w-full text-sm">{group[0].evidenceItems[0]?.sourceExcerpt}</p>
               </div>
-              {(item.conflictClaimIds.length > 0 || item.reasonNote || item.reviewReason) && (
-                <div className="mt-3 rounded-md border border-conflict/30 bg-conflict/10 p-3 text-sm">
-                  {item.reasonNote ?? item.reviewReason}
-                  {item.conflictClaimIds.length > 0 && (
-                    <div className="mt-1 text-xs text-muted-foreground">
-                      冲突事实编号：
-                      <span className="font-mono">{item.conflictClaimIds.join(", ")}</span>
+            )}
+            {group.map((item) => {
+              const reviewing = processing || reviewingIds.has(item.id) || Boolean(item.disputed);
+              const assessment = assessReviewItem(item);
+              const lifecycleMatches = findClaimLifecycleMatches(item, reviewHistory);
+              const modelStage = item.entityId ? lifecycleStages.get(item.entityId) : undefined;
+              return (
+                <article
+                  key={item.id}
+                  className={`paper-card p-5 ${recentCandidateIds.has(item.id) ? "border-signal/50 ring-1 ring-signal/20" : ""}`}
+                >
+                  <div className="flex flex-wrap justify-between gap-3">
+                    <div>
+                      {group.length > 1 && (
+                        <label>
+                          <input
+                            type="checkbox"
+                            disabled={
+                              reviewing ||
+                              Boolean(item.conflictClaimIds.length) ||
+                              item.dedupStatus === "needs-check"
+                            }
+                            checked={selected.includes(item.id)}
+                            onChange={(e) =>
+                              setSelected(
+                                e.target.checked
+                                  ? [...selected, item.id]
+                                  : selected.filter((id) => id !== item.id),
+                              )
+                            }
+                          />{" "}
+                          选入本组操作
+                        </label>
+                      )}
+                      {item.dedupStatus === "needs-check" && (
+                        <p>待核日期、适用条件或来源 · {item.relatedClaimId}</p>
+                      )}
+                      <div className="font-mono text-xs text-muted-foreground">{item.id}</div>
+                      <h3 className="mt-2 font-medium">{item.claim.text.zh}</h3>
+                      <p className="mt-1 text-sm text-muted-foreground">{item.claim.text.en}</p>
                     </div>
-                  )}
-                  {findPublishedConflicts(item.conflictClaimIds, snapshot).map((conflict) => (
-                    <div
-                      key={conflict.id}
-                      className="mt-2 rounded-md border border-border bg-background p-3 text-foreground"
-                    >
-                      <div className="text-xs font-medium text-muted-foreground">
-                        已发布事实 <span className="font-mono">{conflict.id}</span>
-                      </div>
-                      {conflict.claim ? (
-                        <>
-                          <p className="mt-1">{conflict.claim.text.zh}</p>
-                          <p className="mt-1 text-xs text-muted-foreground">
-                            生效日期：{conflict.claim.validFrom ?? "未记录"}
-                          </p>
-                          {conflict.evidence.map((source) => (
-                            <div key={source.id} className="mt-2 text-xs">
-                              {source.sourceExcerpt && (
-                                <blockquote className="border-l-2 border-signal/40 pl-3 leading-relaxed text-muted-foreground">
-                                  {source.sourceExcerpt}
-                                </blockquote>
-                              )}
-                              <a
-                                className="mt-1 inline-block text-signal underline underline-offset-4"
-                                href={source.url}
-                                target="_blank"
-                                rel="noreferrer"
-                              >
-                                打开原文
-                              </a>
-                            </div>
-                          ))}
-                        </>
-                      ) : (
-                        <p className="mt-1 text-xs text-muted-foreground">
-                          当前公开数据里找不到这条事实，可能已被撤回。
-                        </p>
+                    <div className="flex flex-wrap justify-end gap-1.5">
+                      {/* Every card here is pending, so only a status that differs is shown. */}
+                      {(recentCandidateIds.has(item.id) || item.status !== "pending") && (
+                        <span className="h-fit rounded-full border border-border px-2.5 py-1 text-xs">
+                          {recentCandidateIds.has(item.id)
+                            ? "本次抽取"
+                            : reviewStatusLabel(item.status)}
+                        </span>
+                      )}
+                      {item.conflictClaimIds.length > 0 && (
+                        <span className="h-fit rounded-full bg-conflict/10 px-2.5 py-1 text-xs text-conflict">
+                          与已发布不一致
+                        </span>
+                      )}
+                      <span
+                        className={`h-fit rounded-full px-2.5 py-1 text-xs ${
+                          assessment.freshness === "undated"
+                            ? "bg-unverified/10 text-unverified"
+                            : "bg-signal/10 text-signal"
+                        }`}
+                        title={reviewFreshnessHints[assessment.freshness]}
+                      >
+                        {reviewFreshnessLabels[assessment.freshness]}
+                      </span>
+                      {modelStage && (
+                        <span
+                          className={`h-fit rounded-full px-2.5 py-1 text-xs ${
+                            modelStage === "retired"
+                              ? "bg-muted text-muted-foreground"
+                              : "bg-unverified/10 text-unverified"
+                          }`}
+                        >
+                          {modelLifecycleLabels[modelStage]}
+                        </span>
+                      )}
+                      {assessment.batchSafe && (
+                        <span className="h-fit rounded-full bg-verified/10 px-2.5 py-1 text-xs text-verified">
+                          可直接批准
+                        </span>
                       )}
                     </div>
-                  ))}
-                </div>
-              )}
-              <div className="mt-4 space-y-2 rounded-md border border-border bg-muted/20 p-3">
-                <div className="text-xs font-medium text-muted-foreground">
-                  核验依据（{item.evidenceItems.length}）
-                </div>
-                {item.evidenceItems.length === 0 ? (
-                  <p className="text-sm text-conflict">当前候选缺少可查看的证据，不能批准。</p>
-                ) : (
-                  item.evidenceItems.map((evidence) => (
-                    <div
-                      key={evidence.id}
-                      className="flex flex-col gap-1 border-t border-border pt-2 first:border-0 first:pt-0 sm:flex-row sm:items-start sm:justify-between"
-                    >
-                      <div className="min-w-0">
-                        <div className="text-sm font-medium">{evidence.title.zh}</div>
-                        <div className="text-xs text-muted-foreground">
-                          {evidence.publisher} · {evidence.type} · 采集于 {evidence.collectedAt}
-                        </div>
-                        {evidence.sourceExcerpt && (
-                          <blockquote className="mt-2 border-l-2 border-signal/40 pl-3 text-xs leading-relaxed text-muted-foreground">
-                            {evidence.sourceExcerpt}
-                          </blockquote>
-                        )}
-                      </div>
-                      <a
-                        className="shrink-0 text-sm text-signal underline underline-offset-4"
-                        href={evidence.url}
-                        target="_blank"
-                        rel="noreferrer"
-                      >
-                        打开原文
-                      </a>
-                    </div>
-                  ))
-                )}
-              </div>
-              {lifecycleMatches.length > 0 && (
-                <div className="mt-4 rounded-md border border-signal/30 bg-signal/5 p-3">
-                  <div className="text-sm font-medium">可能关联的已发布事实</div>
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    系统只按实体、谓词、标准化值和有效期做确定性提示，最终动作仍由审核员确认。
-                  </p>
-                  <div className="mt-3 space-y-2">
-                    {lifecycleMatches.map((match) => (
-                      <div
-                        key={match.target.id}
-                        className="flex flex-col gap-2 rounded-md border border-border bg-background/70 p-3 sm:flex-row sm:items-center sm:justify-between"
-                      >
-                        <div className="min-w-0">
-                          <div className="text-sm">{match.target.claim.text.zh}</div>
-                          <div className="mt-1 text-xs text-muted-foreground">
-                            {match.relationship === "duplicate" ? "完全重复" : "可能更新"} · 目标{" "}
-                            {match.target.claim.id} · {match.target.evidenceItems.length} 条证据
-                          </div>
-                        </div>
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant={match.relationship === "duplicate" ? "outline" : "default"}
-                          disabled={reviewing}
-                          onClick={() => decideLifecycle(item, match)}
-                        >
-                          {match.relationship === "duplicate" ? "合并证据" : "替代此事实"}
-                        </Button>
-                      </div>
-                    ))}
                   </div>
-                </div>
-              )}
-              <fieldset className="review-basis mt-4" disabled={reviewing}>
-                <legend className="text-xs text-muted-foreground">批准依据</legend>
-                {(
-                  [
-                    ["stated", "原文支持", "原文直接写明了这个结论"],
-                    [
-                      "inferred",
-                      "根据原文推断",
-                      "原文没直接写，但能推出来；公开时标为“基于证据的推断”",
-                    ],
-                  ] as const
-                ).map(([value, label, hint]) => (
-                  <label key={value} className="review-basis__option" title={hint}>
-                    <input
-                      type="radio"
-                      name={`basis-${item.id}`}
-                      checked={inferredIds.has(item.id) === (value === "inferred")}
-                      onChange={() =>
-                        setInferredIds((current) => {
-                          const next = new Set(current);
-                          if (value === "inferred") next.add(item.id);
-                          else next.delete(item.id);
-                          return next;
-                        })
+                  {(item.conflictClaimIds.length > 0 || item.reasonNote || item.reviewReason) && (
+                    <div className="mt-3 rounded-md border border-conflict/30 bg-conflict/10 p-3 text-sm">
+                      {item.reasonNote ?? item.reviewReason}
+                      {item.conflictClaimIds.length > 0 && (
+                        <div className="mt-1 text-xs text-muted-foreground">
+                          冲突事实编号：
+                          <span className="font-mono">{item.conflictClaimIds.join(", ")}</span>
+                        </div>
+                      )}
+                      {findPublishedConflicts(item.conflictClaimIds, snapshot).map((conflict) => (
+                        <div
+                          key={conflict.id}
+                          className="mt-2 rounded-md border border-border bg-background p-3 text-foreground"
+                        >
+                          <div className="text-xs font-medium text-muted-foreground">
+                            已发布事实 <span className="font-mono">{conflict.id}</span>
+                          </div>
+                          {conflict.claim ? (
+                            <>
+                              <p className="mt-1">{conflict.claim.text.zh}</p>
+                              <p className="mt-1 text-xs text-muted-foreground">
+                                生效日期：{conflict.claim.validFrom ?? "未记录"}
+                              </p>
+                              {conflict.evidence.map((source) => (
+                                <div key={source.id} className="mt-2 text-xs">
+                                  {source.sourceExcerpt && (
+                                    <blockquote className="border-l-2 border-signal/40 pl-3 leading-relaxed text-muted-foreground">
+                                      {source.sourceExcerpt}
+                                    </blockquote>
+                                  )}
+                                  <a
+                                    className="mt-1 inline-block text-signal underline underline-offset-4"
+                                    href={source.url}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                  >
+                                    打开原文
+                                  </a>
+                                </div>
+                              ))}
+                            </>
+                          ) : (
+                            <p className="mt-1 text-xs text-muted-foreground">
+                              当前公开数据里找不到这条事实，可能已被撤回。
+                            </p>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  <div className="mt-4 space-y-2 rounded-md border border-border bg-muted/20 p-3">
+                    <div className="text-xs font-medium text-muted-foreground">
+                      核验依据（{item.evidenceItems.length}）
+                    </div>
+                    {item.evidenceItems.length === 0 ? (
+                      <p className="text-sm text-conflict">当前候选缺少可查看的证据，不能批准。</p>
+                    ) : (
+                      item.evidenceItems.map((evidence) => (
+                        <div
+                          key={evidence.id}
+                          className="flex flex-col gap-1 border-t border-border pt-2 first:border-0 first:pt-0 sm:flex-row sm:items-start sm:justify-between"
+                        >
+                          <div className="min-w-0">
+                            <div className="text-sm font-medium">{evidence.title.zh}</div>
+                            <div className="text-xs text-muted-foreground">
+                              {evidence.publisher} · {evidence.type} · 采集于 {evidence.collectedAt}
+                            </div>
+                            {evidence.sourceExcerpt && (
+                              <blockquote className="mt-2 border-l-2 border-signal/40 pl-3 text-xs leading-relaxed text-muted-foreground">
+                                {evidence.sourceExcerpt}
+                              </blockquote>
+                            )}
+                          </div>
+                          <a
+                            className="shrink-0 text-sm text-signal underline underline-offset-4"
+                            href={evidence.url}
+                            target="_blank"
+                            rel="noreferrer"
+                          >
+                            打开原文
+                          </a>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                  {lifecycleMatches.length > 0 && (
+                    <div className="mt-4 rounded-md border border-signal/30 bg-signal/5 p-3">
+                      <div className="text-sm font-medium">可能关联的已发布事实</div>
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        系统只按实体、谓词、标准化值和有效期做确定性提示，最终动作仍由审核员确认。
+                      </p>
+                      <div className="mt-3 space-y-2">
+                        {lifecycleMatches.map((match) => (
+                          <div
+                            key={match.target.id}
+                            className="flex flex-col gap-2 rounded-md border border-border bg-background/70 p-3 sm:flex-row sm:items-center sm:justify-between"
+                          >
+                            <div className="min-w-0">
+                              <div className="text-sm">{match.target.claim.text.zh}</div>
+                              <div className="mt-1 text-xs text-muted-foreground">
+                                {match.relationship === "duplicate" ? "完全重复" : "可能更新"} ·
+                                目标 {match.target.claim.id} · {match.target.evidenceItems.length}{" "}
+                                条证据
+                              </div>
+                            </div>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant={match.relationship === "duplicate" ? "outline" : "default"}
+                              disabled={reviewing}
+                              onClick={() => decideLifecycle(item, match)}
+                            >
+                              {match.relationship === "duplicate" ? "合并证据" : "替代此事实"}
+                            </Button>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                  <div className="mt-2 grid gap-2 lg:grid-cols-[minmax(10rem,0.7fr)_minmax(16rem,1.5fr)_auto_auto]">
+                    <ReasonSelect
+                      value={reasonCategories[item.id] ?? ""}
+                      disabled={reviewing}
+                      change={(v) =>
+                        setReasonCategories((current) => ({ ...current, [item.id]: v }))
                       }
                     />
-                    {label}
-                  </label>
-                ))}
-              </fieldset>
-              <div className="mt-2 grid gap-2 lg:grid-cols-[minmax(10rem,0.7fr)_minmax(16rem,1.5fr)_auto_auto]">
-                <ReasonSelect
-                  value={reasonCategories[item.id] ?? ""}
-                  disabled={reviewing}
-                  change={(v) => setReasonCategories((current) => ({ ...current, [item.id]: v }))}
-                />
-                <Input
-                  aria-label="审核备注"
-                  maxLength={500}
-                  placeholder={
-                    inferredIds.has(item.id)
-                      ? "推断说明（选填），例如从哪句原文怎样推出"
-                      : "审核备注（可选）"
-                  }
-                  value={reasons[item.id] ?? ""}
-                  disabled={reviewing}
-                  onChange={(event) =>
-                    setReasons((current) => ({ ...current, [item.id]: event.target.value }))
-                  }
-                />
-                <Button
-                  onClick={() => decide(item, "approve")}
-                  disabled={reviewing || item.evidenceItems.length === 0}
-                >
-                  <Check />
-                  {item.disputed ? "待核验" : reviewing ? "处理中…" : "批准"}
-                </Button>
-                <Button
-                  variant="destructive"
-                  onClick={() => decide(item, "reject")}
-                  disabled={reviewing}
-                >
-                  <X />
-                  拒绝
-                </Button>
-              </div>
-              <ConflictControl item={item} context={context} />
-              {reviewErrors[item.id] && (
-                <p className="mt-2 text-sm text-conflict" role="alert">
-                  {reviewErrors[item.id]}
-                </p>
-              )}
-              <ReviewRevisionForm item={item} token={token} onCreated={addRevision} />
-            </article>
-          );
-        })}
+                    <Input
+                      aria-label="审核备注"
+                      maxLength={500}
+                      placeholder="审核备注（可选）"
+                      value={reasons[item.id] ?? ""}
+                      disabled={reviewing}
+                      onChange={(event) =>
+                        setReasons((current) => ({ ...current, [item.id]: event.target.value }))
+                      }
+                    />
+                    <Button
+                      onClick={() => decide(item, "approve")}
+                      disabled={reviewing || item.evidenceItems.length === 0}
+                    >
+                      <Check />
+                      {item.disputed ? "待核验" : reviewing ? "处理中…" : "批准"}
+                    </Button>
+                    <Button
+                      variant="destructive"
+                      onClick={() => decide(item, "reject")}
+                      disabled={reviewing}
+                    >
+                      <X />
+                      拒绝
+                    </Button>
+                  </div>
+                  <ConflictControl item={item} context={context} />
+                  {reviewErrors[item.id] && (
+                    <p className="mt-2 text-sm text-conflict" role="alert">
+                      {reviewErrors[item.id]}
+                    </p>
+                  )}
+                  <ReviewRevisionForm item={item} token={token} onCreated={addRevision} />
+                </article>
+              );
+            })}
+          </div>
+        ))}
       </section>
       {automationApprovals.length > 0 && (
         <section className="rounded-lg border border-amber-400/40 bg-amber-400/5 p-5">

@@ -66,7 +66,12 @@ def test_approval_basis_migration_matches_orm_and_rolls_back(tmp_path, monkeypat
     command.upgrade(config, "20261205_0035")
     engine = create_engine(url)
     columns = {c["name"] for c in inspect(engine).get_columns("review_jobs")}
-    assert columns == set(ReviewJobRecord.__table__.columns.keys())
+    fields = set(ReviewJobRecord.__table__.columns.keys())
+    assert columns == fields - {"related_claim_id", "dedup_status"}
+    engine.dispose()
+    command.upgrade(config, "head")
+    engine = create_engine(url)
+    assert {c["name"] for c in inspect(engine).get_columns("review_jobs")} == fields
     engine.dispose()
     command.downgrade(config, "20261127_0034")
     engine = create_engine(url)

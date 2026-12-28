@@ -1401,11 +1401,33 @@ class KnowledgeRepository:
             .offset(offset)
             .limit(limit)
         ).all()
+        from .database import AuditLogRecord
+
+        origins = {}
+        if rows and scope != "history":
+            ids = {r.id for r in rows}
+            logs = session.execute(
+                select(AuditLogRecord.target_id, AuditLogRecord.detail_json)
+                .where(
+                    AuditLogRecord.action == "extraction.run",
+                    AuditLogRecord.created_at >= min(r.created_at for r in rows),
+                )
+                .order_by(AuditLogRecord.id.desc())
+            ).yield_per(200)
+            for target, detail in logs:
+                try:
+                    for key in json.loads(detail).get("candidateIds", []):
+                        if key in ids:
+                            origins.setdefault(key, target)
+                except (ValueError, AttributeError, TypeError):
+                    continue
         items: list[ReviewQueueItem] = []
         for row in rows:
             try:
                 items.append(
-                    self.to_queue_item(row).model_copy(update={"disputed": row.id in held})
+                    self.to_queue_item(row).model_copy(
+                        update={"disputed": row.id in held, "snapshot_id": origins.get(row.id)}
+                    )
                 )
             except (ValueError, TypeError, json.JSONDecodeError) as error:
                 logger.warning(
@@ -1471,6 +1493,8 @@ class KnowledgeRepository:
         return ReviewQueueItem(
             **candidate.model_dump(),
             version=row.version,
+            dedup_status=row.dedup_status,
+            related_claim_id=row.related_claim_id,
             reason_category=row.reason_category,
             reason_note=row.review_reason,
             review_reason=row.review_reason,

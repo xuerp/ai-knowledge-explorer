@@ -199,10 +199,21 @@ def same_fact(claim, evidence, old, prior, exact):
         return bool(claim.object_or_value and old.object_or_value) and same_event(
             claim, old, left, right
         )
-    return exact or (
-        bool(left and right)
-        and bool(set(map(normalized, left)).intersection(map(normalized, right)))
-        and (claim.valid_from, claim.valid_to) == (old.valid_from, old.valid_to)
+    shared = bool(set(map(normalized, left)).intersection(map(normalized, right)))
+    if shared and all(
+        not new or new == previous
+        for new, previous in ((claim.valid_from, old.valid_from), (claim.valid_to, old.valid_to))
+    ):
+        return True
+    if not exact:
+        return False
+    # A bare undated value in a different passage does not identify a price period.
+    return not (
+        not shared
+        and not claim.valid_from
+        and left
+        and right
+        and "price" in (claim.predicate or "").lower()
     )
 
 

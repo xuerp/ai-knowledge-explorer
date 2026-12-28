@@ -469,6 +469,9 @@ class ReviewBatchApproval(CamelModel):
 
 
 class ReviewQueueItem(ReviewCandidate):
+    snapshot_id: str | None = None
+    dedup_status: str | None = None
+    related_claim_id: str | None = None
     disputed: bool = False
     opposing_evidence: list[Evidence] = Field(default_factory=list)
     opposing_claims: list[Claim] = Field(default_factory=list)
@@ -501,6 +504,8 @@ class SpecUpdateCandidate(CamelModel):
 
 
 class SpecAdoption(CamelModel):
+    expected_value: str | None = None
+    expected_claim_id: str | None = None
     entity_id: str
     field: Literal["context_window", "input_price", "output_price", "released_at"]
     claim_id: str
@@ -1081,6 +1086,7 @@ class ExtractionRequest(CamelModel):
 
 
 class ExtractionPlanItem(CamelModel):
+    continuation: str | None = None
     source_id: str
     source_title: str
     snapshot_id: str

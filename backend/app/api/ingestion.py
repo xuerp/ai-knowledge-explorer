@@ -429,8 +429,17 @@ def extraction_plan(
     limit: Annotated[int, Query(ge=1, le=50)] = 20,
 ) -> list[ExtractionPlanItem]:
     response.headers["Cache-Control"] = "no-store"
+    from ..database import ExtractionContinuation
+
+    pending = {
+        r.snapshot_id: f"已处理 {r.completed_segments}/{r.planned_segments} 段 · {r.reason} · 待续办"
+        for r in session.scalars(
+            select(ExtractionContinuation).where(ExtractionContinuation.status == "pending")
+        )
+    }
     return [
         ExtractionPlanItem(
+            continuation=pending.get(snapshot_row.id),
             source_id=source.id,
             source_title=source.title,
             snapshot_id=snapshot_row.id,

@@ -21,7 +21,6 @@ export function createReviewActions(state: ReviewState) {
   const {
     askConfirm,
     publicationReasons,
-    inferredIds,
     reasonCategories,
     reasons,
     recentExtraction,
@@ -29,7 +28,6 @@ export function createReviewActions(state: ReviewState) {
     setBusy,
     setError,
     setPublicationReasons,
-    setInferredIds,
     setReasonCategories,
     setReasons,
     setRecentExtraction,
@@ -98,16 +96,7 @@ export function createReviewActions(state: ReviewState) {
         item.version,
         reason,
         reasonCategory,
-        // The reviewer note doubles as the optional inference reasoning.
-        action === "approve" && inferredIds.has(item.id)
-          ? { note: (reasons[item.id] ?? "").trim() || undefined }
-          : undefined,
       );
-      setInferredIds((current) => {
-        const next = new Set(current);
-        next.delete(item.id);
-        return next;
-      });
       setWorkspace((current) =>
         current
           ? {
