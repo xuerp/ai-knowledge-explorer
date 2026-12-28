@@ -348,7 +348,7 @@ function AccountPage() {
                   : t("个人账户", "Personal account")}
             </p>
           </div>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             {user.role === "admin" && (
               <Button asChild variant="outline">
                 <Link to="/admin/users">{t("用户管理", "User management")}</Link>
@@ -363,7 +363,7 @@ function AccountPage() {
               </Button>
             )}
             <Button
-              variant="ghost"
+              variant="outline"
               disabled={busy}
               onClick={() =>
                 void execute(async () => {
@@ -382,7 +382,7 @@ function AccountPage() {
               }
             >
               <LogOut />
-              退出
+              {t("退出登录", "Sign out")}
             </Button>
           </div>
         </header>

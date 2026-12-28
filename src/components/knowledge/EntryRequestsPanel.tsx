@@ -32,6 +32,11 @@ import { VerificationPartsEditor } from "./VerificationPartsEditor";
 import { clearDraft, useDraft } from "@/hooks/use-entry-request-draft";
 
 const labels = { pending: "待审核", "in-review": "处理中", resolved: "已收录", rejected: "不收录" };
+const requestFilters = {
+  all: "全部",
+  ...entryRequestKindLabels,
+  action: "人工待办",
+};
 const PAGE_SIZE = 5;
 const OFFSET_KEY = "ai-radar-entry-requests-offset";
 // Older verification requests were saved with a doubled full stop ("。。").
@@ -105,7 +110,7 @@ export function EntryRequestsPanel({
         }
       })
       .catch(() => {
-        if (active) setError("收录请求暂时无法加载，请重试。");
+        if (active) setError("知识维护请求暂时无法加载，请重试。");
       })
       .finally(() => {
         if (active) setBusy(false);
@@ -138,17 +143,30 @@ export function EntryRequestsPanel({
           刷新请求
         </Button>
       </div>
-      <p className="mt-1 text-sm leading-6 text-muted-foreground">
-        选择“需要人工处理”可集中查看待办。已结束的请求保留在列表中，每页 5 条。
-      </p>
-      <RequestAudit token={token} />
-      {kind === "release" && <ModelInventory token={token} />}
-      <p className="entry-requests-panel__workflow">
-        事实在审核队列审核。收录和发现需确认目标，常识核验需人工判断，资料补证需核对原缺口。
-      </p>
+      <div
+        role="group"
+        aria-label="知识维护请求筛选"
+        className="mt-3 grid grid-cols-3 gap-1 border-b border-border pb-1.5 sm:flex sm:flex-wrap"
+      >
+        {Object.entries(requestFilters).map(([value, label]) => (
+          <button
+            key={value}
+            type="button"
+            aria-pressed={kind === value}
+            className="rounded-md px-1 py-2 text-sm text-muted-foreground hover:bg-muted aria-pressed:bg-signal/10 aria-pressed:font-semibold aria-pressed:text-signal sm:px-3"
+            onClick={() => {
+              if (kind === value) return;
+              setKind(value);
+              setOffset(0);
+            }}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
       <div className="entry-requests-panel__filters">
         <Input
-          aria-label="搜索收录请求"
+          aria-label="搜索知识维护请求"
           placeholder="搜索名称或请求编号"
           value={query}
           maxLength={120}
@@ -158,23 +176,7 @@ export function EntryRequestsPanel({
           }}
         />
         <select
-          aria-label="收录请求类型"
-          value={kind}
-          onChange={(event) => {
-            setKind(event.target.value);
-            setOffset(0);
-          }}
-        >
-          <option value="all">全部类型</option>
-          <option value="action">需要人工处理</option>
-          {Object.entries(entryRequestKindLabels).map(([value, label]) => (
-            <option key={value} value={value}>
-              {label}
-            </option>
-          ))}
-        </select>
-        <select
-          aria-label="收录请求状态"
+          aria-label="知识维护请求状态"
           value={status}
           onChange={(event) => {
             setStatus(event.target.value);
@@ -189,6 +191,13 @@ export function EntryRequestsPanel({
           ))}
         </select>
       </div>
+      <p className="entry-requests-panel__workflow">
+        {kind === "action"
+          ? "集中显示四类请求中需要人工处理的事项。"
+          : "收录和发现需确认目标，常识核验需人工判断，资料补证需核对原缺口。事实在审核队列审核。"}
+      </p>
+      {kind === "release" && <ModelInventory token={token} />}
+      <RequestAudit token={token} />
       {error && (
         <p className="mt-3 text-destructive" role="alert">
           {error}
@@ -201,8 +210,8 @@ export function EntryRequestsPanel({
       ) : error ? null : !visible.length ? (
         <p className="mt-3 text-muted-foreground">
           {query || status !== "all" || kind !== "all"
-            ? "没有匹配请求，可清除搜索或切换状态。"
-            : "尚无收录请求。成功提交后会保存在这里；可刷新查看。"}
+            ? "没有匹配请求，可清除搜索或切换筛选条件。"
+            : "尚无知识维护请求。成功提交后会保存在这里，可刷新查看。"}
         </p>
       ) : (
         <div className="mt-4 space-y-3">
@@ -220,7 +229,7 @@ export function EntryRequestsPanel({
         </div>
       )}
       {pageCount > 1 && (
-        <nav className="updates-pagination" aria-label="收录请求分页">
+        <nav className="updates-pagination" aria-label="知识维护请求分页">
           <span>
             第 {offset + 1}–{Math.min(offset + PAGE_SIZE, total)} 条，共 {total} 条
           </span>
