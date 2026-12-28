@@ -849,6 +849,12 @@ class SourceUpdate(CamelModel):
 
 
 class SourceView(CamelModel):
+    primary_state: str
+    waiting_retry: bool
+    revision: int
+    purpose: str | None = None
+    disposition: str | None = None
+    disposition_reason: str | None = None
     id: str
     url: str
     title: str
@@ -869,6 +875,7 @@ class SourceView(CamelModel):
         Literal[
             "network",
             "timeout",
+            "not-found",
             "rate-limited",
             "upstream",
             "blocked",
@@ -934,6 +941,8 @@ class DocumentSnapshotView(CamelModel):
 
 
 class IngestionRunView(CamelModel):
+    result_label: str | None = None
+    attempts: list[dict] = Field(default_factory=list)
     id: str
     source_id: str
     started_at: datetime

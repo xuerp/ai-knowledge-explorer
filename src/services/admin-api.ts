@@ -245,6 +245,12 @@ export interface ReviewInventoryReport {
 }
 
 export interface SourceView {
+  primaryState?: string;
+  purpose?: string;
+  revision?: number;
+  disposition?: string;
+  dispositionReason?: string;
+  waitingRetry?: boolean;
   id: string;
   title: string;
   publisher: string;
@@ -261,6 +267,7 @@ export interface SourceView {
   consecutiveFailures: number;
   lastFetchError?: string;
   failureKind?:
+    | "not-found"
     | "network"
     | "timeout"
     | "rate-limited"
@@ -292,6 +299,14 @@ export interface SourceProbeResult {
 }
 
 export interface IngestionRun {
+  resultLabel?: string;
+  attempts?: {
+    position: number;
+    role: string;
+    outcome: string;
+    httpStatus?: number;
+    sanitizedUrl: string;
+  }[];
   id: string;
   sourceId: string;
   status: string;
@@ -696,6 +711,27 @@ export const adminApi = {
     );
     return { items, total: totalCount.value };
   },
+  disposition: (
+    token: string,
+    source: SourceView,
+    action: string,
+    reason: string,
+    confirm: boolean,
+  ) =>
+    request<{ status: number; reason?: string; applied: boolean }[]>(
+      "/api/v2/admin/sources/dispositions",
+      {
+        method: "POST",
+        body: JSON.stringify({
+          sourceIds: [source.id],
+          expectedRevisions: { [source.id]: source.revision ?? 0 },
+          action,
+          reason,
+          confirm,
+        }),
+      },
+      token,
+    ),
   inventory: (token: string) =>
     request<{
       rows: {
@@ -708,6 +744,7 @@ export const adminApi = {
         position: number;
         observedAt: string;
         ability: string;
+        reason?: string;
         state: string;
         next: string;
         issues: string[];

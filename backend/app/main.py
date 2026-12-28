@@ -54,7 +54,6 @@ def create_app(settings: Settings | None = None, *, task_interpreter=None) -> Fa
             session.commit()
             services.ingestion.reconcile_historical_permanent_failures(session)
             services.ingestion.reconcile_misclassified_not_modified_failures(session)
-            services.ingestion.reconcile_source_portfolio(session)
             published = services.repository.public_snapshot(session)
             services.ingestion.delete_retired_sources(
                 session,
@@ -67,7 +66,9 @@ def create_app(settings: Settings | None = None, *, task_interpreter=None) -> Fa
                     )
                     for source_id in item.source_ids
                 },
+                preserve_history=True,
             )
+            services.ingestion.reconcile_source_portfolio(session)
             services.clear_false_conflicts(session)
             rewrite_legacy_release_reasons(session)
         yield

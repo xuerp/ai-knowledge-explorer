@@ -1,0 +1,66 @@
+[
+  {
+    "case": "directory",
+    "position": 1,
+    "version": "A",
+    "date": "2026-11-02",
+    "text": "Model ID: fixture-A-2\nModel ID: fixture-A-1",
+    "expected": "identify new version"
+  },
+  {
+    "case": "api",
+    "position": 1,
+    "version": "A",
+    "date": "2026-11-02",
+    "text": "fixture-A-2 仅 API 入口支持图片输入，128K 上下文，最高输出 32K。",
+    "expected": "image API only"
+  },
+  {
+    "case": "repeat",
+    "position": 1,
+    "version": "A",
+    "date": "2026-11-03",
+    "text": "fixture-A-2 仅 API 入口支持图片输入，128K 上下文，最高输出 32K。",
+    "expected": "duplicate"
+  },
+  {
+    "case": "second",
+    "position": 1,
+    "version": "A",
+    "date": "2026-11-04",
+    "text": "fixture-A-2 supports images via API only.",
+    "expected": "merge evidence"
+  },
+  {
+    "case": "price",
+    "position": 1,
+    "version": "A",
+    "date": "2026-09-01",
+    "text": "fixture-A-2 input price $3 / 1M",
+    "expected": "never supersede November price"
+  },
+  {
+    "case": "moved",
+    "position": 1,
+    "version": "A",
+    "date": "2026-11-05",
+    "text": "https://example.invalid/v2",
+    "expected": "verify replacement"
+  },
+  {
+    "case": "opposing",
+    "position": 1,
+    "version": "A",
+    "date": "2026-11-06",
+    "text": "fixture-A-2 API does not accept images",
+    "expected": "conflict"
+  },
+  {
+    "case": "stable",
+    "position": 1,
+    "version": "old",
+    "date": "2026-10-01",
+    "text": "Model ID: fixture-A-1",
+    "expected": "already known"
+  }
+]
