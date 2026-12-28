@@ -267,6 +267,12 @@ def close_reviewed_requests(session: Session, now: datetime, visible=None) -> in
         target = options[0]["id"]
         if visible is not None and target not in visible:
             continue
+        if request_kind(row) == "release" and row.entity_type == "model":
+            from .database import KnowledgeEntityRecord
+
+            model = session.get(KnowledgeEntityRecord, target)
+            if not model or not model.family_id or visible is None:
+                continue
         if row.target_id and row.target_id != target:
             continue
         if jobs and not any(j.entity_id == target and j.status == "approved" for j in jobs):

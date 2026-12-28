@@ -101,22 +101,14 @@ def create_knowledge_check(
         return KnowledgeCheckView(**receipt(existing).model_dump(), **payload.model_dump())
     entity = next((row for row in snapshot.entities if row.id == entity_id), None)
     source = _official_url(entity) if entity else None
-    task = research.decision_context.task if research.decision_context else research.question
-    name = entity.name.zh if entity else task
+    name = entity.name.zh if entity else f"未关联对象 #{request_id}"
     entry = EntryRequestRecord(
         id=request_id,
         name=("核验：" + name)[:120],
         entity_type=effective_category(entity) if entity else "other",
-        # The queue requires an HTTPS reference. Without an official page for
-        # the product, staff start from the private research record instead.
         source_url=source or "https://airadar.rainza.cn/admin/review",
-        reason=(
-            VERIFY_REASON_PREFIX
-            # The line usually ends with its own full stop; do not add a second one.
-            + line.text[:600].rstrip().rstrip("。.!?！？")
-            + "。请找到官方来源；能证实时按既有事实审核流程发布为已核验事实，"
-            "不能证实时驳回并说明原因。处理请求本身不会改变任何已发布内容。"
-        )[:2000],
+        reason=VERIFY_REASON_PREFIX + f"对象 {name}，维度 {payload.section}，判断 待核验。",
+        target_id=entity.id if entity else None,
         status="pending",
         created_at=datetime.now(UTC),
         version=1,

@@ -70,7 +70,11 @@ class DecisionEvidenceRequestView(EntryRequestReceipt):
 
 
 def evidence_progress(
-    session: Session, link: DecisionEvidenceRequestRecord, snapshot: KnowledgeSnapshot
+    session: Session,
+    link: DecisionEvidenceRequestRecord,
+    snapshot: KnowledgeSnapshot,
+    *,
+    public_only=False,
 ):
     """Check the saved requirements against current published facts, read-only.
 
@@ -79,6 +83,17 @@ def evidence_progress(
     No task text, thresholds, notes or private measurements leave this function.
     """
     dimensions = json.loads(link.dimensions_json)
+    if public_only:
+        # Never consult the owner's constraints in the staff inventory.
+        values = {}
+        for claim in current_claims(
+            [c for c in snapshot.claims if c.entity_id == link.candidate_id], snapshot
+        ):
+            if claim.confidence != "verified":
+                continue
+            for dimension, sub in fields_for_claim(claim, official_specs=True):
+                values.setdefault(dimension, set()).add((sub, claim.object_or_value))
+        return {"remaining_dimensions": [d for d in dimensions if len(values.get(d, ())) != 1]}
     research = EngagementService._research_view(
         owned_research(session, link.research_id, link.user_id)
     )

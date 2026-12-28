@@ -504,6 +504,32 @@ def review_entry_request(
     if current and current.version != payload.version:
         raise HTTPException(409, "请求版本过期")
     if payload.status == "resolved":
+        from ..entry_request_automation import request_kind
+        from ..request_identity import matches
+
+        if current and request_kind(current) in ("visitor", "release"):
+            target = payload.entity_id
+            candidates = {
+                m["id"]
+                for m in matches(session, current.name, include_pending=False)
+                if m["reliable"]
+            }
+            if (current.target_id and current.target_id != target) or (
+                candidates and target not in candidates
+            ):
+                raise HTTPException(422, "关联对象与申请目标不一致")
+            if request_kind(current) == "release" and current.entity_type == "model":
+                entity = next(
+                    (e for e in services.get_public_snapshot(session).entities if e.id == target),
+                    None,
+                )
+                if (
+                    not entity
+                    or entity.type != "model"
+                    or not entity.family_id
+                    or target not in candidates
+                ):
+                    raise HTTPException(422, "请核对独立型号、所属系列及公开状态")
         require_completed_evidence(
             session, request_id, payload.entity_id, services.get_public_snapshot(session)
         )
@@ -958,3 +984,16 @@ def release_baseline(
         integrations=services.integration_status(principal, session),
         readiness=services.production_readiness(Response(), principal, session),
     )
+
+
+@router.get("/api/v2/admin/knowledge-gaps")
+def knowledge_gaps(
+    services: ServicesDependency,
+    session: SessionDependency,
+    _: ReviewerDependency,
+    response: Response,
+):
+    from ..knowledge_gaps import scan
+
+    response.headers["Cache-Control"] = "no-store"
+    return scan(session, services.get_public_snapshot(session))

@@ -706,6 +706,19 @@ export const adminApi = {
       { method: "POST", body: JSON.stringify(payload) },
       token,
     ),
+  knowledgeGaps: (token: string) =>
+    request<
+      {
+        object: string;
+        dimension: string;
+        part: string;
+        confirmed: boolean;
+        requests: string[];
+        reviews: string[];
+        state: string;
+        next: string;
+      }[]
+    >("/api/v2/admin/knowledge-gaps", {}, token),
   entryRequests: async (token: string, offset = 0, status = "all", query = "", kind = "all") => {
     const totalCount = { value: 0 };
     const items = await request<import("./entry-request-types").EntryRequestView[]>(

@@ -49,6 +49,9 @@ export function EntryRequestsPanel({
   token: string;
   canCreateModels?: boolean;
 }) {
+  const [showGaps, setShowGaps] = useState(false);
+  const [gaps, setGaps] = useState<Awaited<ReturnType<typeof adminApi.knowledgeGaps>>>([]);
+  const [gapState, setGapState] = useState("");
   const catalog = useEntities();
   const entities = catalog.data ?? [];
   const [rows, setRows] = useState<EntryRequestView[]>([]);
@@ -70,6 +73,33 @@ export function EntryRequestsPanel({
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState("");
   const [refresh, setRefresh] = useState(0);
+  useEffect(() => {
+    function open() {
+      setShowGaps(true);
+    }
+    window.addEventListener("open-knowledge-gaps", open);
+    return () => window.removeEventListener("open-knowledge-gaps", open);
+  }, []);
+  useEffect(() => {
+    if (!showGaps) return;
+    let live = true;
+    setGaps([]);
+    setGapState("正在核对…");
+    adminApi
+      .knowledgeGaps(token)
+      .then((data) => {
+        if (live) {
+          setGaps(data);
+          setGapState("");
+        }
+      })
+      .catch(() => {
+        if (live) setGapState("缺口加载失败，请刷新请求。");
+      });
+    return () => {
+      live = false;
+    };
+  }, [token, showGaps, refresh]);
   const [status, setStatus] = useState(() =>
     typeof window === "undefined"
       ? "all"
@@ -132,6 +162,9 @@ export function EntryRequestsPanel({
         <h2 id="entry-requests-title" className="text-xl font-semibold">
           知识维护请求
         </h2>
+        <Button variant="outline" aria-expanded={showGaps} onClick={() => setShowGaps(!showGaps)}>
+          {showGaps ? "收起知识缺口" : "知识缺口"}
+        </Button>
         <Button
           variant="outline"
           disabled={busy}
@@ -143,6 +176,53 @@ export function EntryRequestsPanel({
           刷新请求
         </Button>
       </div>
+      {showGaps && (
+        <section className="my-3 space-y-3 rounded-md border p-3 text-sm [overflow-wrap:anywhere]">
+          <p>
+            关联请求 {new Set(gaps.flatMap((g) => g.requests)).size} 条 · 报告影响数 暂无授权样本
+          </p>
+          {gapState ? (
+            <p role="status">{gapState}</p>
+          ) : (
+            [true, false].map((confirmed) => {
+              const items = gaps.filter((g) => g.confirmed === confirmed);
+              return (
+                <div key={String(confirmed)}>
+                  <h3 className="font-semibold">
+                    {confirmed ? "已确认问题" : "待归类线索"}（{items.length}）
+                  </h3>
+                  {items.map((g) => (
+                    <div
+                      className="flex flex-wrap items-center gap-2 border-b py-2"
+                      key={JSON.stringify([g.requests, g.dimension, g.part])}
+                    >
+                      <span className="min-w-0 flex-1 basis-64">
+                        {g.object} · {g.dimension} {g.part} · {g.state}
+                      </span>
+                      {g.reviews.length > 0 && <span>审核项 {g.reviews.join("、")}</span>}
+                      {g.requests.map((id) => (
+                        <button
+                          key={id}
+                          className="text-left text-signal underline"
+                          onClick={() => {
+                            setKind("all");
+                            setQuery(id);
+                            setOffset(0);
+                            setStatus("all");
+                            setShowGaps(false);
+                          }}
+                        >
+                          {g.next} · {id}
+                        </button>
+                      ))}
+                    </div>
+                  ))}
+                </div>
+              );
+            })
+          )}
+        </section>
+      )}
       <div
         role="group"
         aria-label="知识维护请求筛选"
