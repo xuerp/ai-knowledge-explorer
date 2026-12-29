@@ -100,9 +100,12 @@ export function EntityEditorPanel({ token }: { token: string }) {
               checked={pending}
               onChange={(e) => setPending(e.target.checked)}
             />
-            仅看待分类
+            仅看缺少一级目录的条目
           </label>
-          <div className="mt-4 grid gap-2 md:grid-cols-[12rem_1fr_1fr]">
+          <p className="mt-1 text-sm text-muted-foreground">
+            下方按条目类型和型号系列分组。选择条目后，可在「目录与用途」中补充一级目录。
+          </p>
+          <div className="mt-2 grid gap-2 md:grid-cols-[12rem_1fr_1fr]">
             <select
               aria-label="按分类筛选"
               className="entry-request-row__entity"

@@ -284,8 +284,14 @@ export function FilterPreview({ context, title }: { context: Context; title: str
                 {items
                   .filter((i) => !i.reason)
                   .map((i) => (
-                    <p key={i.id}>
-                      {i.text} · {i.basis}
+                    <p
+                      key={i.id}
+                      className="mt-1.5 flex items-start justify-between gap-4 leading-6 sm:gap-8"
+                    >
+                      <span className="min-w-0">{i.text}</span>
+                      <span className="max-w-[40%] shrink-0 text-right text-muted-foreground max-sm:text-xs max-sm:leading-6 sm:max-w-[35%]">
+                        {i.basis}
+                      </span>
                     </p>
                   ))}
               </details>

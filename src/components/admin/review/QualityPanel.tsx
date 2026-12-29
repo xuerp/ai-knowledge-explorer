@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useKnowledgeSnapshot } from "@/hooks/use-knowledge";
 import { adminApi } from "@/services/admin-api";
 import { RefreshCw } from "lucide-react";
 
@@ -16,31 +17,39 @@ export function QualityPanel({ context }: { context: ReviewViewModel }) {
     user,
     workspace,
   } = context;
+  const [showEvents, setShowEvents] = useState(false);
   const ids = workspace.quality?.eventsWithMissingFactDate;
   const csv = ids?.map((id) => '"' + id.replaceAll('"', '""') + '"').join("\r\n");
   return (
     <>
       <Coverage context={context} />
       {ids ? (
-        <section className="paper-card flex flex-wrap items-center justify-between gap-4 p-5">
-          <div>
+        <section className="paper-card space-y-2 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="font-serif text-xl font-semibold">
               缺生效日期的事件（{ids.length} 条）
             </h2>
-            <p className="mt-1 text-sm text-muted-foreground">
-              发布、下线、调价这类事件没有生效日期，来源也没有发布日期。价格、规格等长期属性不计入。清单仅包含事实
-              ID。
-            </p>
+            {ids.length > 0 && (
+              <Button asChild variant="outline" size="sm">
+                <a
+                  download="missing-event-date-ids.csv"
+                  href={`data:text/csv;charset=utf-8,${encodeURIComponent("\uFEFFclaimId\r\n" + csv)}`}
+                >
+                  导出事实 ID（CSV）
+                </a>
+              </Button>
+            )}
           </div>
+          <p className="text-sm leading-6 text-muted-foreground">
+            发布、下线、调价等事件既缺生效日期，引用来源也没有发布日期。请核对原文中的事件日期，无法确认时保留未知。采集日和审核日不能代替生效日。
+          </p>
           {ids.length > 0 && (
-            <Button asChild variant="outline">
-              <a
-                download="missing-event-date-ids.csv"
-                href={`data:text/csv;charset=utf-8,${encodeURIComponent("\uFEFFclaimId\r\n" + csv)}`}
-              >
-                导出缺生效日期的事件（CSV）
-              </a>
-            </Button>
+            <details onToggle={(e) => setShowEvents(e.currentTarget.open)}>
+              <summary className="cursor-pointer text-sm font-medium text-signal">
+                查看事件与来源
+              </summary>
+              {showEvents && <MissingEvents ids={ids} />}
+            </details>
           )}
         </section>
       ) : (
@@ -378,5 +387,85 @@ function Coverage({ context }: { context: ReviewViewModel }) {
         统计时间 {new Date(data.at).toLocaleString()} · 公开资料与审核队列
       </p>
     </section>
+  );
+}
+
+function MissingEvents({ ids }: { ids: string[] }) {
+  const { data, isError } = useKnowledgeSnapshot();
+  const [offset, setOffset] = useState(0);
+  if (!data)
+    return (
+      <p className="text-sm">
+        {isError ? "无法读取公开资料，可先导出事实 ID。" : "正在读取公开资料…"}
+      </p>
+    );
+  const claims = new Map(data.claims.map((c) => [c.id, c]));
+  const names = new Map(data.entities.map((e) => [e.id, e.name.zh]));
+  const sources = new Map(data.evidence.map((e) => [e.id, e]));
+  const start = Math.min(offset, Math.floor((ids.length - 1) / 5) * 5);
+  return (
+    <div className="mt-2 text-sm [overflow-wrap:anywhere]">
+      <ul className="divide-y divide-border border-y">
+        {ids.slice(start, start + 5).map((id) => {
+          const c = claims.get(id);
+          const refs =
+            c?.sourceIds
+              .map((key) => sources.get(key))
+              .filter((e) => e && /^https?:\/\//i.test(e.url)) ?? [];
+          return (
+            <li key={id} className="space-y-1 py-2">
+              <div className="flex flex-wrap items-baseline gap-x-3">
+                <strong>{names.get(c?.entityId ?? "") || c?.subject || "未关联对象"}</strong>
+                <span className="text-xs text-muted-foreground">{id}</span>
+              </div>
+              <p className="leading-6">
+                {c?.text.zh || c?.text.en || "当前公开快照中未找到这条事实。"}
+              </p>
+              <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+                {refs.length
+                  ? refs.map(
+                      (e) =>
+                        e && (
+                          <a
+                            className="text-signal underline"
+                            href={e.url}
+                            key={e.id}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                          >
+                            {e.title.zh || e.publisher || e.id}
+                          </a>
+                        ),
+                    )
+                  : "暂无可打开的来源"}
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+      {ids.length > 5 && (
+        <div className="mt-2 flex flex-wrap items-center justify-end gap-2">
+          <span className="mr-auto text-muted-foreground">
+            {start + 1}–{Math.min(start + 5, ids.length)} / {ids.length}
+          </span>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={!start}
+            onClick={() => setOffset(start - 5)}
+          >
+            上一页
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={start + 5 >= ids.length}
+            onClick={() => setOffset(start + 5)}
+          >
+            下一页
+          </Button>
+        </div>
+      )}
+    </div>
   );
 }

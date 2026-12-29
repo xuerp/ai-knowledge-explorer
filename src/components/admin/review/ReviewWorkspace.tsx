@@ -330,12 +330,6 @@ export function ReviewWorkspace() {
         ) : (
           <>
             <div hidden={section !== "sources"} className="space-y-4">
-              {user.role === "admin" && (
-                <Button variant="outline" onClick={() => run("ingestion")} disabled={busy}>
-                  <RefreshCw />
-                  运行采集
-                </Button>
-              )}
               <SourcesPanel context={context} />
             </div>
             <div hidden={section !== "requests"}>

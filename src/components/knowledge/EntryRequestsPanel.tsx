@@ -245,7 +245,10 @@ export function EntryRequestsPanel({
                       key={JSON.stringify([g.requests, g.dimension, g.part])}
                     >
                       <span className="min-w-0 flex-1 basis-64">
-                        {g.object} · {g.dimension} {g.part} · {g.state}
+                        <strong className="font-semibold">{g.object}</strong>
+                        <span className="ml-2 text-muted-foreground">
+                          {g.dimension} {g.part} · {g.state}
+                        </span>
                       </span>
                       {g.reviews.length > 0 && <span>审核项 {g.reviews.join("、")}</span>}
                       {g.requests.map((id) => (
