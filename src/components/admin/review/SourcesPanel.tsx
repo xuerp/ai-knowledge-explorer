@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { adminApi, type SourceView } from "@/services/admin-api";
-import { Database, ShieldCheck } from "lucide-react";
+import { Database, ShieldCheck, RefreshCw } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -84,28 +84,48 @@ export function SourcesPanel({ context }: { context: ReviewViewModel }) {
   }
   return (
     <>
-      <div className="flex flex-wrap gap-1">
-        {Object.entries(states).map(([id, label]) => (
-          <Button
-            key={id}
-            size="sm"
-            aria-pressed={view === id}
-            variant={view === id ? "default" : "outline"}
-            onClick={() => show(id)}
-          >
-            {label}{" "}
-            {id === "all"
-              ? workspace.sources.length
-              : workspace.sources.filter((s) => s.primaryState === id).length}
-          </Button>
-        ))}
+      <div className="flex flex-wrap items-center gap-2">
+        <div
+          role="group"
+          aria-label="按采集状态筛选"
+          className="grid w-full grid-cols-3 items-center gap-1 md:flex md:w-auto md:flex-wrap"
+        >
+          {Object.entries(states).map(([id, label]) => (
+            <Button
+              key={id}
+              className="px-1 md:px-3"
+              size="sm"
+              aria-pressed={view === id}
+              variant={view === id ? "default" : "outline"}
+              onClick={() => show(id)}
+            >
+              {label}{" "}
+              {id === "all"
+                ? workspace.sources.length
+                : workspace.sources.filter((s) => s.primaryState === id).length}
+            </Button>
+          ))}
+        </div>
         <Button
+          aria-pressed={view === "runs"}
           variant={view === "runs" ? "default" : "outline"}
           size="sm"
           onClick={() => show("runs")}
         >
           采集记录
         </Button>
+        {context.user.role === "admin" && (
+          <Button
+            className="ml-auto"
+            size="sm"
+            variant="outline"
+            onClick={() => context.run("ingestion")}
+            disabled={busy}
+          >
+            <RefreshCw aria-hidden="true" />
+            运行采集
+          </Button>
+        )}
       </div>
       {notice && <p role="status">{notice}</p>}
       {view === "runs" ? (
@@ -244,7 +264,7 @@ export function SourcesPanel({ context }: { context: ReviewViewModel }) {
                 value={sourceFilter}
                 onChange={(event) => setSourceFilter(event.target.value as SourceListFilter)}
               >
-                <option value="all">全部属性（{sourceCounts.all}）</option>
+                <option value="all">不限采集属性（{sourceCounts.all}）</option>
                 <option value="needs-action">待处理熔断（{sourceCounts["needs-action"]}）</option>
                 <option value="needs-probe">待预检（{sourceCounts["needs-probe"]}）</option>
                 <option value="probe-failed">预检失败（{sourceCounts["probe-failed"]}）</option>
@@ -259,28 +279,22 @@ export function SourcesPanel({ context }: { context: ReviewViewModel }) {
             </div>
             <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
               <span>
-                显示 {filteredSources.length} / {workspace.sources.length} 个信源
+                {states[view]} · 筛选后显示 {filteredSources.length} / {workspace.sources.length}{" "}
+                个信源
               </span>
-              <button
-                type="button"
-                className="text-signal hover:underline"
-                onClick={() => {
-                  setSourceSearch("");
-                  setSourceFilter("needs-probe");
-                }}
-              >
-                只看待预检的信源
-              </button>
-              <button
-                type="button"
-                className="text-signal hover:underline"
-                onClick={() => {
-                  setSourceSearch("");
-                  setSourceFilter("recent");
-                }}
-              >
-                本次新增的模型信源
-              </button>
+              {(view !== "all" || sourceFilter !== "all" || sourceSearch) && (
+                <button
+                  type="button"
+                  className="text-signal hover:underline"
+                  onClick={() => {
+                    show("all");
+                    setSourceSearch("");
+                    setSourceFilter("all");
+                  }}
+                >
+                  清除全部筛选
+                </button>
+              )}
             </div>
             <div className="mt-4 max-h-[36rem] space-y-3 overflow-y-auto pr-1">
               {filteredSources.map((source) => (

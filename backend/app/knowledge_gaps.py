@@ -20,6 +20,17 @@ def scan(session, snapshot):
             continue
         kind = request_kind(row)
         target = link.candidate_id if link else row.target_id or row.entity_id
+        # Visitor and discovery names identify the proposed entry even before linking.
+        # Legacy verification names can contain a private task.
+        label = names.get(target)
+        if (
+            not label
+            and not link
+            and kind in {"visitor", "release"}
+            and not row.name.lstrip().startswith("核验")
+            and not row.reason.startswith("核验：")
+        ):
+            label = row.name.strip()
         ids = json.loads(row.candidate_ids_json or "[]")
         reviews = (
             list(
@@ -59,7 +70,7 @@ def scan(session, snapshot):
             result.append(
                 {
                     "key": [target, dimension, sub, row.id],
-                    "object": names.get(target, "未关联对象"),
+                    "object": label or "未关联对象",
                     "dimension": dimension,
                     "part": sub,
                     "confirmed": dimension != "未归类",
