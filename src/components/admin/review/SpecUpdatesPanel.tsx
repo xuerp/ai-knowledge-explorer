@@ -27,7 +27,20 @@ export function SpecUpdatesPanel({ token, canAdopt }: { token: string; canAdopt:
   const key = (row: SpecUpdateCandidate) => `${row.entityId}:${row.field}`;
   const adopt = async (row: SpecUpdateCandidate) => {
     const value = (drafts[key(row)] ?? row.factValue).trim();
-    if (!value) return;
+    if (
+      !value ||
+      !window.confirm(
+        "确认采纳 " +
+          row.entityName.zh +
+          " 的" +
+          specFieldLabel(row.field) +
+          "？" +
+          row.cardValue +
+          " → " +
+          value,
+      )
+    )
+      return;
     setBusy(true);
     setError("");
     try {
@@ -35,6 +48,8 @@ export function SpecUpdatesPanel({ token, canAdopt }: { token: string; canAdopt:
         entityId: row.entityId,
         field: row.field,
         claimId: row.claimId,
+        expectedValue: row.cardValue ?? null,
+        expectedClaimId: row.claimId,
         value,
       });
       setMessage(`已更新 ${row.entityName.zh} 的${specFieldLabel(row.field)}：${value}`);
@@ -58,7 +73,9 @@ export function SpecUpdatesPanel({ token, canAdopt }: { token: string; canAdopt:
       {busy && rows.length === 0 ? (
         <p className="mt-4 text-sm text-muted-foreground">正在核对…</p>
       ) : rows.length === 0 ? (
-        <p className="mt-4 text-sm text-muted-foreground">卡片规格与最新审核事实一致。</p>
+        <p className="mt-4 text-sm text-muted-foreground">
+          暂无可采纳的更新。日期未知待核，同日冲突需先核验。
+        </p>
       ) : (
         <div className="mt-4 divide-y divide-border">
           {rows.map((row) => (

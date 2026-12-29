@@ -8762,11 +8762,8 @@ a.decision-brief__claims {
   gap: 0.75rem;
   margin-top: 1rem;
 }
-/* Search, then the type and status selects side by side. */
 .entry-requests-panel__filters {
-  gap: 0.75rem;
   margin-top: 0.75rem;
-  grid-template-columns: minmax(0, 1fr) auto auto;
 }
 .entry-requests-panel__filters select,
 .reviewed-facts__filters select {
@@ -8841,11 +8838,7 @@ a.decision-brief__claims {
 }
 @media (max-width: 640px) {
   .entry-requests-panel__filters {
-    grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
     gap: 0.625rem;
-  }
-  .entry-requests-panel__filters input {
-    grid-column: 1 / -1;
   }
   .updates-filter-more,
   .reviewed-facts__filters {

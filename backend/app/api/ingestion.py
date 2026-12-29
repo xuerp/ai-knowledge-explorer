@@ -1,8 +1,9 @@
 from datetime import UTC, datetime
-from typing import Annotated
+from typing import Annotated, Literal
 
 import httpx
 from fastapi import APIRouter, HTTPException, Query, Response, status
+from pydantic import Field
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
@@ -15,8 +16,9 @@ from ..extraction import (
     ExtractionUnavailableError,
 )
 from ..fetching import FetchPolicyError, classify_fetch_failure
-from ..ingestion import normalize_source_url, source_fetch_urls
+from ..ingestion import disposition, normalize_source_url, source_fetch_urls
 from ..schemas import (
+    CamelModel,
     DocumentIngestRequest,
     DocumentSnapshotView,
     ExtractionPlanItem,
@@ -34,6 +36,64 @@ from ..schemas import (
 from .dependencies import AdminDependency, ServicesDependency, SessionDependency
 
 router = APIRouter()
+
+
+class Dispositions(CamelModel):
+    source_ids: list[str] = Field(min_length=1, max_length=100)
+    action: Literal["archive", "manual", "restore"]
+    expected_revisions: dict[str, int]
+    reason: str = Field(min_length=1, max_length=500)
+    replaced_by_source_id: str | None = None
+    confirm: bool = False
+
+
+@router.post("/api/v2/admin/sources/dispositions")
+def change_dispositions(
+    payload: Dispositions, session: SessionDependency, principal: AdminDependency
+):
+    from ..database import SourceDispositionEvent
+
+    if not payload.reason.strip():
+        raise HTTPException(422, "请填写理由")
+    replacement = payload.replaced_by_source_id
+    if replacement and (
+        replacement in payload.source_ids or not session.get(SourceRecord, replacement)
+    ):
+        raise HTTPException(422, "替代入口无效")
+    results = []
+    for key in sorted(set(payload.source_ids)):
+        row = session.scalar(select(SourceRecord).where(SourceRecord.id == key).with_for_update())
+        issue = None
+        if not row:
+            issue = "信源不存在"
+        elif (row.revision or 0) != payload.expected_revisions.get(key):
+            issue = "版本已变，请刷新"
+        elif (
+            row.disposition
+            == {"restore": "active", "manual": "manual", "archive": "archived"}[payload.action]
+        ):
+            issue = "已是目标状态"
+        elif payload.action == "restore" and not session.scalar(
+            select(SourceDispositionEvent.id).where(SourceDispositionEvent.source_id == key)
+        ):
+            issue = "无可恢复记录"
+        elif payload.confirm:
+            disposition(
+                session, row, payload.action, payload.reason.strip(), principal.email, replacement
+            )
+        results.append(
+            {
+                "sourceId": key,
+                "status": 409 if issue else 200,
+                "reason": issue,
+                "revision": row.revision if row else None,
+                "action": payload.action,
+                "applied": bool(not issue and payload.confirm),
+            }
+        )
+    if payload.confirm:
+        session.commit()
+    return results
 
 
 @router.get("/api/v2/admin/sources", response_model=list[SourceView])
@@ -369,8 +429,17 @@ def extraction_plan(
     limit: Annotated[int, Query(ge=1, le=50)] = 20,
 ) -> list[ExtractionPlanItem]:
     response.headers["Cache-Control"] = "no-store"
+    from ..database import ExtractionContinuation
+
+    pending = {
+        r.snapshot_id: f"已处理 {r.completed_segments}/{r.planned_segments} 段 · {r.reason} · 待续办"
+        for r in session.scalars(
+            select(ExtractionContinuation).where(ExtractionContinuation.status == "pending")
+        )
+    }
     return [
         ExtractionPlanItem(
+            continuation=pending.get(snapshot_row.id),
             source_id=source.id,
             source_title=source.title,
             snapshot_id=snapshot_row.id,

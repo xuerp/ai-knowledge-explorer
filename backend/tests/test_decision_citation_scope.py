@@ -217,7 +217,13 @@ class ScopeGenerator(AnalysisGenerator):
             headlineEn="Check",
             summary=point("错误首选理由", "model-knowledge"),
             candidates=[candidate(*lines, key=first.entity_id)],
-            firstSteps=[point("用一份脱敏样本核对结果", "model-knowledge")],
+            firstSteps=[
+                {
+                    **point("用一份脱敏样本核对结果", "model-knowledge"),
+                    "check": "检查图片和音频输入是否与样本一致",
+                    "ifFails": "切换到人工核对",
+                }
+            ],
         ).model_dump_json(by_alias=True)
 
 
@@ -497,7 +503,13 @@ class ReviewGenerator(ScopeGenerator):
                 summary=point("先确认入口限制，再决定能否试用。", "model-knowledge"),
                 candidates=[candidate(good, key=first.entity_id)],
                 gaps=[point(AUDIO_GAP, "model-knowledge")],
-                firstSteps=[point(AUDIO_STEP, "model-knowledge")],
+                firstSteps=[
+                    {
+                        **point(AUDIO_STEP, "model-knowledge"),
+                        "check": "检查图片和音频输入是否与样本一致",
+                        "ifFails": "切换到人工核对",
+                    }
+                ],
             )
         else:
             data = payload(
@@ -510,7 +522,13 @@ class ReviewGenerator(ScopeGenerator):
                         good, point(OVERFLOW + "。", claim_ids=[other.id]), key=first.entity_id
                     )
                 ],
-                firstSteps=[point("核对一个样本。", "model-knowledge")],
+                firstSteps=[
+                    {
+                        **point("核对一个样本。", "model-knowledge"),
+                        "check": "检查图片和音频输入是否与样本一致",
+                        "ifFails": "切换到人工核对",
+                    }
+                ],
             )
         return data.model_dump_json(by_alias=True)
 
@@ -614,7 +632,11 @@ def test_r2_section_and_old_analysis():
 
     ctx = context(inputModalities=["audio"])
     gap = point(AUDIO_GAP, "model-knowledge")
-    step = point(AUDIO_STEP, "model-knowledge")
+    step = {
+        **point(AUDIO_STEP, "model-knowledge"),
+        "check": "检查图片和音频输入是否与样本一致",
+        "ifFails": "切换到人工核对",
+    }
     good = point(STATEMENT, claim_ids=["ok"])
     old = check(good, gaps=[gap], firstSteps=[step])
     assert saved_analysis_safe(old, FACTS, SNAP, ctx)

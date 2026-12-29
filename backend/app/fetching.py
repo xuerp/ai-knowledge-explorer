@@ -14,11 +14,13 @@ class FetchPolicyError(ValueError):
     pass
 
 
-PERMANENT_FETCH_FAILURE_KINDS = {"blocked", "redirect", "allowlist", "content"}
+PERMANENT_FETCH_FAILURE_KINDS = {"blocked", "redirect", "allowlist", "content", "not-found"}
 
 
 def classify_fetch_failure_message(message: str) -> str:
     normalized = message.casefold()
+    if normalized in ("not-found", "blocked"):
+        return normalized
     if "redirect" in normalized:
         return "redirect"
     if any(marker in normalized for marker in ("401", "403", "forbidden", "access denied")):
@@ -53,6 +55,8 @@ def classify_fetch_failure(error: Exception) -> str:
         status_code = error.response.status_code
         if status_code in {401, 403}:
             return "blocked"
+        if status_code in (404, 410):
+            return "not-found"
         if status_code == 429:
             return "rate-limited"
         if status_code >= 500:

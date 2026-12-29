@@ -13,7 +13,10 @@ from .database import (
     AuditLogRecord,
     DocumentSnapshotRecord,
     IngestionRunRecord,
+    ResearchRecord,
     ReviewJobRecord,
+    SourceDispositionEvent,
+    SourceFetchAttempt,
     SourceRecord,
 )
 from .fetching import PERMANENT_FETCH_FAILURE_KINDS, classify_fetch_failure_message
@@ -208,6 +211,7 @@ class IngestionService:
         """将旧版本遗留的永久失败信源纳入熔断，避免继续无限退避。"""
         rows = session.scalars(
             select(SourceRecord).where(
+                SourceRecord.disposition.is_(None),
                 SourceRecord.fetch_enabled.is_(True),
                 SourceRecord.auto_paused_at.is_(None),
                 SourceRecord.consecutive_failures >= 3,
@@ -232,6 +236,7 @@ class IngestionService:
         """恢复旧版把带缓存验证器的 HTTP 304 误判成重定向的信源。"""
         rows = session.scalars(
             select(SourceRecord).where(
+                SourceRecord.disposition.is_(None),
                 SourceRecord.active.is_(True),
                 SourceRecord.fetch_enabled.is_(True),
                 SourceRecord.auto_paused_at.is_not(None),
@@ -258,7 +263,7 @@ class IngestionService:
 
         for source_id in ARCHIVED_LOW_VALUE_SOURCE_IDS:
             row = session.get(SourceRecord, source_id)
-            if row is None:
+            if row is None or row.disposition:
                 continue
             if (
                 row.active
@@ -276,7 +281,7 @@ class IngestionService:
 
         for source_id in MANUAL_SOURCE_IDS:
             row = session.get(SourceRecord, source_id)
-            if row is None:
+            if row is None or row.disposition:
                 continue
             effective_url = row.fetch_url or row.url
             # 管理员若已配置并预检了替代入口，则不覆盖该人工修复。
@@ -298,7 +303,9 @@ class IngestionService:
             session.commit()
         return {"archived": archived, "manualized": manualized}
 
-    def delete_retired_sources(self, session: Session, referenced_ids: set[str]) -> list[str]:
+    def delete_retired_sources(
+        self, session: Session, referenced_ids: set[str], *, preserve_history: bool = False
+    ) -> list[str]:
         """Delete approved dead sources with their snapshots and run history.
 
         A source still cited by published evidence or by any review job is kept.
@@ -311,7 +318,34 @@ class IngestionService:
         deleted: list[str] = []
         for source_id in DELETED_SOURCE_IDS:
             row = session.get(SourceRecord, source_id)
-            if row is None or source_id in referenced_ids or source_id in review_refs:
+            if row is None or row.disposition:
+                continue
+            referenced = source_id in referenced_ids or source_id in review_refs
+            if preserve_history:
+                # Older reports have no complete source projection. Absence of a
+                # direct source ID cannot rule out an indirect citation.
+                uncertain = session.scalar(select(ResearchRecord.id).limit(1)) is not None
+                history = any(
+                    session.scalar(select(model.id).where(model.source_id == source_id).limit(1))
+                    is not None
+                    for model in (
+                        DocumentSnapshotRecord,
+                        IngestionRunRecord,
+                        SourceDispositionEvent,
+                    )
+                )
+                if referenced or history or uncertain:
+                    if uncertain:
+                        import logging
+
+                        logging.getLogger(__name__).warning(
+                            "Indirect research reference possible for %s", source_id
+                        )
+                    disposition(
+                        session, row, "archive", "approved-retired-source", "system@ai-radar.local"
+                    )
+                    continue
+            if referenced:
                 continue
             session.execute(
                 delete(IngestionRunRecord).where(IngestionRunRecord.source_id == source_id)
@@ -342,7 +376,7 @@ class IngestionService:
             )
             session.delete(row)
             deleted.append(source_id)
-        if deleted:
+        if deleted or preserve_history:
             session.commit()
         return deleted
 
@@ -356,6 +390,9 @@ class IngestionService:
         if not record:
             return None
 
+        if record.disposition == "archived" and (payload.active or payload.fetch_enabled):
+            raise ValueError("Restore this source before enabling it")
+        record.revision = (record.revision or 0) + 1
         was_fetch_enabled = record.fetch_enabled
         endpoint_changed = False
         if "fetch_url" in payload.model_fields_set:
@@ -546,8 +583,61 @@ class IngestionService:
         if source_id:
             statement = statement.where(IngestionRunRecord.source_id == source_id)
         rows = session.scalars(statement.limit(limit)).all()
+        outcomes = {}
+        for event in session.scalars(
+            select(AuditLogRecord)
+            .where(
+                AuditLogRecord.action.in_(("extraction.run", "extraction.failed")),
+                AuditLogRecord.target_id.in_([r.snapshot_id for r in rows if r.snapshot_id]),
+            )
+            .order_by(AuditLogRecord.id)
+        ):
+            d = json.loads(event.detail_json)
+            if event.action == "extraction.failed":
+                label = (
+                    "预算等待"
+                    if any(x in str(d.get("error")).lower() for x in ("budget", "预算"))
+                    else "调用失败"
+                )
+            elif d.get("candidatesCreated"):
+                label = "新增事实"
+            elif d.get("duplicatesSkipped"):
+                label = "全部重复"
+            else:
+                label = "没新事实"
+            outcomes[event.target_id] = label
+        attempts = {}
+        for a in session.scalars(
+            select(SourceFetchAttempt)
+            .where(SourceFetchAttempt.run_id.in_([r.id for r in rows]))
+            .order_by(SourceFetchAttempt.position)
+        ):
+            attempts.setdefault(a.run_id, []).append(
+                {
+                    "position": a.position,
+                    "role": a.role,
+                    "entryKey": a.entry_key,
+                    "sanitizedUrl": a.sanitized_url,
+                    "httpStatus": a.http_status,
+                    "outcome": a.outcome,
+                    "finalHost": a.final_host,
+                    "parsed": a.parsed,
+                    "adopted": a.adopted,
+                    "attemptedAt": a.attempted_at,
+                }
+            )
         return [
             IngestionRunView(
+                attempts=attempts.get(row.id, []),
+                result_label="没变化"
+                if row.change_type == "unchanged"
+                else (
+                    "没正文"
+                    if any(x["outcome"] == "content-invalid" for x in attempts.get(row.id, []))
+                    else "采集失败"
+                )
+                if row.status == "failed"
+                else outcomes.get(row.snapshot_id, "待抽取"),
                 id=row.id,
                 source_id=row.source_id,
                 started_at=row.started_at,
@@ -600,8 +690,7 @@ class IngestionService:
             session.flush()
         return row
 
-    @staticmethod
-    def to_source_view(row: SourceRecord) -> SourceView:
+    def to_source_view(self, row: SourceRecord) -> SourceView:
         strategy, reason = source_collection_policy_for_record(row)
         fallback_urls = _load_fallback_urls(row)
         if strategy == "manual":
@@ -614,7 +703,32 @@ class IngestionService:
             health_state = "unverified"
         else:
             health_state = "healthy"
+        conflict = False
+        try:
+            self._validate_fetch_enabled(row.fetch_url or row.url, row.fetch_enabled)
+        except ValueError:
+            conflict = True
+        if row.disposition == "archived" or (
+            not row.disposition and row.id in ARCHIVED_LOW_VALUE_SOURCE_IDS
+        ):
+            state = "archived"
+        elif row.auto_paused_at or conflict or not row.active:
+            state = "needs-action"
+        elif row.disposition == "manual" or (not row.disposition and row.id in MANUAL_SOURCE_IDS):
+            state = "manual"
+        elif not row.fetch_enabled or not row.last_seen_at:
+            state = "pending"
+        else:
+            state = "active"
         return SourceView(
+            primary_state=state,
+            waiting_retry=bool(
+                row.consecutive_failures and row.next_fetch_at and not row.auto_paused_at
+            ),
+            revision=row.revision or 0,
+            purpose=row.purpose,
+            disposition=row.disposition,
+            disposition_reason=row.disposition_reason,
             id=row.id,
             url=row.url,
             title=row.title,
@@ -643,3 +757,56 @@ class IngestionService:
             collection_strategy=strategy,
             collection_reason=reason,
         )
+
+
+def disposition(session, row, action, reason, actor, replacement=None):
+    def state():
+        return json.dumps(
+            {
+                "active": row.active,
+                "fetch_enabled": row.fetch_enabled,
+                "disposition": row.disposition,
+                "replaced_by_source_id": row.replaced_by_source_id,
+            }
+        )
+
+    before = state()
+    if action == "restore":
+        event = session.scalar(
+            select(SourceDispositionEvent)
+            .where(
+                SourceDispositionEvent.source_id == row.id,
+                SourceDispositionEvent.action != "restore",
+            )
+            .order_by(SourceDispositionEvent.id.desc())
+            .limit(1)
+        )
+        if not event:
+            raise ValueError("No prior state")
+        previous = json.loads(event.previous_state_json)
+        row.active = previous["active"]
+        row.fetch_enabled = previous["fetch_enabled"]
+        row.disposition = "active"
+        replacement = previous.get("replaced_by_source_id")
+    else:
+        row.active = action == "manual"
+        row.fetch_enabled = False
+        row.disposition = "manual" if row.active else "archived"
+    row.fetch_lease_token = row.fetch_lease_expires_at = row.next_fetch_at = None
+    row.revision = (row.revision or 0) + 1
+    row.disposition_at = datetime.now(UTC)
+    row.disposition_by = actor
+    row.disposition_reason = reason
+    row.replaced_by_source_id = replacement
+    session.add(
+        SourceDispositionEvent(
+            source_id=row.id,
+            action=action,
+            previous_state_json=before,
+            new_state_json=state(),
+            actor=actor,
+            reason=reason,
+            replaced_by_source_id=replacement,
+            created_at=row.disposition_at,
+        )
+    )

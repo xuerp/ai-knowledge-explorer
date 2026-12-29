@@ -49,6 +49,14 @@ class ExtractionUnavailableError(RuntimeError):
     pass
 
 
+class CoverageIncomplete(ExtractionUnavailableError):
+    def __init__(self, completed, planned, held, reason):
+        self.completed, self.planned, self.held, self.reason = completed, planned, held, reason
+        super().__init__(
+            f"document_coverage_incomplete: 已处理 {completed}/{planned} 段 · {reason} · 待续办"
+        )
+
+
 class ExtractionBudgetUnavailable(ExtractionUnavailableError):
     """The model budget refused the call; ``reason`` is the budget's refusal code."""
 
@@ -947,6 +955,9 @@ class StructuredExtractionService:
         relation_deficit: int = 0,
         requested: bool = False,
         requested_model: str | None = None,
+        resume_from: int = 0,
+        held: tuple[CandidateCreate, ...] = (),
+        capacity_limited: bool = False,
     ) -> list[CandidateCreate]:
         """Cover the document within one deadline, or fail without publishing a partial batch.
 
@@ -996,7 +1007,11 @@ class StructuredExtractionService:
         started = perf_counter()
         results: list[CandidateCreate] = []
         fingerprints: set[tuple[str, ...]] = set()
+        diagnostics["completedSegments"] = resume_from
+        diagnostics["processedCharacters"] = segments[resume_from - 1][1] if resume_from else 0
         for index, (start, end) in enumerate(segments):
+            if index < resume_from:
+                continue
             # Each segment gets its own response deadline; the document deadline only
             # bounds the whole run. Provider queueing can exceed the model's own time.
             document_remaining = self.document_timeout_seconds - (perf_counter() - started)
@@ -1004,10 +1019,12 @@ class StructuredExtractionService:
             if remaining <= 0 or len(results) >= max_candidates:
                 diagnostics["coverageStatus"] = "partial"
                 self._call_metadata.set(diagnostics)
-                raise ExtractionUnavailableError(
-                    "document_coverage_incomplete: 全文尚未处理完，未生成部分候选；"
-                    "请增加候选上限或拆分资料。"
+                reason = (
+                    "时限耗尽"
+                    if remaining <= 0
+                    else ("审核容量不足" if capacity_limited else "名额用满")
                 )
+                raise CoverageIncomplete(index, len(segments), [*held, *results], reason)
             segment = DocumentSnapshotRecord(
                 id=snapshot.id,
                 source_id=snapshot.source_id,
@@ -1093,6 +1110,23 @@ class StructuredExtractionService:
                 # Preserve the established receipt fields for existing audit consumers.
                 diagnostics.update(call)
             diagnostics["candidateLimitReached"] = len(results) >= max_candidates
+        if held:
+            combined = {}
+            for candidate in (*held, *results):
+                claim = candidate.claim
+                combined.setdefault(
+                    (
+                        claim.subject,
+                        canonical_predicate(claim.predicate),
+                        canonical_value(claim.predicate, claim.object_or_value),
+                        claim.valid_from,
+                        claim.valid_to,
+                        candidate.evidence[0].source_excerpt,
+                    ),
+                    candidate,
+                )
+            diagnostics["duplicatesRemoved"] += len(results) + len(held) - len(combined)
+            results = list(combined.values())
         diagnostics["coverageStatus"] = "full"
         diagnostics["retainedCandidates"] = len(results)
         self._call_metadata.set(diagnostics)

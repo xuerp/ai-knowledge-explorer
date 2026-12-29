@@ -235,7 +235,7 @@ export function FilterPreview({ context, title }: { context: Context; title: str
             disabled={busy}
             onClick={() => perform(() => load(tab, 0))}
           >
-            {["查看过滤建议", "待冲突核验", "过滤明细与复核"][i]}
+            {["建议拒绝", "待冲突核验", "过滤明细与复核"][i]}
           </Button>
         ))}
         {mode && (
@@ -257,7 +257,10 @@ export function FilterPreview({ context, title }: { context: Context; title: str
         <div className="space-y-3 rounded-lg border bg-muted/20 p-4">
           {mode === "suggestions" && (
             <>
-              <p>默认只读。选定拒绝原因后，可勾选依据充分且原因相同的候选。</p>
+              <p>
+                本页建议拒绝 {items.filter((i) => i.reason).length}{" "}
+                条。选定拒绝原因后，可勾选依据充分且原因相同的候选。
+              </p>
               <div className="grid gap-2 sm:grid-cols-2">
                 <ReasonSelect
                   batch
@@ -276,50 +279,62 @@ export function FilterPreview({ context, title }: { context: Context; title: str
                   onChange={(e) => setNote(e.target.value)}
                 />
               </div>
-              {items.map((i) => (
-                <label className="flex items-start gap-3 border-t pt-3" key={i.id}>
-                  <input
-                    className="mt-1"
-                    type="checkbox"
-                    disabled={busy || !i.reason || i.reason !== reason}
-                    checked={selected.includes(i.id)}
-                    onChange={(e) =>
-                      setSelected(
-                        e.target.checked
-                          ? [...selected, i.id]
-                          : selected.filter((id) => id !== i.id),
-                      )
-                    }
-                  />
-                  <span className="min-w-0 space-y-1">
-                    <strong>
-                      {i.reason ? labels[i.reason] : "待核"} · {i.text}
-                    </strong>
-                    <span className="block">
-                      {i.basis} · {i.id} · {windowLabel(i.dates)}
-                    </span>
-                    {i.match && (
+              <details>
+                <summary>待核及冲突（{items.filter((i) => !i.reason).length}）</summary>
+                {items
+                  .filter((i) => !i.reason)
+                  .map((i) => (
+                    <p key={i.id}>
+                      {i.text} · {i.basis}
+                    </p>
+                  ))}
+              </details>
+              {items
+                .filter((i) => i.reason)
+                .map((i) => (
+                  <label className="flex items-start gap-3 border-t pt-3" key={i.id}>
+                    <input
+                      className="mt-1"
+                      type="checkbox"
+                      disabled={busy || !i.reason || i.reason !== reason}
+                      checked={selected.includes(i.id)}
+                      onChange={(e) =>
+                        setSelected(
+                          e.target.checked
+                            ? [...selected, i.id]
+                            : selected.filter((id) => id !== i.id),
+                        )
+                      }
+                    />
+                    <span className="min-w-0 space-y-1">
+                      <strong>
+                        {i.reason ? labels[i.reason] : "待核"} · {i.text}
+                      </strong>
                       <span className="block">
-                        历史 {i.match} · {i.reviewedAt || "审核日期未知"} ·{" "}
-                        {windowLabel(i.priorDates)}
+                        {i.basis} · {i.id} · {windowLabel(i.dates)}
                       </span>
-                    )}
-                    {i.sources.map((e, n) => (
-                      <span className="block text-muted-foreground" key={n}>
-                        {e.excerpt || "原文缺失"}{" "}
-                        <a
-                          className="text-signal underline"
-                          href={e.url}
-                          target="_blank"
-                          rel="noreferrer"
-                        >
-                          查看来源
-                        </a>
-                      </span>
-                    ))}
-                  </span>
-                </label>
-              ))}
+                      {i.match && (
+                        <span className="block">
+                          历史 {i.match} · {i.reviewedAt || "审核日期未知"} ·{" "}
+                          {windowLabel(i.priorDates)}
+                        </span>
+                      )}
+                      {i.sources.map((e, n) => (
+                        <span className="block text-muted-foreground" key={n}>
+                          {e.excerpt || "原文缺失"}{" "}
+                          <a
+                            className="text-signal underline"
+                            href={e.url}
+                            target="_blank"
+                            rel="noreferrer"
+                          >
+                            查看来源
+                          </a>
+                        </span>
+                      ))}
+                    </span>
+                  </label>
+                ))}
               <Button
                 variant="destructive"
                 disabled={busy || !selected.length}

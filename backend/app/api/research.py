@@ -80,9 +80,40 @@ def research_detail(
     )
     if not result:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Research not found.")
-    return services.visible_research(
-        revalidate_research(result, services.get_public_snapshot(session)), principal.role
-    )
+    from ..evidence_feedback import notices
+
+    snapshot = services.get_public_snapshot(session)
+    checked = revalidate_research(result, snapshot)
+    checked.evidence_changes = notices(session, result, snapshot, principal.subject)
+    return services.visible_research(checked, principal.role)
+
+
+@router.get("/api/v2/research/{research_id}/original")
+def original_report(
+    research_id: str,
+    services: ServicesDependency,
+    session: SessionDependency,
+    principal: UserDependency,
+    response: Response,
+):
+    response.headers["Cache-Control"] = "private, no-store"
+    original = services.engagement.get_research(session, research_id, user_id=principal.subject)
+    if not original:
+        raise HTTPException(404, "Research not found.")
+    current = revalidate_research(original, services.get_public_snapshot(session))
+    return {
+        "createdAt": original.created_at,
+        "invalid": any(s != "current" for s in current.citation_states.values())
+        or bool(
+            original.decision
+            and original.decision.model_led
+            and (not current.decision or not current.decision.model_led)
+        ),
+        "summary": original.summary,
+        "analysis": original.decision.model_led if original.decision else None,
+        "claimIds": original.claim_ids,
+        "citations": original.citations,
+    }
 
 
 @router.delete("/api/v2/research/{research_id}", status_code=status.HTTP_204_NO_CONTENT)

@@ -1,7 +1,7 @@
 import { EntryRequestsPanel } from "@/components/knowledge/EntryRequestsPanel";
 import { Link } from "@tanstack/react-router";
 
-import { LogOut, Mail, RefreshCw, ShieldCheck } from "lucide-react";
+import { ArrowLeft, LogOut, Mail, RefreshCw, ShieldCheck } from "lucide-react";
 import { passwordMinLength } from "@/components/account/PasswordField";
 import { AppShell } from "@/components/layout/AppShell";
 import { Button } from "@/components/ui/button";
@@ -27,6 +27,18 @@ import { ReviewQueuePanel } from "./ReviewQueuePanel";
 import { SourcesPanel } from "./SourcesPanel";
 import { CatalogPanel } from "./CatalogPanel";
 import { EntityEditorPanel } from "./EntityEditorPanel";
+
+function AccountLink() {
+  return (
+    <Button asChild variant="outline">
+      <Link to="/account">
+        <ArrowLeft />
+        返回个人账户
+      </Link>
+    </Button>
+  );
+}
+
 export function ReviewWorkspace() {
   const controller = useReviewController();
   const {
@@ -82,10 +94,11 @@ export function ReviewWorkspace() {
             detail={error || "正在验证当前账户。"}
             destructive={!retrying}
           />
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <Button disabled={retrying} onClick={() => void retryWorkspace()}>
               {retrying ? "正在重试…" : "重试加载"}
             </Button>
+            <AccountLink />
             <Button variant="outline" onClick={logout}>
               退出登录
             </Button>
@@ -144,9 +157,7 @@ export function ReviewWorkspace() {
       <AppShell>
         <main className="mx-auto max-w-md space-y-4 px-4 py-10">
           <Notice title="当前账户没有审核权限" detail="审核员和管理员可以使用审核工作台。" />
-          <Button asChild variant="outline">
-            <Link to="/account">返回我的账户</Link>
-          </Button>
+          <AccountLink />
         </main>
       </AppShell>
     );
@@ -182,7 +193,8 @@ export function ReviewWorkspace() {
                   重试加载
                 </Button>
               )}
-              <Button variant="ghost" onClick={logout}>
+              <AccountLink />
+              <Button variant="outline" onClick={logout}>
                 <LogOut />
                 退出登录
               </Button>
@@ -219,7 +231,7 @@ export function ReviewWorkspace() {
             <div className="text-xs font-medium uppercase tracking-widest text-signal">
               Live API
             </div>
-            <h1 className="mt-1 font-serif text-3xl font-semibold">真实审核工作台</h1>
+            <h1 className="mt-1 font-serif text-3xl font-semibold">审核工作台</h1>
             <p className="mt-2 text-sm text-muted-foreground">
               {user.email} · {user.role}
             </p>
@@ -247,9 +259,10 @@ export function ReviewWorkspace() {
                 </Button>
               </>
             )}
-            <Button variant="ghost" onClick={logout}>
+            <AccountLink />
+            <Button variant="outline" onClick={logout}>
               <LogOut />
-              退出
+              退出登录
             </Button>
           </div>
         </header>

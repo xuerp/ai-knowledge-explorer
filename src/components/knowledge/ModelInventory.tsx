@@ -103,7 +103,7 @@ export function ModelInventory({ token }: { token: string }) {
               <strong>
                 {r.vendor} · {r.name}
               </strong>{" "}
-              {r.state} · {r.next}
+              {r.state} · {r.reason} · {r.next}
               <p className="my-2 text-muted-foreground">{coverageNote(r.state, r.confirmed)}</p>
               <p>
                 {r.issues.join("、")} {r.entityId} {r.requestId}

@@ -171,6 +171,9 @@ export interface FilterRun {
   }[];
 }
 export interface ReviewQueueItem {
+  snapshotId?: string | null;
+  dedupStatus?: string | null;
+  relatedClaimId?: string | null;
   disputed?: boolean;
   opposingClaims?: Claim[];
   opposingEvidence?: Evidence[];
@@ -221,6 +224,8 @@ export interface SpecUpdateCandidate {
 }
 
 export interface SpecAdoption {
+  expectedValue?: string | null;
+  expectedClaimId?: string;
   entityId: string;
   field: SpecField;
   claimId: string;
@@ -245,6 +250,12 @@ export interface ReviewInventoryReport {
 }
 
 export interface SourceView {
+  primaryState?: string;
+  purpose?: string;
+  revision?: number;
+  disposition?: string;
+  dispositionReason?: string;
+  waitingRetry?: boolean;
   id: string;
   title: string;
   publisher: string;
@@ -261,6 +272,7 @@ export interface SourceView {
   consecutiveFailures: number;
   lastFetchError?: string;
   failureKind?:
+    | "not-found"
     | "network"
     | "timeout"
     | "rate-limited"
@@ -292,6 +304,14 @@ export interface SourceProbeResult {
 }
 
 export interface IngestionRun {
+  resultLabel?: string;
+  attempts?: {
+    position: number;
+    role: string;
+    outcome: string;
+    httpStatus?: number;
+    sanitizedUrl: string;
+  }[];
   id: string;
   sourceId: string;
   status: string;
@@ -513,6 +533,7 @@ export interface ExtractionProbeResult {
 }
 
 export interface ExtractionPlanItem {
+  continuation?: string | null;
   sourceId: string;
   sourceTitle: string;
   snapshotId: string;
@@ -685,6 +706,27 @@ export const adminApi = {
       { method: "POST", body: JSON.stringify(payload) },
       token,
     ),
+  publicCoverage: (token: string) =>
+    request<{
+      at: string;
+      facts: number;
+      reviews: number;
+      rejected: number;
+      rows: { label: string; group: string; known: number; negative: number; unknown: number }[];
+    }>("/api/v2/admin/public-coverage", {}, token),
+  knowledgeGaps: (token: string) =>
+    request<
+      {
+        object: string;
+        dimension: string;
+        part: string;
+        confirmed: boolean;
+        requests: string[];
+        reviews: string[];
+        state: string;
+        next: string;
+      }[]
+    >("/api/v2/admin/knowledge-gaps", {}, token),
   entryRequests: async (token: string, offset = 0, status = "all", query = "", kind = "all") => {
     const totalCount = { value: 0 };
     const items = await request<import("./entry-request-types").EntryRequestView[]>(
@@ -696,6 +738,27 @@ export const adminApi = {
     );
     return { items, total: totalCount.value };
   },
+  disposition: (
+    token: string,
+    source: SourceView,
+    action: string,
+    reason: string,
+    confirm: boolean,
+  ) =>
+    request<{ status: number; reason?: string; applied: boolean }[]>(
+      "/api/v2/admin/sources/dispositions",
+      {
+        method: "POST",
+        body: JSON.stringify({
+          sourceIds: [source.id],
+          expectedRevisions: { [source.id]: source.revision ?? 0 },
+          action,
+          reason,
+          confirm,
+        }),
+      },
+      token,
+    ),
   inventory: (token: string) =>
     request<{
       rows: {
@@ -708,6 +771,7 @@ export const adminApi = {
         position: number;
         observedAt: string;
         ability: string;
+        reason?: string;
         state: string;
         next: string;
         issues: string[];
@@ -1037,7 +1101,9 @@ export const adminApi = {
                 approvalBasis: "inferred",
                 ...(inferred.note ? { inferenceNote: inferred.note } : {}),
               }
-            : {}),
+            : action === "approve"
+              ? { approvalBasis: "stated" }
+              : {}),
         }),
       },
       token,

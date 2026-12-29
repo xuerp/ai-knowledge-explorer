@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from datetime import UTC, datetime
 
 from .schemas import Claim, Entity
 
@@ -60,6 +61,12 @@ def _same_tokens(left: int, right: int) -> bool:
 def _price(text: str) -> float | None:
     """Return the USD amount for one million tokens, or None if not a single price."""
     compact = text.replace(",", "")
+    if re.search(
+        r"(?:/|per\s*)\s*(?!1\s*m\b|1000000\b|mtok)\w+|batch|cached\b(?<!uncached)|套餐|每千",
+        compact,
+        re.IGNORECASE,
+    ):
+        return None
     amounts = re.findall(
         r"\$\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*(?:usd|美元)|usd\s*(\d+(?:\.\d+)?)",
         compact,
@@ -106,20 +113,39 @@ class SpecBasis:
 def spec_basis(entity: Entity, claims: list[Claim]) -> list[SpecBasis]:
     """Latest comparable reviewed fact per card field, and whether it differs."""
     latest: dict[str, Claim] = {}
+    conflicts = set()
+    today = datetime.now(UTC).date().isoformat()
     for claim in claims:
         if claim.entity_id != entity.id or claim.confidence != "verified":
             continue
         field = spec_field_for(claim)
         if field is None or normalized_spec(field, claim.object_or_value) is None:
             continue
-        stamp = claim.valid_from or claim.updated_at or ""
+        stamp = claim.valid_from
+        if (
+            not stamp
+            or not _DATE.fullmatch(stamp)
+            or stamp > today
+            or (claim.valid_to and claim.valid_to < today)
+        ):
+            continue
         current = latest.get(field)
-        if current is None or stamp > (current.valid_from or current.updated_at or ""):
+        if current is None or stamp > current.valid_from:
             latest[field] = claim
+            conflicts.discard(field)
+        elif stamp == current.valid_from:
+            if not same_spec(
+                field,
+                normalized_spec(field, current.object_or_value),
+                normalized_spec(field, claim.object_or_value),
+            ):
+                conflicts.add(field)
+            elif claim.id < current.id:
+                latest[field] = claim
     result = []
     for field in SPEC_FIELDS:
         claim = latest.get(field)
-        if claim is None:
+        if claim is None or field in conflicts:
             continue
         shown = card_value(entity, field)
         fact = normalized_spec(field, claim.object_or_value)

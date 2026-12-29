@@ -1,3 +1,4 @@
+import { ChevronDown, RefreshCw } from "lucide-react";
 import { DIRECTORIES } from "@/domain/taxonomy";
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -32,6 +33,11 @@ import { VerificationPartsEditor } from "./VerificationPartsEditor";
 import { clearDraft, useDraft } from "@/hooks/use-entry-request-draft";
 
 const labels = { pending: "待审核", "in-review": "处理中", resolved: "已收录", rejected: "不收录" };
+const requestFilters = {
+  all: "全部",
+  ...entryRequestKindLabels,
+  action: "人工待办",
+};
 const PAGE_SIZE = 5;
 const OFFSET_KEY = "ai-radar-entry-requests-offset";
 // Older verification requests were saved with a doubled full stop ("。。").
@@ -44,6 +50,24 @@ export function EntryRequestsPanel({
   token: string;
   canCreateModels?: boolean;
 }) {
+  const [dimension, setDimension] = useState("");
+  const [showGaps, setShowGaps] = useState(false);
+  const [gaps, setGaps] = useState<Awaited<ReturnType<typeof adminApi.knowledgeGaps>>>([]);
+  const dimensions: Record<string, string[]> = {
+    价格: ["输入价", "输出价", "缓存价", "api-price"],
+    上下文: ["上下文窗口", "context"],
+    输入长度: ["上下文窗口", "context"],
+    输入: ["input-modalities", "input-modality"],
+    输出: ["output-modalities"],
+    工具调用: ["tools"],
+    部署: ["deployment"],
+    授权: ["license"],
+    接入: ["product-entry"],
+  };
+  const visibleGaps = dimension
+    ? gaps.filter((g) => g.dimension === dimension || dimensions[dimension]?.includes(g.dimension))
+    : gaps;
+  const [gapState, setGapState] = useState("");
   const catalog = useEntities();
   const entities = catalog.data ?? [];
   const [rows, setRows] = useState<EntryRequestView[]>([]);
@@ -65,6 +89,36 @@ export function EntryRequestsPanel({
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState("");
   const [refresh, setRefresh] = useState(0);
+  useEffect(() => {
+    function open(event: Event) {
+      setDimension(
+        event instanceof CustomEvent && typeof event.detail === "string" ? event.detail : "",
+      );
+      setShowGaps(true);
+    }
+    window.addEventListener("open-knowledge-gaps", open);
+    return () => window.removeEventListener("open-knowledge-gaps", open);
+  }, []);
+  useEffect(() => {
+    if (!showGaps) return;
+    let live = true;
+    setGaps([]);
+    setGapState("正在核对…");
+    adminApi
+      .knowledgeGaps(token)
+      .then((data) => {
+        if (live) {
+          setGaps(data);
+          setGapState("");
+        }
+      })
+      .catch(() => {
+        if (live) setGapState("缺口加载失败，请刷新请求。");
+      });
+    return () => {
+      live = false;
+    };
+  }, [token, showGaps, refresh]);
   const [status, setStatus] = useState(() =>
     typeof window === "undefined"
       ? "all"
@@ -105,7 +159,7 @@ export function EntryRequestsPanel({
         }
       })
       .catch(() => {
-        if (active) setError("收录请求暂时无法加载，请重试。");
+        if (active) setError("知识维护请求暂时无法加载，请重试。");
       })
       .finally(() => {
         if (active) setBusy(false);
@@ -124,31 +178,123 @@ export function EntryRequestsPanel({
   return (
     <section className="paper-card entry-requests-panel p-5" aria-labelledby="entry-requests-title">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 id="entry-requests-title" className="text-xl font-semibold">
+        <h2 id="entry-requests-title" className="text-lg font-semibold sm:text-xl">
           知识维护请求
         </h2>
-        <Button
-          variant="outline"
-          disabled={busy}
-          onClick={() => {
-            void catalog.refetch();
-            setRefresh((value) => value + 1);
-          }}
-        >
-          刷新请求
-        </Button>
+        <div className="ml-auto flex items-center gap-2">
+          <Button
+            variant="outline"
+            className="gap-1 px-3 aria-expanded:border-signal/30 aria-expanded:bg-signal/10 aria-expanded:text-signal"
+            aria-expanded={showGaps}
+            onClick={() => {
+              setDimension("");
+              setShowGaps(!showGaps);
+            }}
+          >
+            知识缺口
+            <ChevronDown aria-hidden="true" className={showGaps ? "rotate-180" : undefined} />
+          </Button>
+          <Button
+            variant="outline"
+            aria-label="刷新请求"
+            title="刷新请求"
+            className="w-9 px-0 sm:w-auto sm:px-3"
+            disabled={busy}
+            onClick={() => {
+              void catalog.refetch();
+              setRefresh((value) => value + 1);
+            }}
+          >
+            <RefreshCw aria-hidden="true" className={busy ? "animate-spin" : undefined} />
+            <span className="hidden sm:inline">刷新请求</span>
+          </Button>
+        </div>
       </div>
-      <p className="mt-1 text-sm leading-6 text-muted-foreground">
-        选择“需要人工处理”可集中查看待办。已结束的请求保留在列表中，每页 5 条。
-      </p>
-      <RequestAudit token={token} />
-      {kind === "release" && <ModelInventory token={token} />}
-      <p className="entry-requests-panel__workflow">
-        事实在审核队列审核。收录和发现需确认目标，常识核验需人工判断，资料补证需核对原缺口。
-      </p>
+      {showGaps && (
+        <section className="my-3 space-y-3 rounded-md border p-3 text-sm [overflow-wrap:anywhere]">
+          <p>
+            {dimension && (
+              <>
+                <strong>{dimension}</strong> ·{" "}
+                <button
+                  type="button"
+                  className="text-signal underline"
+                  onClick={() => setDimension("")}
+                >
+                  查看全部缺口
+                </button>{" "}
+                ·{" "}
+              </>
+            )}
+            关联请求 {new Set(visibleGaps.flatMap((g) => g.requests)).size} 条 · 报告影响数
+            暂无授权样本
+          </p>
+          {gapState ? (
+            <p role="status">{gapState}</p>
+          ) : (
+            [true, false].map((confirmed) => {
+              const items = visibleGaps.filter((g) => g.confirmed === confirmed);
+              return (
+                <div key={String(confirmed)}>
+                  <h3 className="font-semibold">
+                    {confirmed ? "已确认问题" : "待归类线索"}（{items.length}）
+                  </h3>
+                  {items.map((g) => (
+                    <div
+                      className="flex flex-wrap items-center gap-2 border-b py-2"
+                      key={JSON.stringify([g.requests, g.dimension, g.part])}
+                    >
+                      <span className="min-w-0 flex-1 basis-64">
+                        {g.object} · {g.dimension} {g.part} · {g.state}
+                      </span>
+                      {g.reviews.length > 0 && <span>审核项 {g.reviews.join("、")}</span>}
+                      {g.requests.map((id) => (
+                        <button
+                          key={id}
+                          className="text-left text-signal underline"
+                          onClick={() => {
+                            setKind("all");
+                            setQuery(id);
+                            setOffset(0);
+                            setStatus("all");
+                            setShowGaps(false);
+                          }}
+                        >
+                          {g.next} · {id}
+                        </button>
+                      ))}
+                    </div>
+                  ))}
+                </div>
+              );
+            })
+          )}
+        </section>
+      )}
+      <div
+        role="group"
+        aria-label="知识维护请求筛选"
+        className="mt-3 grid grid-cols-3 gap-1 border-b border-border pb-1.5 sm:flex sm:flex-wrap"
+      >
+        {Object.entries(requestFilters).map(([value, label]) => (
+          <button
+            key={value}
+            type="button"
+            aria-pressed={kind === value}
+            className="rounded-md px-1 py-2 text-sm text-muted-foreground hover:bg-muted aria-pressed:bg-signal/10 aria-pressed:font-semibold aria-pressed:text-signal sm:px-3"
+            onClick={() => {
+              if (kind === value) return;
+              setKind(value);
+              setOffset(0);
+            }}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
       <div className="entry-requests-panel__filters">
         <Input
-          aria-label="搜索收录请求"
+          aria-label="搜索知识维护请求"
           placeholder="搜索名称或请求编号"
           value={query}
           maxLength={120}
@@ -158,23 +304,7 @@ export function EntryRequestsPanel({
           }}
         />
         <select
-          aria-label="收录请求类型"
-          value={kind}
-          onChange={(event) => {
-            setKind(event.target.value);
-            setOffset(0);
-          }}
-        >
-          <option value="all">全部类型</option>
-          <option value="action">需要人工处理</option>
-          {Object.entries(entryRequestKindLabels).map(([value, label]) => (
-            <option key={value} value={value}>
-              {label}
-            </option>
-          ))}
-        </select>
-        <select
-          aria-label="收录请求状态"
+          aria-label="知识维护请求状态"
           value={status}
           onChange={(event) => {
             setStatus(event.target.value);
@@ -189,6 +319,13 @@ export function EntryRequestsPanel({
           ))}
         </select>
       </div>
+      <p className="entry-requests-panel__workflow">
+        {kind === "action"
+          ? "集中显示四类请求中需要人工处理的事项。"
+          : "收录和发现需确认目标，常识核验需人工判断，资料补证需核对原缺口。事实在审核队列审核。"}
+      </p>
+      {kind === "release" && <ModelInventory token={token} />}
+      <RequestAudit token={token} />
       {error && (
         <p className="mt-3 text-destructive" role="alert">
           {error}
@@ -201,8 +338,8 @@ export function EntryRequestsPanel({
       ) : error ? null : !visible.length ? (
         <p className="mt-3 text-muted-foreground">
           {query || status !== "all" || kind !== "all"
-            ? "没有匹配请求，可清除搜索或切换状态。"
-            : "尚无收录请求。成功提交后会保存在这里；可刷新查看。"}
+            ? "没有匹配请求，可清除搜索或切换筛选条件。"
+            : "尚无知识维护请求。成功提交后会保存在这里，可刷新查看。"}
         </p>
       ) : (
         <div className="mt-4 space-y-3">
@@ -220,7 +357,7 @@ export function EntryRequestsPanel({
         </div>
       )}
       {pageCount > 1 && (
-        <nav className="updates-pagination" aria-label="收录请求分页">
+        <nav className="updates-pagination" aria-label="知识维护请求分页">
           <span>
             第 {offset + 1}–{Math.min(offset + PAGE_SIZE, total)} 条，共 {total} 条
           </span>
@@ -425,8 +562,8 @@ function EntryRequestRow({
   return (
     <article className="entry-request-row min-w-0 rounded-lg border p-3 text-sm leading-6 [overflow-wrap:anywhere] sm:p-4">
       <div className="entry-request-row__header">
-        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-          <h3 className="min-w-0 text-base font-semibold break-words">
+        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-x-3 gap-y-1">
+          <h3 className="min-w-0 text-base font-semibold">
             {row.name}{" "}
             <span
               className="text-sm font-normal text-muted-foreground"

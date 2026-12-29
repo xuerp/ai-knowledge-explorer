@@ -36,6 +36,8 @@ def compact_evidence(item):
     ):
         if value:
             entry[key] = value
+    if getattr(item, "related_entity_ids", None):
+        entry["relatedEntityIds"] = item.related_entity_ids
     entry["sourceTypes"] = sorted({evidence.type for evidence in item.evidence})
     return entry
 
@@ -259,7 +261,10 @@ class BudgetedAnswerGenerator:
                 "steps; one sentence per point. Hard limits: textZh at most 240 characters, textEn "
                 "at most 400, headline at most 120 Chinese characters, understoodTask at most 200, "
                 "at most 4 claimIds per point. Return only the JSON object. Refuse only "
-                "when the request is not about choosing or using AI tools."
+                "when the request is not about choosing or using AI tools. "
+                "Give each first step an observable check and an ifFails next action. "
+                "If evidence does not confirm a required input, verify it first instead of recommending adoption. "
+                "Never invent results, screenshot content or success rates; describe unrun tests as plans."
             ),
             "task": task,
             "language": language,

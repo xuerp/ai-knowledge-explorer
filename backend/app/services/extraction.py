@@ -1,3 +1,4 @@
+import hashlib
 import json
 import re
 from datetime import UTC, datetime, timedelta
@@ -14,6 +15,7 @@ from ..claim_normalization import is_other_model_spec, page_owner_entity_id
 from ..database import (
     AuditLogRecord,
     DocumentSnapshotRecord,
+    ExtractionContinuation,
     ReviewJobRecord,
     SourceRecord,
 )
@@ -24,6 +26,7 @@ from ..extraction import (
     AUTOMATIC_EXTRACTION_EXCLUDED_SOURCE_IDS,
     EXTRACTION_PIPELINE_VERSION,
     REQUEST_SOURCE_PREFIX,
+    CoverageIncomplete,
     ExtractionBudgetUnavailable,
     entity_reference_appears,
     extraction_audit_is_current,
@@ -492,26 +495,101 @@ class ExtractionServices:
                 observed_at=snapshot_row.observed_at,
                 published_at=snapshot_row.published_at,
             )
+        continuation = None
+        options = {}
+        previous = session.scalars(
+            select(ExtractionContinuation)
+            .join(
+                DocumentSnapshotRecord,
+                DocumentSnapshotRecord.id == ExtractionContinuation.snapshot_id,
+            )
+            .where(
+                DocumentSnapshotRecord.source_id == source.id,
+                ExtractionContinuation.status == "pending",
+                DocumentSnapshotRecord.observed_at <= snapshot_row.observed_at,
+            )
+            .with_for_update()
+        ).all()
+        digest = hashlib.sha256(content.encode()).hexdigest()
+        for item in previous:
+            data = json.loads(item.held_candidates_json)
+            if item.snapshot_hash != snapshot_row.content_hash or data["scope"] != digest:
+                item.status = "discarded"
+                item.updated_at = now
+                item.held_candidates_json = "[]"
+                continue
+            continuation = item
+            held = tuple(CandidateCreate.model_validate(v) for v in data["candidates"])
+            options.update(resume_from=item.completed_segments, held=held)
+            pending = session.scalar(
+                select(func.count())
+                .select_from(ReviewJobRecord)
+                .where(ReviewJobRecord.status.in_(OPEN_REVIEW_STATUSES))
+            )
+            capacity = self.app_settings.auto_extraction_review_backlog_limit - pending - len(held)
+            if capacity <= 0:
+                item.reason = "审核容量不足"
+                item.updated_at = now
+                session.commit()
+                raise CoverageIncomplete(
+                    item.completed_segments, item.planned_segments, held, item.reason
+                )
+            max_candidates = min(max_candidates, capacity)
+        if (
+            reserve
+            and max_candidates < self.app_settings.auto_extraction_max_candidates_per_snapshot
+        ):
+            options["capacity_limited"] = True
         if reserve:
             reserve()
         public_snapshot = self.get_catalog_snapshot(session)
         quality = self.quality_gate.report(public_snapshot)
-        candidates = self.extraction.extract(
-            source,
-            scoped_snapshot,
-            max_candidates,
-            public_snapshot.entities,
-            priority_entity_ids=quality.core_entities_below_five_relations,
-            priority_entity_deficits={
-                entity_id: CORE_ENTITY_RELATION_REQUIREMENT
-                - quality.core_entity_relation_counts[entity_id]
-                for entity_id in quality.core_entities_below_five_relations
-            },
-            claims_remaining=quality.claims_remaining,
-            relation_deficit=quality.core_relation_deficit,
-            requested=requested,
-            requested_model=requested_model,
-        )
+        try:
+            candidates = self.extraction.extract(
+                source,
+                scoped_snapshot,
+                max_candidates,
+                public_snapshot.entities,
+                priority_entity_ids=quality.core_entities_below_five_relations,
+                priority_entity_deficits={
+                    entity_id: CORE_ENTITY_RELATION_REQUIREMENT
+                    - quality.core_entity_relation_counts[entity_id]
+                    for entity_id in quality.core_entities_below_five_relations
+                },
+                claims_remaining=quality.claims_remaining,
+                relation_deficit=quality.core_relation_deficit,
+                requested=requested,
+                requested_model=requested_model,
+                **options,
+            )
+        except CoverageIncomplete as error:
+            if continuation is None:
+                continuation = ExtractionContinuation(
+                    snapshot_id=snapshot_row.id,
+                    snapshot_hash=snapshot_row.content_hash,
+                    created_at=now,
+                )
+                session.add(continuation)
+            continuation.completed_segments = error.completed
+            continuation.planned_segments = error.planned
+            continuation.held_candidates_json = json.dumps(
+                {
+                    "scope": digest,
+                    "candidates": [c.model_dump(mode="json", by_alias=True) for c in error.held],
+                },
+                ensure_ascii=False,
+            )
+            continuation.reason = error.reason
+            continuation.status = "pending"
+            continuation.updated_at = now
+            # Persist only the checkpoint before callers roll back the failed attempt.
+            session.commit()
+            raise
+        if continuation:
+            continuation.status = "completed"
+            continuation.held_candidates_json = "[]"
+            continuation.completed_segments = continuation.planned_segments
+            continuation.updated_at = now
         self.extraction.record_document_scope(delta, len(snapshot_row.content_text))
 
         receipt = self.extraction.call_metadata() or {}
@@ -628,6 +706,26 @@ class ExtractionServices:
         ]
         history = feedback.load_history(session, set(resolved), lock=True)
         disputes = {}
+        related = {}
+
+        def record_repeat(candidate, claim_id, target=None):
+            if target and target.dedup_status is None:
+                target.dedup_status = "duplicate"
+                target.related_claim_id = claim_id
+            self.audit.record(
+                session,
+                actor,
+                "review.duplicate",
+                "document_snapshot",
+                snapshot_row.id,
+                {
+                    "candidateId": candidate.id,
+                    "relatedClaimId": claim_id,
+                    "dedupStatus": "duplicate",
+                    "evidenceIds": [e.id for e in candidate.evidence],
+                },
+            )
+
         remaining = []
 
         def exclude(candidate, reason, match=None):
@@ -660,6 +758,12 @@ class ExtractionServices:
                     fp == semantic_fingerprint(old, prior.entity_id),
                 ):
                     return prior
+                if fp[:3] == semantic_fingerprint(old, prior.entity_id)[:3] and (
+                    not old.valid_from
+                    or not candidate.claim.valid_from
+                    or feedback.scope_conflicts(candidate.claim, old)
+                ):
+                    related[candidate.id] = old.id
             return None
 
         for candidate, entity in zip(candidates, resolved, strict=True):
@@ -673,6 +777,7 @@ class ExtractionServices:
             fp = semantic_fingerprint(claim, entity)
             existing = open_match(candidate, fp)
             if existing:
+                record_repeat(candidate, existing.claim_id, existing)
                 merge_duplicate_evidence(existing, candidate)
                 stats["merged"] += 1
                 duplicates_skipped += 1
@@ -680,21 +785,46 @@ class ExtractionServices:
             promotion = feedback.OFFER.search(
                 " ".join([claim.predicate or "", *feedback.excerpt(candidate.evidence)])
             )
-            if (
+            same = None
+            for c in published_by_key.get(fp[:2], []):
+                previous = semantic_fingerprint(c)
+                evidence = [evidence_by_key[k] for k in c.source_ids if k in evidence_by_key]
+                if feedback.same_fact(claim, candidate.evidence, c, evidence, previous == fp):
+                    same = c
+                    break
+                if previous[:3] == fp[:3] and (
+                    not c.valid_from or not claim.valid_from or feedback.scope_conflicts(claim, c)
+                ):
+                    related[candidate.id] = c.id
+            if same:
+                target = session.scalar(
+                    select(ReviewJobRecord)
+                    .where(
+                        ReviewJobRecord.claim_id == same.id,
+                        ReviewJobRecord.status == "approved",
+                        ReviewJobRecord.lifecycle_status == "current",
+                    )
+                    .with_for_update()
+                )
+                prior_urls = {
+                    evidence_by_key[k].url for k in same.source_ids if k in evidence_by_key
+                }
+                if (
+                    target
+                    and prior_urls
+                    and any(e.url not in prior_urls for e in candidate.evidence)
+                    and not promotion
+                    and claim.predicate not in RELATION_CLAIM_PREDICATES
+                ):
+                    # New source needs a reviewer to confirm the existing merged-evidence action.
+                    related[candidate.id] = same.id
+                    remaining.append(candidate)
+                    continue
+                record_repeat(candidate, same.id, target)
+            if same or (
                 not promotion
                 and fp in published_fingerprints
                 and claim.predicate in RELATION_CLAIM_PREDICATES
-            ) or (
-                any(
-                    feedback.same_fact(
-                        claim,
-                        candidate.evidence,
-                        c,
-                        [evidence_by_key[k] for k in c.source_ids if k in evidence_by_key],
-                        semantic_fingerprint(c) == fp,
-                    )
-                    for c in published_by_key.get(fp[:2], [])
-                )
             ):
                 stats["published"] += 1
                 duplicates_skipped += 1
@@ -808,6 +938,7 @@ class ExtractionServices:
             fp = semantic_fingerprint(candidate.claim, candidate.entity_id)
             existing_row = open_match(candidate, fp)
             if existing_row:
+                record_repeat(candidate, existing_row.claim_id, existing_row)
                 merge_duplicate_evidence(existing_row, candidate)
                 stats["merged"] += 1
                 duplicates_skipped += 1
@@ -819,6 +950,7 @@ class ExtractionServices:
             ):
                 conflict = assessment.conflicting_claim_ids[0]
             new_entity = proposed_entity.get(candidate.id)
+            check_id = related.get(candidate.id)
             original = session.get(ReviewJobRecord, candidate.id)
             if original:
                 candidate = feedback.revision(candidate, candidate.model_dump_json())
@@ -839,6 +971,10 @@ class ExtractionServices:
                 commit=False,
             )
             if row:
+                if check_id:
+                    row.related_claim_id = check_id
+                    row.dedup_status = "needs-check"
+                    row.review_reason = reason or "请核对日期、适用范围及新增来源。"
                 if conflict:
                     self.audit.record(
                         session,
@@ -1139,7 +1275,7 @@ class ExtractionServices:
                 auto_approved = 0
                 models_created = 0
                 for item in created:
-                    if item.disputed:
+                    if item.disputed or item.dedup_status == "needs-check":
                         continue
                     row = session.get(ReviewJobRecord, item.id)
                     if row and self.is_grounded_relation_auto_approvable(

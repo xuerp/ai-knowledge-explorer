@@ -128,7 +128,7 @@ function ResearchRecordPage() {
     return (
       <AppShell>
         <div className="mx-auto max-w-5xl px-4 pt-6 md:px-6">
-          <DecisionRefresh research={liveResearch} />
+          <DecisionRefresh key={liveResearch.id} research={liveResearch} />
           {!liveResearch.publishedSlug && (
             <div className="mb-4 flex flex-wrap items-center gap-3">
               <Button

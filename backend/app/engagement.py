@@ -412,7 +412,7 @@ class EngagementService:
         if context and context.workflow_version == 2:
             # A client-supplied interpretation is never trusted. Recompute with
             # the server-owned service; persist the validated receipt for replay.
-            context = context.model_copy(update={"task_meaning": None})
+            context = context.model_copy(update={"task_meaning": None, "inferred_modalities": []})
             try:
                 context = normalize_context(context)
             except ValueError as error:
@@ -428,7 +428,7 @@ class EngagementService:
                     + ":"
                     + payload.language
                     + ":"
-                    + context.model_dump_json(),
+                    + context.model_dump_json(exclude={"inferred_modalities"}),
                 )
             )
             if payload.parent_research_id and payload.clarification_answer
@@ -542,8 +542,16 @@ class EngagementService:
         if decision and workflow_v2 and self.model_led and self.answer_service.enabled:
             # Model-led replaces rule gating, including clarification: the model
             # states its assumptions and the rule question stays available below.
-            model_led_outcome = self._model_led(session, snapshot, payload, retrieval, user_id)
+            from .decision_task import with_image_requirement
+
+            model_payload = payload.model_copy(
+                update={"decision_context": with_image_requirement(payload.decision_context)}
+            )
+            model_led_outcome = self._model_led(
+                session, snapshot, model_payload, retrieval, user_id
+            )
             if model_led_outcome.analysis:
+                payload = model_payload
                 decision.model_led = model_led_outcome.analysis
                 status = "ready"
                 saved = {item.claim.id for item in retrieval.citations}
@@ -672,7 +680,22 @@ class EngagementService:
                 status="complete",
             ),
         ]
+        from .database import ResearchActions
+        from .evidence_feedback import conditions, evidence_state
+        from .report_actions import split_actions
+
+        legacy, actions = split_actions(decision, payload.decision_context)
+        if decision and payload.decision_context:
+            baseline = evidence_state(
+                snapshot,
+                conditions(decision, payload.decision_context),
+                {item.claim.id for item in retrieval.citations},
+            )
+            actions = json.dumps(
+                {**json.loads(actions or "{}"), "baseline": baseline}, ensure_ascii=False
+            )
         row = ResearchRecord(
+            actions=ResearchActions(payload_json=actions) if actions else None,
             id=revision_id,
             user_id=user_id,
             question=payload.question,
@@ -686,11 +709,13 @@ class EngagementService:
             answer_mode=answer.answer_mode,
             retrieval_diagnostics_json=diagnostics.model_dump_json(by_alias=True),
             decision_context_json=(
-                payload.decision_context.model_dump_json(by_alias=True)
+                payload.decision_context.model_dump_json(
+                    by_alias=True, exclude={"inferred_modalities"}
+                )
                 if payload.decision_context
                 else "null"
             ),
-            decision_json=decision.model_dump_json(by_alias=True) if decision else "null",
+            decision_json=legacy,
             steps_json=json.dumps(
                 [step.model_dump(mode="json", by_alias=True) for step in steps],
                 ensure_ascii=False,
@@ -761,6 +786,10 @@ class EngagementService:
                 "minimum_context_tokens",
             },
         )
+        if context.inferred_modalities:
+            chosen["input_modalities"] = [
+                x for x in context.input_modalities if x not in context.inferred_modalities
+            ]
         return language + "\n" + question + "\n" + json.dumps(chosen, sort_keys=True)
 
     def _recent_duplicate(self, session, user_id, payload, snapshot):
@@ -828,6 +857,54 @@ class EngagementService:
             for item in inputs
             if by_id.setdefault(item.claim.id, item.claim) != item.claim
         }
+        # Only collapse genuine, unchanged projections from the same timeline entry.
+        timeline_keys = {k for k in ambiguous if k.startswith("rag-timeline:")}
+        if timeline_keys:
+            from .rag import grounded_retrieval_citations
+
+            current = grounded_retrieval_citations(snapshot)
+            for key in timeline_keys:
+                variants = [c for c in inputs if c.claim.id == key]
+                owners = {c.claim.entity_id for c in variants}
+                entries = [
+                    entry
+                    for owner in owners
+                    for entry in snapshot.timeline.get(owner, [])
+                    if "rag-timeline:" + entry.id == key
+                ]
+
+                def identity(entry, owners=owners):
+                    if entry.release_entity_id not in owners:
+                        return entry
+                    # A family heading says “released”, the version says “release record”.
+                    return entry.model_copy(
+                        update={
+                            "title": entry.title.model_copy(
+                                update={
+                                    "zh": entry.title.zh.removesuffix("记录"),
+                                    "en": entry.title.en.removesuffix(" release record")
+                                    + " released"
+                                    if entry.title.en.endswith(" release record")
+                                    else entry.title.en,
+                                }
+                            )
+                        }
+                    )
+
+                if (
+                    len(owners) < 2
+                    or not owners.intersection(usable)
+                    or len(entries) != len(owners)
+                    or not all(identity(e) == identity(entries[0]) for e in entries)
+                    or not all(c in current for c in variants)
+                ):
+                    continue
+                ambiguous.remove(key)
+                # Retain the already selected projection so old citation checks remain exact.
+                chosen = next(
+                    c for c in reversed(variants) if c.claim.entity_id in usable
+                ).model_copy(update={"related_entity_ids": sorted(owners)})
+                inputs = [chosen if c.claim.id == key else c for c in inputs]
         for item in inputs:
             if item.claim.id in ambiguous:
                 conflicts.append(item)
@@ -1283,7 +1360,12 @@ class EngagementService:
         )
         if not row:
             return False
+        from .database import ResearchEvidenceNotice
         from .knowledge_checks import delete_pending_checks
+
+        session.execute(
+            delete(ResearchEvidenceNotice).where(ResearchEvidenceNotice.research_id == research_id)
+        )
 
         saved = self._research_view(row)
         delete_pending_checks(
@@ -1454,6 +1536,9 @@ class EngagementService:
                 value.replace(tzinfo=UTC) if value is not None and value.tzinfo is None else value
             )
 
+        from .report_actions import restore_actions
+
+        decision, context = restore_actions(row)
         return ResearchView(
             id=row.id,
             question=row.question,
@@ -1463,8 +1548,8 @@ class EngagementService:
             retrieval_mode=row.retrieval_mode,
             answer_mode=row.answer_mode,
             retrieval_diagnostics=json.loads(row.retrieval_diagnostics_json or "{}"),
-            decision_context=json.loads(row.decision_context_json or "null"),
-            decision=json.loads(row.decision_json or "null"),
+            decision_context=context,
+            decision=decision,
             steps=[ResearchStep.model_validate(item) for item in json.loads(row.steps_json)],
             status=row.status,
             published_slug=row.published_slug,

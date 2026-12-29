@@ -269,10 +269,15 @@ export function DecisionGuidanceView({
                       "模型服务这次没有正常返回。下面是根据已审核资料整理的结果，可以稍后重新分析。",
                       "The model service did not respond normally. The result below is drawn from reviewed evidence; try again later.",
                     )
-                  : t(
-                      "模型分析这次没有通过校验，已自动重试仍未成功。下面是根据已审核资料整理的结果。",
-                      "The model analysis failed validation, including one automatic retry. The result below is drawn from reviewed evidence.",
-                    )}
+                  : research.retrievalDiagnostics.generationAttempts !== 2
+                    ? t(
+                        "模型分析这次没有通过校验。下面是根据已审核资料整理的结果。",
+                        "The model analysis failed validation. The result below uses reviewed evidence.",
+                      )
+                    : t(
+                        "模型分析这次没有通过校验，已自动重试仍未成功。下面是根据已审核资料整理的结果。",
+                        "The model analysis failed validation, including one automatic retry. The result below is drawn from reviewed evidence.",
+                      )}
           </p>
           {research.decisionContext &&
             !privateAdvice &&

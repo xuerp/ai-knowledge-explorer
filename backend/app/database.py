@@ -15,7 +15,14 @@ from sqlalchemy import (
     create_engine,
     text,
 )
-from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
+from sqlalchemy.orm import (
+    DeclarativeBase,
+    Mapped,
+    Session,
+    mapped_column,
+    relationship,
+    sessionmaker,
+)
 
 
 class Base(DeclarativeBase):
@@ -81,6 +88,8 @@ class InventoryRecord(Base):
 
 class ReviewJobRecord(Base):
     __tablename__ = "review_jobs"
+    related_claim_id = mapped_column(Text, nullable=True)
+    dedup_status = mapped_column(Text, nullable=True)
     __table_args__ = (
         Index(
             "ux_review_jobs_decision_idempotency_key",
@@ -207,6 +216,13 @@ class KnowledgeTimelineRecord(Base):
 
 class SourceRecord(Base):
     __tablename__ = "sources"
+    purpose = mapped_column(Text, nullable=True)
+    disposition = mapped_column(Text, nullable=True)
+    disposition_reason = mapped_column(Text, nullable=True)
+    disposition_by = mapped_column(Text, nullable=True)
+    disposition_at = mapped_column(DateTime(timezone=True), nullable=True)
+    replaced_by_source_id = mapped_column(Text, nullable=True)
+    revision = mapped_column(Integer, server_default="0", nullable=True)
     __table_args__ = (
         Index("ix_sources_automatic_due", "active", "fetch_enabled", "next_fetch_at"),
         Index("ix_sources_fetch_lease_expires_at", "fetch_lease_expires_at"),
@@ -352,7 +368,18 @@ class NotificationRecord(Base):
     read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
+class ResearchActions(Base):
+    __tablename__ = "research_actions"
+    research_id: Mapped[str] = mapped_column(
+        ForeignKey("research_records.id", ondelete="CASCADE"), primary_key=True
+    )
+    payload_json: Mapped[str] = mapped_column(Text, nullable=False)
+
+
 class ResearchRecord(Base):
+    actions: Mapped[ResearchActions | None] = relationship(
+        cascade="all, delete-orphan", lazy="select"
+    )
     __tablename__ = "research_records"
     __table_args__ = (
         UniqueConstraint(
@@ -638,3 +665,71 @@ class Database:
 
     def dispose(self) -> None:
         self.engine.dispose()
+
+
+class SourceFetchAttempt(Base):
+    __tablename__ = "source_fetch_attempts"
+    id = mapped_column(Integer, primary_key=True, nullable=False)
+    run_id = mapped_column(Text, ForeignKey("ingestion_runs.id"), nullable=False)
+    source_id = mapped_column(Text, nullable=False)
+    position = mapped_column(Integer, nullable=False)
+    role = mapped_column(Text, nullable=False)
+    entry_key = mapped_column(Text, nullable=False)
+    sanitized_url = mapped_column(Text, nullable=False)
+    http_status = mapped_column(Integer, nullable=True)
+    outcome = mapped_column(Text, nullable=False)
+    final_host = mapped_column(Text, nullable=True)
+    parsed = mapped_column(Boolean, nullable=True)
+    adopted = mapped_column(Boolean, nullable=False)
+    attempted_at = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class SourceDispositionEvent(Base):
+    __tablename__ = "source_disposition_events"
+    id = mapped_column(Integer, primary_key=True, nullable=False)
+    source_id = mapped_column(Text, nullable=False)
+    action = mapped_column(Text, nullable=False)
+    previous_state_json = mapped_column(Text, nullable=False)
+    new_state_json = mapped_column(Text, nullable=False)
+    reason = mapped_column(Text, nullable=False)
+    replaced_by_source_id = mapped_column(Text, nullable=True)
+    actor = mapped_column(Text, nullable=False)
+    created_at = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class ExtractionContinuation(Base):
+    __tablename__ = "extraction_continuations"
+    id = mapped_column(Integer, primary_key=True, nullable=False)
+    snapshot_id = mapped_column(Text, nullable=False)
+    snapshot_hash = mapped_column(Text, nullable=False)
+    planned_segments = mapped_column(Integer, nullable=False)
+    completed_segments = mapped_column(Integer, nullable=False)
+    held_candidates_json = mapped_column(Text, nullable=False)
+    reason = mapped_column(Text, nullable=False)
+    status = mapped_column(Text, nullable=False)
+    created_at = mapped_column(DateTime(timezone=True), nullable=False)
+    updated_at = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class SpecAdoptionEvent(Base):
+    __tablename__ = "spec_adoption_events"
+    id = mapped_column(Integer, primary_key=True, nullable=False)
+    entity_id = mapped_column(Text, nullable=False)
+    field = mapped_column(Text, nullable=False)
+    previous_value = mapped_column(Text, nullable=True)
+    new_value = mapped_column(Text, nullable=False)
+    claim_id = mapped_column(Text, nullable=False)
+    actor = mapped_column(Text, nullable=False)
+    created_at = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class ResearchEvidenceNotice(Base):
+    __tablename__ = "research_evidence_notices"
+    id = mapped_column(Integer, primary_key=True, nullable=False)
+    research_id = mapped_column(
+        Text, ForeignKey("research_records.id", ondelete="CASCADE"), nullable=False
+    )
+    condition_key = mapped_column(Text, nullable=False)
+    evidence_version = mapped_column(Text, nullable=False)
+    seen_at = mapped_column(DateTime(timezone=True), nullable=False)
+    __table_args__ = (UniqueConstraint("research_id", "condition_key", "evidence_version"),)

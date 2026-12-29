@@ -89,6 +89,21 @@ def scan(session, services, names=()):
     official = {
         str(e.url).rstrip("/") for e in snapshot.evidence if e.type == "official" and e.verified_at
     }
+    from .database import AuditLogRecord, IngestionRunRecord
+    from .release_discovery import DISCOVERY_ROOTS
+
+    deferred = set(
+        session.scalars(
+            select(AuditLogRecord.target_id).where(AuditLogRecord.action == "discovery.deferred")
+        )
+    )
+    latest = {}
+    for run in session.scalars(
+        select(IngestionRunRecord)
+        .order_by(IngestionRunRecord.started_at.desc(), IngestionRunRecord.id.desc())
+        .execution_options(yield_per=250)
+    ):
+        latest.setdefault(run.source_id, (run.status, run.change_type))
     leads = []
     for source in session.scalars(
         select(SourceRecord).where(
@@ -158,6 +173,7 @@ def scan(session, services, names=()):
                     "position": pos,
                     "excerpt": line[:600],
                     "snapshotId": doc.id,
+                    "sourceId": source.id,
                     "ability": ability,
                     "issues": issues.copy(),
                     "family": None,
@@ -181,6 +197,7 @@ def scan(session, services, names=()):
     )
     for item in selected:
         if not item.get("sourceUrl"):
+            item["reason"] = "条目未识别"
             continue
         name = item["name"]
         found = matches(session, name, item["vendor"])
@@ -235,7 +252,30 @@ def scan(session, services, names=()):
                 state = "已覆盖"
         else:
             state = "确认缺条目"
-        item.update(state=state, next=STEPS[state])
+        sid = item["sourceId"]
+        result, change = latest.get(sid, (None, None))
+        reason = {
+            "已建不可见或错分": "已建但错分",
+            "已有在途任务": "已在途",
+            "已覆盖": "已覆盖",
+            "有依据排除": "有依据排除",
+        }.get(state)
+        if not reason:
+            if result == "failed":
+                reason = "抓取失败"
+            elif item["snapshotId"] in deferred or (
+                record and "本轮限额，等待续办" in json.loads(record.details).get("issues", [])
+            ):
+                reason = "超限等待"
+            elif state == "确认缺条目":
+                reason = "待确认"
+            elif sid not in DISCOVERY_ROOTS:
+                reason = "未覆盖厂商"
+            elif change == "unchanged":
+                reason = "没有更新"
+            else:
+                reason = "条目未识别"
+        item.update(state=state, next=STEPS[state], reason=reason)
     return selected
 
 

@@ -56,6 +56,7 @@ export interface DecisionContext {
   parentResearchId?: string;
   workflowVersion?: 1 | 2;
   minimumContextTokens?: number;
+  inferredModalities?: string[];
   inputModalities?: Array<"text" | "image" | "audio" | "video">;
   commercialUseRequired?: boolean;
   serviceAccess?: { channel: string; tier: "paid" | "free" | "unknown"; region?: string };
@@ -152,16 +153,24 @@ export interface DecisionGuidance {
 }
 
 export interface ModelLedLine {
+  check?: string | null;
+  ifFails?: string | null;
   basis: "verified" | "model-knowledge";
   text: string;
   claimIds: string[];
 }
 
 export interface ModelLedAnalysis {
+  readiness?: "ready" | "needs-verification";
   understoodTask: string;
   headline: string;
   summary: ModelLedLine;
-  candidates: Array<{ entityId: string; role: "primary" | "alternative"; points: ModelLedLine[] }>;
+  candidates: Array<{
+    entityId: string;
+    role: "primary" | "alternative";
+    unverifiedConditions?: string[];
+    points: ModelLedLine[];
+  }>;
   tradeoffs: ModelLedLine[];
   gaps: ModelLedLine[];
   firstSteps: ModelLedLine[];
@@ -402,6 +411,7 @@ export interface DecisionValidation {
 }
 
 export interface ResearchResult {
+  evidenceChanges?: { object: string; condition: string; kind: string; id: string; text: string }[];
   citationStates?: Record<string, "current" | "updated" | "unavailable">;
   id: string;
   question: string;
@@ -427,6 +437,7 @@ export interface ResearchResult {
     elapsedMs: number;
     matchedEntityIds: string[];
     fallbackReason?: string;
+    generationAttempts?: number;
     generationFallbackReason?: string;
   };
   decisionContext?: DecisionContext;
@@ -603,6 +614,15 @@ export const userApi = {
     ),
   deleteResearch: (token: string, id: string) =>
     request<void>(`/api/v2/research/${encodeURIComponent(id)}`, { method: "DELETE" }, token),
+  original: (token: string, id: string) =>
+    request<{
+      createdAt: string;
+      invalid: boolean;
+      summary: string;
+      analysis: ModelLedAnalysis | null;
+      claimIds: string[];
+      citations: NonNullable<ResearchResult["citations"]>;
+    }>(`/api/v2/research/${encodeURIComponent(id)}/original`, {}, token),
   researchDetail: (token: string, id: string) =>
     request<ResearchResult>(`/api/v2/research/${encodeURIComponent(id)}`, {}, token),
   decisionValidation: (token: string, id: string) =>
