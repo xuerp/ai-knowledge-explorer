@@ -681,9 +681,19 @@ class EngagementService:
             ),
         ]
         from .database import ResearchActions
+        from .evidence_feedback import conditions, evidence_state
         from .report_actions import split_actions
 
         legacy, actions = split_actions(decision, payload.decision_context)
+        if decision and payload.decision_context:
+            baseline = evidence_state(
+                snapshot,
+                conditions(decision, payload.decision_context),
+                {item.claim.id for item in retrieval.citations},
+            )
+            actions = json.dumps(
+                {**json.loads(actions or "{}"), "baseline": baseline}, ensure_ascii=False
+            )
         row = ResearchRecord(
             actions=ResearchActions(payload_json=actions) if actions else None,
             id=revision_id,
@@ -1350,7 +1360,12 @@ class EngagementService:
         )
         if not row:
             return False
+        from .database import ResearchEvidenceNotice
         from .knowledge_checks import delete_pending_checks
+
+        session.execute(
+            delete(ResearchEvidenceNotice).where(ResearchEvidenceNotice.research_id == research_id)
+        )
 
         saved = self._research_view(row)
         delete_pending_checks(

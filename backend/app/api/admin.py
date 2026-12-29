@@ -997,3 +997,16 @@ def knowledge_gaps(
 
     response.headers["Cache-Control"] = "no-store"
     return scan(session, services.get_public_snapshot(session))
+
+
+@router.get("/api/v2/admin/public-coverage")
+def public_coverage(
+    services: ServicesDependency,
+    session: SessionDependency,
+    _: ReviewerDependency,
+    response: Response,
+):
+    from ..public_coverage import coverage
+
+    response.headers["Cache-Control"] = "no-store"
+    return coverage(session, services.get_public_snapshot(session))

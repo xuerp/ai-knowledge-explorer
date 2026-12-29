@@ -706,6 +706,14 @@ export const adminApi = {
       { method: "POST", body: JSON.stringify(payload) },
       token,
     ),
+  publicCoverage: (token: string) =>
+    request<{
+      at: string;
+      facts: number;
+      reviews: number;
+      rejected: number;
+      rows: { label: string; group: string; known: number; negative: number; unknown: number }[];
+    }>("/api/v2/admin/public-coverage", {}, token),
   knowledgeGaps: (token: string) =>
     request<
       {

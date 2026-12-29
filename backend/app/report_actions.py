@@ -36,6 +36,8 @@ def restore_actions(row):
     context = json.loads(row.decision_context_json or "null")
     if getattr(row, "actions", None) and decision and decision.get("modelLed"):
         actions = json.loads(row.actions.payload_json)
+        if "readiness" not in actions:
+            return decision, context
         led = decision["modelLed"]
         led["readiness"] = actions["readiness"]
         if context:

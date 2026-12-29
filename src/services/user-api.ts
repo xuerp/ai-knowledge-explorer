@@ -411,6 +411,7 @@ export interface DecisionValidation {
 }
 
 export interface ResearchResult {
+  evidenceChanges?: { object: string; condition: string; kind: string; id: string; text: string }[];
   citationStates?: Record<string, "current" | "updated" | "unavailable">;
   id: string;
   question: string;
@@ -613,6 +614,15 @@ export const userApi = {
     ),
   deleteResearch: (token: string, id: string) =>
     request<void>(`/api/v2/research/${encodeURIComponent(id)}`, { method: "DELETE" }, token),
+  original: (token: string, id: string) =>
+    request<{
+      createdAt: string;
+      invalid: boolean;
+      summary: string;
+      analysis: ModelLedAnalysis | null;
+      claimIds: string[];
+      citations: NonNullable<ResearchResult["citations"]>;
+    }>(`/api/v2/research/${encodeURIComponent(id)}/original`, {}, token),
   researchDetail: (token: string, id: string) =>
     request<ResearchResult>(`/api/v2/research/${encodeURIComponent(id)}`, {}, token),
   decisionValidation: (token: string, id: string) =>

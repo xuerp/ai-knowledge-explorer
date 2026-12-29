@@ -49,8 +49,23 @@ export function EntryRequestsPanel({
   token: string;
   canCreateModels?: boolean;
 }) {
+  const [dimension, setDimension] = useState("");
   const [showGaps, setShowGaps] = useState(false);
   const [gaps, setGaps] = useState<Awaited<ReturnType<typeof adminApi.knowledgeGaps>>>([]);
+  const dimensions: Record<string, string[]> = {
+    价格: ["输入价", "输出价", "缓存价", "api-price"],
+    上下文: ["上下文窗口", "context"],
+    输入长度: ["上下文窗口", "context"],
+    输入: ["input-modalities", "input-modality"],
+    输出: ["output-modalities"],
+    工具调用: ["tools"],
+    部署: ["deployment"],
+    授权: ["license"],
+    接入: ["product-entry"],
+  };
+  const visibleGaps = dimension
+    ? gaps.filter((g) => g.dimension === dimension || dimensions[dimension]?.includes(g.dimension))
+    : gaps;
   const [gapState, setGapState] = useState("");
   const catalog = useEntities();
   const entities = catalog.data ?? [];
@@ -74,7 +89,10 @@ export function EntryRequestsPanel({
   const [error, setError] = useState("");
   const [refresh, setRefresh] = useState(0);
   useEffect(() => {
-    function open() {
+    function open(event: Event) {
+      setDimension(
+        event instanceof CustomEvent && typeof event.detail === "string" ? event.detail : "",
+      );
       setShowGaps(true);
     }
     window.addEventListener("open-knowledge-gaps", open);
@@ -162,7 +180,14 @@ export function EntryRequestsPanel({
         <h2 id="entry-requests-title" className="text-xl font-semibold">
           知识维护请求
         </h2>
-        <Button variant="outline" aria-expanded={showGaps} onClick={() => setShowGaps(!showGaps)}>
+        <Button
+          variant="outline"
+          aria-expanded={showGaps}
+          onClick={() => {
+            setDimension("");
+            setShowGaps(!showGaps);
+          }}
+        >
           {showGaps ? "收起知识缺口" : "知识缺口"}
         </Button>
         <Button
@@ -179,13 +204,27 @@ export function EntryRequestsPanel({
       {showGaps && (
         <section className="my-3 space-y-3 rounded-md border p-3 text-sm [overflow-wrap:anywhere]">
           <p>
-            关联请求 {new Set(gaps.flatMap((g) => g.requests)).size} 条 · 报告影响数 暂无授权样本
+            {dimension && (
+              <>
+                <strong>{dimension}</strong> ·{" "}
+                <button
+                  type="button"
+                  className="text-signal underline"
+                  onClick={() => setDimension("")}
+                >
+                  查看全部缺口
+                </button>{" "}
+                ·{" "}
+              </>
+            )}
+            关联请求 {new Set(visibleGaps.flatMap((g) => g.requests)).size} 条 · 报告影响数
+            暂无授权样本
           </p>
           {gapState ? (
             <p role="status">{gapState}</p>
           ) : (
             [true, false].map((confirmed) => {
-              const items = gaps.filter((g) => g.confirmed === confirmed);
+              const items = visibleGaps.filter((g) => g.confirmed === confirmed);
               return (
                 <div key={String(confirmed)}>
                   <h3 className="font-semibold">
@@ -514,8 +553,8 @@ function EntryRequestRow({
   return (
     <article className="entry-request-row min-w-0 rounded-lg border p-3 text-sm leading-6 [overflow-wrap:anywhere] sm:p-4">
       <div className="entry-request-row__header">
-        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-          <h3 className="min-w-0 text-base font-semibold break-words">
+        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-x-3 gap-y-1">
+          <h3 className="min-w-0 text-base font-semibold">
             {row.name}{" "}
             <span
               className="text-sm font-normal text-muted-foreground"

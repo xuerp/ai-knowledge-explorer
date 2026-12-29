@@ -1,3 +1,5 @@
+import { useEffect, useState } from "react";
+import { adminApi } from "@/services/admin-api";
 import { RefreshCw } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -18,6 +20,7 @@ export function QualityPanel({ context }: { context: ReviewViewModel }) {
   const csv = ids?.map((id) => '"' + id.replaceAll('"', '""') + '"').join("\r\n");
   return (
     <>
+      <Coverage context={context} />
       {ids ? (
         <section className="paper-card flex flex-wrap items-center justify-between gap-4 p-5">
           <div>
@@ -258,5 +261,122 @@ export function QualityPanel({ context }: { context: ReviewViewModel }) {
         </section>
       )}
     </>
+  );
+}
+
+const measures = [
+  ["可核验事实证据覆盖率", "有有效依据的事实 / 可公开核验的事实"],
+  ["已核验理由错引率", "确认错引的前提 / 抽查中可判断的前提"],
+  ["首选关键理由覆盖率", "前提均有依据的理由 / 含可核验前提的理由"],
+  ["必要条件判明率", "明确满足或不满足的条件 / 可核实的必要条件"],
+  ["检索遗漏率", "有依据但未召回的条件 / 有依据且可回放的条件"],
+  ["缺口复验通过率", "通过复验的缺口 / 已进入复验的缺口，待复验和失败未知"],
+  ["有效产出与成本", "新增有效事实、解决的独立缺口、重复率、模型调用和费用均未知"],
+];
+function Coverage({ context }: { context: ReviewViewModel }) {
+  const { token, setSection } = context;
+  const [data, setData] = useState<Awaited<ReturnType<typeof adminApi.publicCoverage>>>();
+  const [failed, setFailed] = useState(false);
+  const [group, setGroup] = useState("");
+  useEffect(() => {
+    let live = true;
+    setFailed(false);
+    setData(undefined);
+    if (token)
+      adminApi
+        .publicCoverage(token)
+        .then((v) => {
+          if (live) setData(v);
+        })
+        .catch(() => {
+          if (live) setFailed(true);
+        });
+    return () => {
+      live = false;
+    };
+  }, [token]);
+  if (!data) return <p role="status">{failed ? "暂时无法读取覆盖统计" : "正在核对公开依据…"}</p>;
+  const groups = [...new Set(data.rows.map((row) => row.group))];
+  const active = groups.includes(group) ? group : groups[0];
+  function open(label: string) {
+    setSection("requests");
+    window.dispatchEvent(new CustomEvent("open-knowledge-gaps", { detail: label }));
+  }
+  return (
+    <section className="paper-card min-w-0 space-y-3 p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="font-serif text-xl font-semibold">知识覆盖</h2>
+        <select
+          aria-label="对象类别"
+          value={active ?? ""}
+          onChange={(e) => setGroup(e.target.value)}
+          className="max-w-full rounded border bg-background px-2 py-1 text-sm"
+        >
+          {groups.map((g) => (
+            <option key={g}>{g}</option>
+          ))}
+        </select>
+      </div>
+      <p className="text-xs text-muted-foreground">
+        按对象去重。缺资料、过期或冲突计入未知。选择维度查看知识缺口。
+      </p>
+      {active ? (
+        <table className="w-full table-fixed text-right text-sm">
+          <thead>
+            <tr>
+              <th className="w-[32%] text-left">维度</th>
+              <th>已知</th>
+              <th>未知</th>
+              <th className="w-[31%]">明确不支持</th>
+            </tr>
+          </thead>
+          <tbody>
+            {data.rows
+              .filter((r) => r.group === active)
+              .map((r) => (
+                <tr key={r.label} className="border-t tabular-nums">
+                  <th className="text-left font-normal">
+                    <button
+                      type="button"
+                      className="py-1.5 text-primary hover:underline"
+                      onClick={() => open(r.label)}
+                    >
+                      {r.label}
+                    </button>
+                  </th>
+                  <td>{r.known}</td>
+                  <td>{r.unknown}</td>
+                  <td>{r.negative}</td>
+                </tr>
+              ))}
+          </tbody>
+        </table>
+      ) : (
+        <p>暂无样本</p>
+      )}
+      <details className="border-t pt-3 text-sm">
+        <summary className="cursor-pointer font-semibold">决策质量与审核产出</summary>
+        <p className="my-2">
+          当前有效公开事实 {data.facts} 条 · 审核拒绝率{" "}
+          {data.reviews ? ((100 * data.rejected) / data.reviews).toFixed(1) + "%" : "暂无样本"}
+          （已拒绝 {data.rejected} / 全部审核项 {data.reviews}，未知 0）
+        </p>
+        <p className="text-xs text-muted-foreground">
+          无跨用户统计授权，未读取私人研究。以下各项授权样本量为 0，未知数无法统计。
+        </p>
+        {measures.map(([label, definition]) => (
+          <div key={label} className="mt-2 border-t pt-2">
+            <div className="flex flex-wrap justify-between gap-1">
+              <span>{label}</span>
+              <span>暂无样本</span>
+            </div>
+            <p className="text-xs text-muted-foreground">{definition}</p>
+          </div>
+        ))}
+      </details>
+      <p className="text-xs text-muted-foreground">
+        统计时间 {new Date(data.at).toLocaleString()} · 公开资料与审核队列
+      </p>
+    </section>
   );
 }

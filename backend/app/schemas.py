@@ -1819,6 +1819,7 @@ class DecisionResult(CamelModel):
 
 
 class ResearchView(CamelModel):
+    evidence_changes: list[dict[str, str]] = Field(default_factory=list, exclude_if=lambda v: not v)
     citation_states: dict[str, Literal["current", "updated", "unavailable"]] = Field(
         default_factory=dict
     )
