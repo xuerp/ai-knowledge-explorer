@@ -763,10 +763,10 @@
   color: var(--color-muted-foreground);
 }
 .decision-result-disclosure[open] {
-  padding-block-end: 12px;
+  padding-block-end: 10px;
 }
 .decision-result-disclosure[open] > summary {
-  margin-block-end: 12px;
+  margin-block-end: 0;
 }
 .decision-result-disclosure > summary::before {
   order: 1;

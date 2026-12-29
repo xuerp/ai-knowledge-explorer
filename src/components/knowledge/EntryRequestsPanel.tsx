@@ -1,3 +1,4 @@
+import { ChevronDown, RefreshCw } from "lucide-react";
 import { DIRECTORIES } from "@/domain/taxonomy";
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -177,29 +178,37 @@ export function EntryRequestsPanel({
   return (
     <section className="paper-card entry-requests-panel p-5" aria-labelledby="entry-requests-title">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 id="entry-requests-title" className="text-xl font-semibold">
+        <h2 id="entry-requests-title" className="text-lg font-semibold sm:text-xl">
           知识维护请求
         </h2>
-        <Button
-          variant="outline"
-          aria-expanded={showGaps}
-          onClick={() => {
-            setDimension("");
-            setShowGaps(!showGaps);
-          }}
-        >
-          {showGaps ? "收起知识缺口" : "知识缺口"}
-        </Button>
-        <Button
-          variant="outline"
-          disabled={busy}
-          onClick={() => {
-            void catalog.refetch();
-            setRefresh((value) => value + 1);
-          }}
-        >
-          刷新请求
-        </Button>
+        <div className="ml-auto flex items-center gap-2">
+          <Button
+            variant="outline"
+            className="gap-1 px-3 aria-expanded:border-signal/30 aria-expanded:bg-signal/10 aria-expanded:text-signal"
+            aria-expanded={showGaps}
+            onClick={() => {
+              setDimension("");
+              setShowGaps(!showGaps);
+            }}
+          >
+            知识缺口
+            <ChevronDown aria-hidden="true" className={showGaps ? "rotate-180" : undefined} />
+          </Button>
+          <Button
+            variant="outline"
+            aria-label="刷新请求"
+            title="刷新请求"
+            className="w-9 px-0 sm:w-auto sm:px-3"
+            disabled={busy}
+            onClick={() => {
+              void catalog.refetch();
+              setRefresh((value) => value + 1);
+            }}
+          >
+            <RefreshCw aria-hidden="true" className={busy ? "animate-spin" : undefined} />
+            <span className="hidden sm:inline">刷新请求</span>
+          </Button>
+        </div>
       </div>
       {showGaps && (
         <section className="my-3 space-y-3 rounded-md border p-3 text-sm [overflow-wrap:anywhere]">
