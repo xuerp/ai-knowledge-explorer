@@ -145,3 +145,29 @@ def understand_context(context) -> TaskUnderstanding:
         limits=tuple(dict.fromkeys((*deterministic.limits, *constraints))),
         time_limit=deterministic.time_limit or (deadlines[0] if len(deadlines) == 1 else None),
     )
+
+
+def with_image_requirement(context):
+    if not context or context.workflow_version != 2 or "image" in context.input_modalities:
+        return context
+    text = positive_task_text(context.task)
+    if understand_task(context.task).unsupported_media:
+        return context
+    text = re.sub(
+        r"(?:不需要|不用|无需|没有|不含|生成|画|做一张|without|no |generate )[^，。；,;.!?]{0,10}?(?:截图|截屏|图片|照片|设计稿|扫描件|UI\s*稿|images?|screenshots?|photos?|mockups?)",
+        "",
+        text,
+        flags=re.IGNORECASE,
+    )
+    if not re.search(
+        r"截图|截屏|图片|照片|扫描件|设计稿|UI\s*稿|\b(?:screenshots?|images?|photos?|mockups?)\b",
+        text,
+        re.IGNORECASE,
+    ):
+        return context
+    return context.model_copy(
+        update={
+            "input_modalities": [*context.input_modalities, "image"],
+            "inferred_modalities": ["image"],
+        }
+    )

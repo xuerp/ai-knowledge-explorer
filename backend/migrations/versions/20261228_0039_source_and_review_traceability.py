@@ -24,6 +24,17 @@ def create(name, *args):
 
 
 def upgrade():
+    if not sa.inspect(op.get_bind()).has_table("research_actions"):
+        op.create_table(
+            "research_actions",
+            sa.Column(
+                "research_id",
+                sa.String(36),
+                sa.ForeignKey("research_records.id", ondelete="CASCADE"),
+                primary_key=True,
+            ),
+            sa.Column("payload_json", sa.Text, nullable=False),
+        )
     if sa.inspect(op.get_bind()).has_table("sources"):
         op.add_column("sources", sa.Column("purpose", sa.Text, nullable=True))
     if sa.inspect(op.get_bind()).has_table("sources"):
@@ -115,6 +126,7 @@ def upgrade():
 
 
 def downgrade():
+    op.drop_table("research_actions")
     op.drop_table("research_evidence_notices")
     op.drop_table("spec_adoption_events")
     op.drop_table("extraction_continuations")

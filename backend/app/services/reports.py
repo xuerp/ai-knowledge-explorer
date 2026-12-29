@@ -21,6 +21,9 @@ class ReportsServices:
         return result.model_copy(
             update={
                 "retrieval_diagnostics": RetrievalDiagnostics(
+                    generation_attempts=result.retrieval_diagnostics.generation_attempts
+                    if generation_fallback == "model-led-invalid"
+                    else None,
                     generation_fallback_reason=generation_fallback
                     if generation_fallback
                     in {

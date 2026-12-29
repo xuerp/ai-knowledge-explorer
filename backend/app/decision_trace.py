@@ -10,12 +10,16 @@ from sqlalchemy import select
 from .database import ResearchDecisionTraceRecord, ResearchRecord
 
 MAX_BYTES = 65536
-_VERSION = {"schemaVersion": 1, "ruleVersion": "citation-scope-1"}
+_VERSION = {"schemaVersion": 1, "ruleVersion": "citation-scope-2"}
 _CURRENT: ContextVar = ContextVar("decision_trace", default=None)
 _STAGES = ("initial", "expanded", "merged", "top40", "fitted", "legacy")
 _CODES = frozenset(
     [
         "model-led-invalid",
+        "incomplete:no-follow-up",
+        "incomplete:no-first-step",
+        "incomplete:step-not-about-condition",
+        "added:missing-key-condition",
         "model-led-too-large",
         "model-led-busy",
         "model-led-unavailable",
@@ -453,7 +457,7 @@ def serialize(recorder, outcome, answer, citations, fingerprint):
             return recorder.finish(outcome, answer, citations, fingerprint)
         except Exception:  # noqa: BLE001 -- never copy an exception into storage
             recorder.failed = True
-    return '{"schemaVersion":1,"ruleVersion":"citation-scope-1","path":"unknown","reason":"trace-failed","truncated":true}'
+    return '{"schemaVersion":1,"ruleVersion":"citation-scope-2","path":"unknown","reason":"trace-failed","truncated":true}'
 
 
 # Match the writer exactly. In particular, bool is not an integer count.
@@ -683,7 +687,8 @@ def _valid_trace(data):
     if (
         not _shape(data, base, rest)
         or type(data["schemaVersion"]) is not int
-        or not _VERSION.items() <= data.items()
+        or data.get("schemaVersion") != 1
+        or data.get("ruleVersion") not in ("citation-scope-1", "citation-scope-2")
         or data["path"] not in ("rules", "model", "model-fallback", "legacy")
         or data["reason"] not in _REASONS
         or not _shape(data["stages"], set(_STAGES))

@@ -68,7 +68,21 @@ function Line({
   const { t } = useApp();
   return (
     <li className="model-led__line" data-basis={line.basis}>
-      <span>{line.text}</span>
+      <span>
+        {line.text}
+        {line.check && (
+          <span className="block">
+            {t("怎么判断：", "Check: ")}
+            {line.check} {t("（模型常识，未核验）", "(model knowledge, unverified)")}
+          </span>
+        )}
+        {line.ifFails && (
+          <span className="block">
+            {t("不成功时：", "If unsuccessful: ")}
+            {line.ifFails} {t("（模型常识，未核验）", "(model knowledge, unverified)")}
+          </span>
+        )}
+      </span>
       {line.basis === "verified" ? (
         <span className="model-led__sources">
           {line.claimIds.slice(0, 2).map((id, sourceIndex) => (
@@ -246,10 +260,15 @@ export function ModelLedAnalysisView({
         <Heading className="decision-outcome__headline">{analysis.headline}</Heading>
         <p className="decision-outcome__summary">{analysis.summary.text}</p>
         <p className="model-led__source">
-          {t(
-            "由模型根据已收录资料和自身常识分析：带“来源”的内容已核验；标为“模型常识，未核验”的内容请自行确认。明确提出的硬条件已由系统检查。",
-            "Analysed by a model from the catalog and its own knowledge. Items with a source are verified; items marked as model knowledge are unverified. Explicit hard requirements were checked by the system.",
-          )}
+          {analysis.readiness === "needs-verification"
+            ? t(
+                "关键条件尚无依据，请先完成第一步的确认。",
+                "Check the unverified requirements first.",
+              )
+            : t(
+                "由模型根据已收录资料和自身常识分析：带“来源”的内容已核验；标为“模型常识，未核验”的内容请自行确认。明确提出的硬条件已由系统检查。",
+                "Analysed by a model from the catalog and its own knowledge. Items with a source are verified; items marked as model knowledge are unverified. Explicit hard requirements were checked by the system.",
+              )}
         </p>
         <BasisSummary research={research} />
         <p className="model-led__understood">
@@ -265,6 +284,27 @@ export function ModelLedAnalysisView({
                   {entityName(candidate.entityId)}
                   <span className="model-led__role">
                     {candidate.role === "primary" ? t("首选", "Primary") : t("备选", "Alternative")}
+                    {!!candidate.unverifiedConditions?.length && (
+                      <span>
+                        {" "}
+                        · {t("待验证：", "Needs verification: ")}
+                        {candidate.unverifiedConditions
+                          .map((k) =>
+                            t(
+                              (
+                                {
+                                  image: "读取图片输入",
+                                  audio: "读取音频输入",
+                                  video: "读取视频输入",
+                                  "commercial-use": "用于商业场景",
+                                } as Record<string, string>
+                              )[k] ?? k,
+                              k,
+                            ),
+                          )
+                          .join(" / ")}
+                      </span>
+                    )}
                   </span>
                 </h5>
                 <ul>

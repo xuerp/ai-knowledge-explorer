@@ -56,6 +56,7 @@ export interface DecisionContext {
   parentResearchId?: string;
   workflowVersion?: 1 | 2;
   minimumContextTokens?: number;
+  inferredModalities?: string[];
   inputModalities?: Array<"text" | "image" | "audio" | "video">;
   commercialUseRequired?: boolean;
   serviceAccess?: { channel: string; tier: "paid" | "free" | "unknown"; region?: string };
@@ -152,16 +153,24 @@ export interface DecisionGuidance {
 }
 
 export interface ModelLedLine {
+  check?: string | null;
+  ifFails?: string | null;
   basis: "verified" | "model-knowledge";
   text: string;
   claimIds: string[];
 }
 
 export interface ModelLedAnalysis {
+  readiness?: "ready" | "needs-verification";
   understoodTask: string;
   headline: string;
   summary: ModelLedLine;
-  candidates: Array<{ entityId: string; role: "primary" | "alternative"; points: ModelLedLine[] }>;
+  candidates: Array<{
+    entityId: string;
+    role: "primary" | "alternative";
+    unverifiedConditions?: string[];
+    points: ModelLedLine[];
+  }>;
   tradeoffs: ModelLedLine[];
   gaps: ModelLedLine[];
   firstSteps: ModelLedLine[];
@@ -427,6 +436,7 @@ export interface ResearchResult {
     elapsedMs: number;
     matchedEntityIds: string[];
     fallbackReason?: string;
+    generationAttempts?: number;
     generationFallbackReason?: string;
   };
   decisionContext?: DecisionContext;

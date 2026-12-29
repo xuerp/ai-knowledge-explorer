@@ -36,9 +36,21 @@ def _model_led_report(research, analysis, name, refs, t, language, sources, inde
     """Report for a validated model-led analysis; rule sections would contradict it."""
 
     def line(item):
+        extra = ""
+        for value, label in (
+            (item.check, t("怎么判断：", "Check: ")),
+            (item.if_fails, t("不成功时：", "If unsuccessful: ")),
+        ):
+            if value:
+                extra += (
+                    "\n"
+                    + label
+                    + value
+                    + t("（模型常识，未核验）", " (model knowledge, unverified)")
+                )
         if item.basis == "verified":
-            return (item.text + " " + refs(item.claim_ids)).rstrip()
-        return item.text + t("（模型常识，未核验）", " (model knowledge, unverified)")
+            return (item.text + " " + refs(item.claim_ids)).rstrip() + extra
+        return item.text + t("（模型常识，未核验）", " (model knowledge, unverified)") + extra
 
     sections = [
         Section(
@@ -47,6 +59,11 @@ def _model_led_report(research, analysis, name, refs, t, language, sources, inde
                 analysis.headline,
                 line(analysis.summary),
                 t(
+                    "关键条件尚无依据，请先完成第一步的确认。",
+                    "Check the unverified requirements first.",
+                )
+                if analysis.readiness == "needs-verification"
+                else t(
                     "由模型根据已收录资料和自身常识分析：带引用的内容已核验；标为“模型常识，未核验”的内容请自行确认。明确提出的硬条件已由系统检查。",
                     "Analysed by a model from the catalog and its own knowledge. Cited items are verified; items marked as model knowledge are unverified. Explicit hard requirements were checked by the system.",
                 ),
@@ -56,6 +73,12 @@ def _model_led_report(research, analysis, name, refs, t, language, sources, inde
     ]
     for candidate in analysis.candidates:
         role = t("首选", "primary") if candidate.role == "primary" else t("备选", "alternative")
+        if candidate.unverified_conditions:
+            from .decision_model_led import CONDITIONS
+
+            role += t(" · 待验证：", " · Needs verification: ") + ", ".join(
+                CONDITIONS[k][0 if language == "zh" else 1] for k in candidate.unverified_conditions
+            )
         sections.append(
             Section(
                 f"{name(candidate.entity_id)}（{role}）",

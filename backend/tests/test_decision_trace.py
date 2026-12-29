@@ -42,6 +42,7 @@ RAW = payload(
     headlineZh="试用",
     headlineEn="Try",
     summary=TRY,
+    firstSteps=[{**TRY, "check": "Verify output", "ifFails": "Check manually"}],
     candidates=[candidate(point("X supports timestamps", claim_ids=["ok"]))],
 ).model_dump_json(by_alias=True)
 
@@ -260,6 +261,7 @@ def test_t12_source_final_positions_and_untrusted_ids(caplog):
     valid = point("X supports timestamps", claim_ids=["ok"])
     raw = payload(
         summary=bad,
+        firstSteps=[{**TRY, "check": "Verify output", "ifFails": "Check manually"}],
         candidates=[
             candidate(bad, valid),
             candidate(TRY, key=DEMO, role="alternative"),
@@ -623,7 +625,12 @@ def test_r7_transport_and_retry_roundtrip(setup, outputs):  # noqa: F811
 def test_r6_shared_sections_and_retry_reset():
     raw = json.loads(RAW)
     clipped = point("核对说明", claim_ids=["ok"] * 5)
-    raw.update(summary=clipped, firstSteps=[clipped], gaps=[clipped], tradeoffs=[clipped])
+    raw.update(
+        summary=clipped,
+        firstSteps=[clipped, {**TRY, "check": "Verify output", "ifFails": "Check manually"}],
+        gaps=[clipped],
+        tradeoffs=[clipped],
+    )
     gen = Synthetic(json.dumps(raw))
     outcome, data = exercise(gen)
     assert outcome.analysis and len(gen.calls) == 1

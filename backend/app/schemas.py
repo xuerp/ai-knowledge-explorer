@@ -1209,6 +1209,7 @@ class DecisionIntentAnswer(CamelModel):
 
 
 class DecisionContext(CamelModel):
+    inferred_modalities: list[Literal["image"]] = Field(default_factory=list)
     _original_task: str | None = PrivateAttr(default=None)
     task_meaning: TaskMeaningReceipt | None = None
     workflow_version: Literal[1, 2] = 1
@@ -1334,6 +1335,7 @@ class DecisionGuidance(CamelModel):
 
 
 class ResearchCitation(CamelModel):
+    related_entity_ids: list[str] = Field(default_factory=list, exclude=True)
     claim: Claim
     evidence: list[Evidence]
 
@@ -1355,6 +1357,8 @@ class GeneratedAnswerPayload(CamelModel):
 
 
 class ModelLedPoint(CamelModel):
+    check: str | None = Field(default=None, max_length=280)
+    if_fails: str | None = Field(default=None, max_length=280)
     """One displayed sentence. `verified` must cite; `model-knowledge` never cites."""
 
     basis: Literal["verified", "model-knowledge"]
@@ -1392,6 +1396,7 @@ class ModelLedPrunedItem(CamelModel):
 
 
 class ModelLedAnalysis(CamelModel):
+    readiness: Literal["ready", "needs-verification"] = "ready"
     """Validated, displayable model-led result stored on the decision record."""
 
     understood_task: str
@@ -1405,12 +1410,17 @@ class ModelLedAnalysis(CamelModel):
 
 
 class DecisionModelLedLine(CamelModel):
+    check: str | None = None
+    if_fails: str | None = None
     basis: Literal["verified", "model-knowledge"]
     text: str
     claim_ids: list[str] = Field(default_factory=list)
 
 
 class DecisionModelLedCandidate(CamelModel):
+    unverified_conditions: list[Literal["image", "audio", "video", "commercial-use"]] = Field(
+        default_factory=list
+    )
     entity_id: str
     role: Literal["primary", "alternative"]
     points: list[DecisionModelLedLine] = Field(default_factory=list)

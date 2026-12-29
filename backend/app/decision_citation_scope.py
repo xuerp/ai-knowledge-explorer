@@ -63,8 +63,46 @@ def conflicting_ids(citations):
     return conflicts
 
 
+_FEATURES = (
+    r"时间戳|\btimestamps?\b",
+    r"工具调用|\btool calling\b",
+    r"结构化输出|\bstructured output\b",
+    *_MODALITIES.values(),
+)
+_TIERS = re.compile(r"\b(?:basic|free|plus|pro|enterprise|team)\b", re.IGNORECASE)
+_CHAT = re.compile(r"聊天(?:入口|产品|界面|端)?|\bchat(?:bot)?\b", re.IGNORECASE)
+_API = re.compile(r"API", re.IGNORECASE)
+
+
+def explicit_mismatch(text, claims):
+    """Reject explicit differences in the same clause, without inferring synonyms."""
+    if not _CAPABILITY.search(text) and not _NEGATIVE.search(text):
+        return False
+    required = [pattern for pattern in _FEATURES if re.search(pattern, text, re.IGNORECASE)]
+    tiers = set(_TIERS.findall(text.lower()))
+    negative = bool(_NEGATIVE.search(text))
+    for pattern in required or [None]:
+        matches = []
+        for claim in claims:
+            evidence = " ".join((claim.text.en, claim.text.zh, claim.object_or_value or ""))
+            if pattern and not re.search(pattern, evidence, re.IGNORECASE):
+                continue
+            if tiers and not tiers <= set(_TIERS.findall(evidence.lower())):
+                continue
+            if (_CHAT.search(text) and _API.search(evidence) and not _CHAT.search(evidence)) or (
+                _API.search(text) and _CHAT.search(evidence) and not _API.search(evidence)
+            ):
+                continue
+            matches.append(bool(_NEGATIVE.search(evidence)))
+        if not matches or any(sign != negative for sign in matches):
+            return True
+    return False
+
+
 def _condition_problem(text, entity, claims, context):
     """Only a matching reviewed field can establish a requested capability."""
+    if explicit_mismatch(text, claims):
+        return True
     negative = bool(_NEGATIVE.search(text))
     if _COMMERCIAL.search(text):
         permissions = (

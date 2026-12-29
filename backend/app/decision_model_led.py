@@ -343,6 +343,28 @@ def validate_model_led(
                 )
             else:
                 kept.append(_line(point, language))
+                if section == "first_steps":
+                    for field in ("check", "if_fails"):
+                        value = (getattr(point, field) or "").strip()
+                        if not value:
+                            continue
+                        check = point.model_copy(
+                            update={
+                                "text_zh": value,
+                                "text_en": value,
+                                "basis": "model-knowledge",
+                                "claim_ids": [],
+                            }
+                        )
+                        issue = point_problem(check, {})
+                        if len(value) > (160 if language == "zh" else 280):
+                            issue = "overlong"
+                        if issue:
+                            pruned.append(
+                                ModelLedPrunedItem(section=section, reason=field + ":" + issue)
+                            )
+                        else:
+                            setattr(kept[-1], field, value)
             observe(
                 "position",
                 section,
@@ -569,7 +591,20 @@ def saved_analysis_safe(analysis, citations, snapshot, context):
     entities = {e.id: e for e in snapshot.entities}
     scope = CitationScope(entities, citations, context, _name_matches)
     shared = {c.entity_id for c in analysis.candidates}
-    if unverified_condition(analysis.headline, context, "headline"):
+    # Only the host-generated question may name an unsupported input here.
+    question = any(
+        c.role == "primary"
+        and c.unverified_conditions
+        and c.entity_id in entities
+        and analysis.readiness == "needs-verification"
+        and analysis.headline
+        == "先确认 "
+        + entities[c.entity_id].name.zh
+        + " 能否"
+        + "、".join(CONDITIONS[k][0] for k in c.unverified_conditions)
+        for c in analysis.candidates
+    )
+    if not question and unverified_condition(analysis.headline, context, "headline"):
         return False
     if len(shared) != len(analysis.candidates) or not shared <= entities.keys():
         return False
@@ -659,6 +694,7 @@ class ModelLedOutcome:
 # Only output-shape problems are worth one corrective retry. Provider faults,
 # budget refusals and real rule violations would fail the same way again.
 _RETRYABLE = (
+    "incomplete:",
     "output-not-json",
     "output-not-object",
     "schema:",
@@ -666,6 +702,70 @@ _RETRYABLE = (
     "transport:unfinished-response",
     "transport:response-too-long",
 )
+
+
+CONDITIONS = {
+    "image": ("读取图片输入", "read image input"),
+    "audio": ("读取音频输入", "read audio input"),
+    "video": ("读取视频输入", "read video input"),
+    "commercial-use": ("用于商业场景", "be used commercially"),
+}
+
+
+def require_actions(analysis, citations, snapshot, context, language):
+    from .decision_citation_scope import _COMMERCIAL, _MODALITIES
+
+    zh = language == "zh"
+    missing = []
+    if context:
+        entities = {e.id: e for e in snapshot.entities}
+        for candidate in analysis.candidates:
+            entity = entities[candidate.entity_id]
+            claims = [
+                c.claim
+                for c in citations
+                if c.claim.entity_id == entity.id
+                and c.evidence
+                and c.claim.confidence == "verified"
+            ]
+            for key in dict.fromkeys(context.input_modalities):
+                if key in CONDITIONS and "input-modality-unverified" in constraint_failures(
+                    entity, claims, context.model_copy(update={"input_modalities": [key]})
+                ):
+                    candidate.unverified_conditions.append(key)
+            if "commercial-use-unverified" in constraint_failures(entity, claims, context):
+                candidate.unverified_conditions.append("commercial-use")
+            if candidate.role != "primary" or not candidate.unverified_conditions:
+                continue
+            missing = candidate.unverified_conditions
+            name = entity.name.zh if zh else entity.name.en
+            label = ("、" if zh else " and ").join(CONDITIONS[k][0 if zh else 1] for k in missing)
+            analysis.readiness = "needs-verification"
+            analysis.headline = (
+                f"先确认 {name} 能否{label}" if zh else f"Confirm whether {name} can {label}"
+            )
+            text = (
+                f"已收录资料没有说明 {name} 支持{label}，需要先在实际使用的入口确认。"
+                if zh
+                else f"Check whether {name} can {label} on your actual channel. The catalog does not confirm it."
+            )
+            analysis.gaps = analysis.gaps[:3] + [
+                DecisionModelLedLine(text=text, basis="model-knowledge")
+            ]
+            analysis.pruned.append(
+                ModelLedPrunedItem(section="gaps", reason="added:missing-key-condition")
+            )
+    if not analysis.first_steps:
+        raise ModelLedRejected("incomplete:no-first-step")
+    if not any(s.check and s.if_fails for s in analysis.first_steps):
+        raise ModelLedRejected("incomplete:no-follow-up")
+    for key in missing:
+        pattern = _COMMERCIAL.pattern if key == "commercial-use" else _MODALITIES[key]
+        if not any(
+            re.search(pattern, s.text + " " + (s.check or ""), re.IGNORECASE)
+            for s in analysis.first_steps
+        ):
+            raise ModelLedRejected("incomplete:step-not-about-condition")
 
 
 def run_model_led(
@@ -717,6 +817,7 @@ def run_model_led(
                 )
             ):
                 raise ModelLedRejected("no-safe-primary")
+            require_actions(analysis, citations, snapshot, context, language)
             analysis.pruned.extend(
                 ModelLedPrunedItem(section="output", reason="trimmed:" + item) for item in trims
             )

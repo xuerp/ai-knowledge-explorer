@@ -15,7 +15,14 @@ from sqlalchemy import (
     create_engine,
     text,
 )
-from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
+from sqlalchemy.orm import (
+    DeclarativeBase,
+    Mapped,
+    Session,
+    mapped_column,
+    relationship,
+    sessionmaker,
+)
 
 
 class Base(DeclarativeBase):
@@ -361,7 +368,18 @@ class NotificationRecord(Base):
     read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
+class ResearchActions(Base):
+    __tablename__ = "research_actions"
+    research_id: Mapped[str] = mapped_column(
+        ForeignKey("research_records.id", ondelete="CASCADE"), primary_key=True
+    )
+    payload_json: Mapped[str] = mapped_column(Text, nullable=False)
+
+
 class ResearchRecord(Base):
+    actions: Mapped[ResearchActions | None] = relationship(
+        cascade="all, delete-orphan", lazy="select"
+    )
     __tablename__ = "research_records"
     __table_args__ = (
         UniqueConstraint(

@@ -330,7 +330,13 @@ class AnalysisGenerator:
                     )
                 ],
                 "firstSteps": [
-                    point("抽取 200 张有代表性的工单，整理成问答对做首轮验证。", "model-knowledge")
+                    {
+                        **point(
+                            "抽取 200 张有代表性的工单，整理成问答对做首轮验证。", "model-knowledge"
+                        ),
+                        "check": "核对图片输入和样例答案是否正确",
+                        "ifFails": "请改用人工核对",
+                    }
                 ],
                 "refused": False,
                 "refusalReason": None,
@@ -339,9 +345,32 @@ class AnalysisGenerator:
         )
 
 
+def add_image_fixture(api):  # noqa: F811
+    from .test_decision_citation_scope import fact
+
+    services = api[0].app.state.services
+    original = services.get_public_snapshot
+
+    def public(session):
+        snapshot = original(session)
+        image = fact(
+            "fixture-image", "e-gpt", "支持图片输入。" + SCREENSHOT, "input_modality", "image"
+        )
+        return snapshot.model_copy(
+            update={
+                "claims": [image.claim, *snapshot.claims],
+                "evidence": [*image.evidence, *snapshot.evidence],
+            }
+        )
+
+    services.get_public_snapshot = public
+
+
 def enable(api, generator):  # noqa: F811
     from app.answer_generation import CitedAnswerService
 
+    if isinstance(generator, AnalysisGenerator) and generator.usable:
+        add_image_fixture(api)
     engagement = api[0].app.state.services.engagement
     engagement.answer_service = CitedAnswerService(generator, enabled=True)
     engagement.model_led = True
