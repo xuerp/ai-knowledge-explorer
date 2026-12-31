@@ -24,6 +24,7 @@ from pydantic import (
 
 from .claim_normalization import canonical_predicate, canonical_value
 from .database import DocumentSnapshotRecord, SourceRecord
+from .extraction_meaning import complete_capabilities
 from .generation_runtime import BudgetedAnswerGenerator
 from .model_budget import ModelBudgetUnavailable
 from .schemas import (
@@ -1127,6 +1128,7 @@ class StructuredExtractionService:
                 )
             diagnostics["duplicatesRemoved"] += len(results) + len(held) - len(combined)
             results = list(combined.values())
+        results = complete_capabilities(results)
         diagnostics["coverageStatus"] = "full"
         diagnostics["retainedCandidates"] = len(results)
         self._call_metadata.set(diagnostics)
@@ -1201,8 +1203,7 @@ class StructuredExtractionService:
             "facts. Do not fill unused slots with unrelated generic facts or broad summaries."
             if relation_focus
             else (
-                "When the source supports fewer priority relations than requested, use every "
-                "remaining slot for distinct atomic facts such as dated releases, measured "
+                "Remaining slots may be used for independent facts such as dated releases, measured "
                 "capabilities, compatibility, availability, limits, or benchmark results."
             )
         )
@@ -1212,10 +1213,9 @@ class StructuredExtractionService:
             "canonical relations; do not backfill unused slots with generic claims.\n"
             if relation_focus
             else (
-                "- Then, fill the remaining available fact slots with distinct, directly "
-                "supported atomic claims.\n"
-                "- If no listed priority entity appears in this document, use all slots for "
-                "distinct atomic claims instead.\n"
+                "- Then, only where additional independent facts exist, fill the remaining available fact slots "
+                "with distinct, directly supported atomic claims. Maximum facts is a ceiling, not a quota. "
+                "Return fewer facts rather than splitting a single capability from its conditions.\n"
             )
         )
         payload = {
@@ -1229,7 +1229,15 @@ class StructuredExtractionService:
                         "superseded for the same audience and scope. Preserve dated milestones, "
                         "valid specifications and ongoing benefits. Distinguish eligibility, "
                         "redemption and benefit expiry. Do not infer expiry from publication. "
-                        "Return bilingual concise claim text. Effective dates must be complete "
+                        "Write complete standalone sentences in both textZh and textEn. "
+                        "Keep the subject, action, supported inputs, purpose and all applicable restrictions together. "
+                        "An atomic claim is one independently verifiable meaning, not one phrase. "
+                        "Never split an action from its API, plan, region, exception or limitation. Preserve negation. "
+                        "For example, 'X accepts screenshots for layout review only via API' yields ONE capability: "
+                        "'X 仅支持通过 API 上传截图进行布局检查。' Never emit separate facts for upload, review and API. "
+                        "Do not invent reasons, examples, unsupported channels or limits to make a claim longer. "
+                        "Keep independent context and maximum output limits separate with their units. "
+                        "Effective dates must be complete "
                         "YYYY-MM-DD calendar dates or null; do not fill missing month or day."
                         " When an explicit fact relates two known catalog entities, use one of these "
                         "exact canonical predicates: "

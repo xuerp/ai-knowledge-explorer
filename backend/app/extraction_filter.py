@@ -9,6 +9,7 @@ from sqlalchemy import select, text, update
 
 from .claim_normalization import canonical_predicate, is_dated_event_predicate
 from .database import ReviewJobRecord
+from .extraction_meaning import SUPPORT_PREDICATES
 from .model_lifecycle import is_lifecycle_predicate
 from .quality import claim_semantic_fingerprint
 from .review_feedback import policy, revised_sources
@@ -136,7 +137,29 @@ def excerpt(items):
     ]
 
 
+def comparison_key(fp):
+    # Broaden lookup only. A shared bucket is not sufficient to merge claims.
+    return (fp[0], "supports" if fp[1] in SUPPORT_PREDICATES else fp[1])
+
+
 def scope_conflicts(a, b):
+    if canonical_predicate(a.predicate) in SUPPORT_PREDICATES:
+        for pattern in (
+            r"不支持|不能|不允许|无法|禁止|尚未|不提供|\b(?:not|without|unsupported|cannot|never)\b",
+            r"仅|只限|只可|\bonly\b",
+            r"API|聊天|网页|控制台|客户端|移动端|\b(?:chat|web|console)\b",
+            r"免费版|专业版|企业版|个人版|\b(?:pro|plus|enterprise|free|basic|team)\b",
+        ):
+
+            def qualifiers(claim, pattern=pattern):
+                return {
+                    m.casefold()
+                    for m in re.findall(pattern, claim.text.zh + " " + claim.text.en, re.IGNORECASE)
+                }
+
+            if qualifiers(a) != qualifiers(b):
+                return True
+
     for pattern in (
         r"新客|新用户|老客|老用户|现有用户",
         r"企业|个人|教育|学生|团队",
@@ -185,8 +208,12 @@ def same_event(a, b, left, right):
 
 def same_fact(claim, evidence, old, prior, exact):
     left, right = excerpt(evidence), excerpt(prior)
-    if scope_conflicts(claim, old) or canonical_predicate(claim.predicate) != canonical_predicate(
-        old.predicate
+    predicate = canonical_predicate(claim.predicate)
+    previous = canonical_predicate(old.predicate)
+    if scope_conflicts(claim, old):
+        return False
+    if predicate != previous and not (
+        predicate in SUPPORT_PREDICATES and previous in SUPPORT_PREDICATES
     ):
         return False
     if not exact and (
@@ -200,6 +227,8 @@ def same_fact(claim, evidence, old, prior, exact):
             claim, old, left, right
         )
     shared = bool(set(map(normalized, left)).intersection(map(normalized, right)))
+    if predicate != previous and not shared:
+        return False
     if shared and all(
         not new or new == previous
         for new, previous in ((claim.valid_from, old.valid_from), (claim.valid_to, old.valid_to))
