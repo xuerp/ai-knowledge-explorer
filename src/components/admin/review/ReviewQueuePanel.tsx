@@ -82,6 +82,11 @@ export function ReviewQueuePanel({ context }: { context: ReviewViewModel }) {
             item.entityId,
             claim.subject,
             excerpt,
+            item.evidenceItems[0].url,
+            item.evidenceItems[0].publisher,
+            item.evidenceItems[0].type,
+            item.evidenceItems[0].collectedAt,
+            item.evidenceItems[0].title.zh,
             claim.validFrom,
             claim.validTo,
             [...new Set(qualifiers)].sort(),
@@ -91,10 +96,27 @@ export function ReviewQueuePanel({ context }: { context: ReviewViewModel }) {
     group.push(item);
     groups.set(key, group);
   }
-  async function submitGroup(group: ReviewQueueItem[], action: "approve" | "reject") {
-    const chosen = group.filter(
-      (i) => selected.includes(i.id) && !i.disputed && !reviewingIds.has(i.id),
+  function selectionKey(item: ReviewQueueItem) {
+    return JSON.stringify([item.id, item.version]);
+  }
+  function canSelect(item: ReviewQueueItem) {
+    return (
+      !item.disputed &&
+      !item.conflictClaimIds.length &&
+      item.dedupStatus !== "needs-check" &&
+      !reviewingIds.has(item.id)
     );
+  }
+  function chosenItems(group: ReviewQueueItem[]) {
+    return group.filter((item) => canSelect(item) && selected.includes(selectionKey(item)));
+  }
+  const reviewGroups = [...groups.values()].map((group) => ({
+    group,
+    count: chosenItems(group).length,
+    shared: group.length > 1 ? group[0].evidenceItems[0] : undefined,
+  }));
+  async function submitGroup(group: ReviewQueueItem[], action: "approve" | "reject") {
+    const chosen = chosenItems(group);
     const reason = reasonCategories[chosen[0]?.id];
     if (
       !chosen.length ||
@@ -130,7 +152,8 @@ export function ReviewQueuePanel({ context }: { context: ReviewViewModel }) {
     } catch (e) {
       failure = String(e);
     }
-    setSelected((ids) => ids.filter((id) => !done.includes(id)));
+    const completed = new Set(chosen.slice(0, done.length).map(selectionKey));
+    setSelected((ids) => ids.filter((id) => !completed.has(id)));
     setProgress(
       "已处理 " +
         (done.join("、") || "无") +
@@ -273,67 +296,94 @@ export function ReviewQueuePanel({ context }: { context: ReviewViewModel }) {
           </div>
         )}
         {progress && <p role="status">{progress}</p>}
-        {[...groups.values()].map((group) => (
+        {reviewGroups.map(({ group, count, shared }) => (
           <div key={group[0].id} className="min-w-0 space-y-2">
-            {group.length > 1 && (
-              <div className="flex flex-wrap gap-2 items-center bg-muted p-3">
-                <strong>同段原文 · {group.length} 条</strong>
-                <Button
-                  disabled={processing}
-                  size="sm"
-                  onClick={() => submitGroup(group, "approve")}
-                >
-                  批准勾选项
-                </Button>
-                <Button
-                  disabled={processing}
-                  variant="outline"
-                  size="sm"
-                  onClick={() => submitGroup(group, "reject")}
-                >
-                  拒绝勾选项
-                </Button>
-                <p className="w-full text-sm">{group[0].evidenceItems[0]?.sourceExcerpt}</p>
+            {shared && (
+              <div className="space-y-2 rounded-md border bg-muted/30 px-3 py-2.5 text-sm [overflow-wrap:anywhere]">
+                <div className="flex flex-wrap items-baseline gap-x-3">
+                  <strong>同一段原文提取了 {group.length} 条事实</strong>
+                  <span className="text-xs text-muted-foreground">
+                    可逐条审核，也可勾选多条一起处理
+                  </span>
+                </div>
+                <blockquote className="border-l-2 border-signal/40 pl-3 leading-6">
+                  {shared.sourceExcerpt}
+                </blockquote>
+                <div className="flex flex-wrap items-baseline gap-x-2 text-xs text-muted-foreground">
+                  <a
+                    href={shared.url}
+                    className="text-signal underline underline-offset-4"
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    {shared.title.zh} ↗
+                  </a>
+                  <span>
+                    {shared.publisher} · {shared.type} · 采集于 {shared.collectedAt}
+                  </span>
+                </div>
+                <div className="flex flex-wrap items-center gap-2 border-t pt-2">
+                  <span role="status" className="mr-auto text-muted-foreground">
+                    已选 {count} / {group.length}
+                  </span>
+                  <Button
+                    disabled={processing || !count}
+                    size="sm"
+                    onClick={() => submitGroup(group, "approve")}
+                  >
+                    批准已选
+                  </Button>
+                  <Button
+                    disabled={processing || !count}
+                    variant="outline"
+                    size="sm"
+                    onClick={() => submitGroup(group, "reject")}
+                  >
+                    拒绝已选
+                  </Button>
+                </div>
               </div>
             )}
             {group.map((item) => {
               const reviewing = processing || reviewingIds.has(item.id) || Boolean(item.disputed);
+              const evidenceItems = shared ? item.evidenceItems.slice(1) : item.evidenceItems;
               const assessment = assessReviewItem(item);
               const lifecycleMatches = findClaimLifecycleMatches(item, reviewHistory);
               const modelStage = item.entityId ? lifecycleStages.get(item.entityId) : undefined;
               return (
                 <article
                   key={item.id}
-                  className={`paper-card p-5 ${recentCandidateIds.has(item.id) ? "border-signal/50 ring-1 ring-signal/20" : ""}`}
+                  className={`paper-card min-w-0 p-4 [overflow-wrap:anywhere] ${recentCandidateIds.has(item.id) ? "border-signal/50 ring-1 ring-signal/20" : ""}`}
                 >
                   <div className="flex flex-wrap justify-between gap-3">
                     <div>
-                      {group.length > 1 && (
-                        <label>
+                      {item.dedupStatus === "needs-check" && (
+                        <p className="mb-1 text-sm text-conflict">
+                          与已有记录相似，请单独核对日期、条件或新增来源 · {item.relatedClaimId}
+                        </p>
+                      )}
+                      <div className="flex items-start gap-2">
+                        {shared && canSelect(item) && (
                           <input
+                            className="mt-1 size-4 shrink-0 cursor-pointer accent-signal"
                             type="checkbox"
-                            disabled={
-                              reviewing ||
-                              Boolean(item.conflictClaimIds.length) ||
-                              item.dedupStatus === "needs-check"
-                            }
-                            checked={selected.includes(item.id)}
+                            aria-label={"选择事实：" + item.claim.text.zh}
+                            disabled={processing}
+                            checked={selected.includes(selectionKey(item))}
                             onChange={(e) =>
                               setSelected(
                                 e.target.checked
-                                  ? [...selected, item.id]
-                                  : selected.filter((id) => id !== item.id),
+                                  ? [...selected, selectionKey(item)]
+                                  : selected.filter((key) => key !== selectionKey(item)),
                               )
                             }
-                          />{" "}
-                          选入本组操作
-                        </label>
-                      )}
-                      {item.dedupStatus === "needs-check" && (
-                        <p>待核日期、适用条件或来源 · {item.relatedClaimId}</p>
-                      )}
-                      <div className="font-mono text-xs text-muted-foreground">{item.id}</div>
-                      <h3 className="mt-2 font-medium">{item.claim.text.zh}</h3>
+                          />
+                        )}
+                        <h3 className="min-w-0 font-medium [overflow-wrap:anywhere]">
+                          {item.claim.text.zh}
+                        </h3>
+                      </div>
+                      <div className="mt-1 font-mono text-xs text-muted-foreground">{item.id}</div>
                       <p className="mt-1 text-sm text-muted-foreground">{item.claim.text.en}</p>
                     </div>
                     <div className="flex flex-wrap justify-end gap-1.5">
@@ -428,41 +478,47 @@ export function ReviewQueuePanel({ context }: { context: ReviewViewModel }) {
                       ))}
                     </div>
                   )}
-                  <div className="mt-4 space-y-2 rounded-md border border-border bg-muted/20 p-3">
-                    <div className="text-xs font-medium text-muted-foreground">
-                      核验依据（{item.evidenceItems.length}）
-                    </div>
-                    {item.evidenceItems.length === 0 ? (
-                      <p className="text-sm text-conflict">当前候选缺少可查看的证据，不能批准。</p>
-                    ) : (
-                      item.evidenceItems.map((evidence) => (
-                        <div
-                          key={evidence.id}
-                          className="flex flex-col gap-1 border-t border-border pt-2 first:border-0 first:pt-0 sm:flex-row sm:items-start sm:justify-between"
-                        >
-                          <div className="min-w-0">
-                            <div className="text-sm font-medium">{evidence.title.zh}</div>
-                            <div className="text-xs text-muted-foreground">
-                              {evidence.publisher} · {evidence.type} · 采集于 {evidence.collectedAt}
-                            </div>
-                            {evidence.sourceExcerpt && (
-                              <blockquote className="mt-2 border-l-2 border-signal/40 pl-3 text-xs leading-relaxed text-muted-foreground">
-                                {evidence.sourceExcerpt}
-                              </blockquote>
-                            )}
-                          </div>
-                          <a
-                            className="shrink-0 text-sm text-signal underline underline-offset-4"
-                            href={evidence.url}
-                            target="_blank"
-                            rel="noreferrer"
+                  {(!shared || evidenceItems.length > 0) && (
+                    <div className="mt-4 space-y-2 rounded-md border border-border bg-muted/20 p-3">
+                      <div className="text-xs font-medium text-muted-foreground">
+                        {shared ? "补充依据" : "核验依据"}（{evidenceItems.length}）
+                      </div>
+                      {evidenceItems.length === 0 ? (
+                        <p className="text-sm text-conflict">
+                          当前候选缺少可查看的证据，不能批准。
+                        </p>
+                      ) : (
+                        evidenceItems.map((evidence) => (
+                          <div
+                            key={evidence.id}
+                            className="flex flex-col gap-1 border-t border-border pt-2 first:border-0 first:pt-0 sm:flex-row sm:items-start sm:justify-between"
                           >
-                            打开原文
-                          </a>
-                        </div>
-                      ))
-                    )}
-                  </div>
+                            <div className="min-w-0">
+                              <div className="text-sm font-medium">{evidence.title.zh}</div>
+                              <div className="text-xs text-muted-foreground">
+                                {evidence.publisher} · {evidence.type} · 采集于{" "}
+                                {evidence.collectedAt}
+                              </div>
+                              {evidence.sourceExcerpt &&
+                                evidence.sourceExcerpt !== shared?.sourceExcerpt && (
+                                  <blockquote className="mt-2 border-l-2 border-signal/40 pl-3 text-xs leading-relaxed text-muted-foreground">
+                                    {evidence.sourceExcerpt}
+                                  </blockquote>
+                                )}
+                            </div>
+                            <a
+                              className="shrink-0 text-sm text-signal underline underline-offset-4"
+                              href={evidence.url}
+                              target="_blank"
+                              rel="noreferrer"
+                            >
+                              打开原文
+                            </a>
+                          </div>
+                        ))
+                      )}
+                    </div>
+                  )}{" "}
                   {lifecycleMatches.length > 0 && (
                     <div className="mt-4 rounded-md border border-signal/30 bg-signal/5 p-3">
                       <div className="text-sm font-medium">可能关联的已发布事实</div>

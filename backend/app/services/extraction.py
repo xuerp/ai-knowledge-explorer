@@ -630,7 +630,9 @@ class ExtractionServices:
         evidence_by_key = {e.id: e for e in public_snapshot.evidence}
         published_by_key = {}
         for published in public_snapshot.claims:
-            published_by_key.setdefault(semantic_fingerprint(published)[:2], []).append(published)
+            published_by_key.setdefault(
+                feedback.comparison_key(semantic_fingerprint(published)), []
+            ).append(published)
         published_fingerprints = {semantic_fingerprint(claim) for claim in public_snapshot.claims}
         published_fingerprints.update(
             relation_semantic_fingerprint(
@@ -647,9 +649,9 @@ class ExtractionServices:
 
         def index_open(row):
             claim = Claim.model_validate_json(row.claim_json)
-            open_fingerprints.setdefault(semantic_fingerprint(claim, row.entity_id)[:2], []).append(
-                row
-            )
+            open_fingerprints.setdefault(
+                feedback.comparison_key(semantic_fingerprint(claim, row.entity_id)), []
+            ).append(row)
 
         for row in open_review_rows:
             index_open(row)
@@ -748,7 +750,7 @@ class ExtractionServices:
                 stats["details"].append(detail)
 
         def open_match(candidate, fp):
-            for prior in open_fingerprints.get(fp[:2], []):
+            for prior in open_fingerprints.get(feedback.comparison_key(fp), []):
                 old = Claim.model_validate_json(prior.claim_json)
                 if feedback.same_fact(
                     candidate.claim,
@@ -786,7 +788,7 @@ class ExtractionServices:
                 " ".join([claim.predicate or "", *feedback.excerpt(candidate.evidence)])
             )
             same = None
-            for c in published_by_key.get(fp[:2], []):
+            for c in published_by_key.get(feedback.comparison_key(fp), []):
                 previous = semantic_fingerprint(c)
                 evidence = [evidence_by_key[k] for k in c.source_ids if k in evidence_by_key]
                 if feedback.same_fact(claim, candidate.evidence, c, evidence, previous == fp):
