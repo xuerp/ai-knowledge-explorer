@@ -1,4 +1,3 @@
-import { selectBatchApprovableReviewItems } from "@/domain/review-decision";
 import { orderReviewItems } from "@/domain/review-priority";
 import { modelLifecycleStages } from "@/domain/model-lifecycle";
 import { classifyReviewLane, reviewLaneCounts } from "@/domain/review-lanes";
@@ -55,17 +54,6 @@ export function buildReviewViewModel(
   const lifecycleStages = modelLifecycleStages(workspace.entities);
   const laneOf = (item: (typeof pendingQueue)[number]) =>
     classifyReviewLane(item, reviewHistory, new Date(), lifecycleStages);
-  const freshSafeCandidateIds = new Set(
-    pendingQueue.filter((item) => laneOf(item) === "fresh-safe").map((item) => item.id),
-  );
-  const recentBatchApprovable = selectBatchApprovableReviewItems(
-    workspace.queue,
-    (recentExtraction?.candidateIds ?? []).filter((id) => freshSafeCandidateIds.has(id)),
-  );
-  const allBatchApprovable = selectBatchApprovableReviewItems(
-    workspace.queue,
-    pendingQueue.map((item) => item.id).filter((id) => freshSafeCandidateIds.has(id)),
-  );
   const laneCounts = reviewLaneCounts(pendingQueue, reviewHistory, new Date(), lifecycleStages);
   const filteredPendingQueue = pendingQueue.filter((item) => {
     return reviewFilter === "all" || laneOf(item) === reviewFilter;
@@ -90,9 +78,6 @@ export function buildReviewViewModel(
     automationApprovals,
     recentCandidateIds,
     lifecycleStages,
-    freshSafeCandidateIds,
-    recentBatchApprovable,
-    allBatchApprovable,
     laneCounts,
     filteredPendingQueue,
     orderedPendingQueue,

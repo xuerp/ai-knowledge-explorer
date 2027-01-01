@@ -6,13 +6,9 @@ import {
   partitionReviewBatchItems,
   resolveReviewReasonCategory,
   resolveReviewReason,
-  selectBatchApprovableReviewItems,
   type ReviewAction,
   type ReviewReasonCategory,
 } from "@/domain/review-decision";
-
-import { modelLifecycleStages } from "@/domain/model-lifecycle";
-import { classifyReviewLane } from "@/domain/review-lanes";
 
 import { adminApi, type ReviewQueueItem } from "@/services/admin-api";
 
@@ -23,14 +19,12 @@ export function createReviewActions(state: ReviewState) {
     publicationReasons,
     reasonCategories,
     reasons,
-    recentExtraction,
     refresh,
     setBusy,
     setError,
     setPublicationReasons,
     setReasonCategories,
     setReasons,
-    setRecentExtraction,
     setReviewErrors,
     setReviewingIds,
     setWorkspace,
@@ -215,106 +209,6 @@ export function createReviewActions(state: ReviewState) {
     }
   };
 
-  const batchApproveCandidates = async (requestedCandidateIds: string[]) => {
-    if (!workspace) return;
-    const approvedHistory = workspace.queue.filter((item) => item.status === "approved");
-    const lifecycleStages = modelLifecycleStages(workspace.entities);
-    const freshSafeIds = new Set(
-      workspace.queue
-        .filter(
-          (item) =>
-            requestedCandidateIds.includes(item.id) &&
-            classifyReviewLane(item, approvedHistory, new Date(), lifecycleStages) === "fresh-safe",
-        )
-        .map((item) => item.id),
-    );
-    const candidates = selectBatchApprovableReviewItems(
-      workspace.queue,
-      requestedCandidateIds.filter((id) => freshSafeIds.has(id)),
-    );
-    if (candidates.length === 0) {
-      toast.info("本批没有同时属于新鲜安全通道、具备原文锚点且无冲突的候选。");
-      return;
-    }
-    const candidateIds = new Set(candidates.map((item) => item.id));
-    setBusy(true);
-    setReviewingIds((current) => new Set([...current, ...candidateIds]));
-    setError("");
-    const decisions = new Map<string, ReviewQueueItem>();
-    const failures = new Map<string, string>();
-    const batches = partitionReviewBatchItems(candidates);
-    const progressToastId = "review-batch-approve";
-    for (const [index, batch] of batches.entries()) {
-      toast.loading(
-        `正在批准第 ${index + 1}/${batches.length} 批安全候选，已完成 ${decisions.size} 条。`,
-        { id: progressToastId },
-      );
-      try {
-        const approved = await adminApi.batchApprove(
-          token,
-          batch.map((item) => ({
-            id: item.id,
-            expectedVersion: item.version,
-            reason: resolveReviewReason("approve", reasons[item.id]),
-          })),
-        );
-        for (const item of approved) decisions.set(item.id, item);
-      } catch (failure) {
-        const message = failure instanceof Error ? failure.message : "批量审核失败";
-        for (const item of batch) failures.set(item.id, message);
-      }
-    }
-    setWorkspace((current) =>
-      current
-        ? {
-            ...current,
-            queue: current.queue.map((item) => decisions.get(item.id) ?? item),
-          }
-        : current,
-    );
-    setReviewErrors((current) => ({ ...current, ...Object.fromEntries(failures) }));
-    setReasons((current) => {
-      const next = { ...current };
-      for (const id of decisions.keys()) delete next[id];
-      return next;
-    });
-    if (recentExtraction) {
-      const remainingIds = recentExtraction.candidateIds.filter((id) => !decisions.has(id));
-      setRecentExtraction(
-        remainingIds.length > 0 ? { ...recentExtraction, candidateIds: remainingIds } : null,
-      );
-    }
-    const skipped = requestedCandidateIds.length - candidates.length;
-    toast.dismiss(progressToastId);
-    if (decisions.size > 0) {
-      toast.success(`已批准 ${decisions.size} 条候选`, {
-        description: `失败 ${failures.size} 条，保留人工判断 ${skipped} 条；待审核数量和审核历史已同步更新。`,
-        duration: 5_000,
-      });
-    }
-    if (failures.size > 0) {
-      toast.error(`${failures.size} 条候选批准失败`, {
-        description: "失败条目仍保留在待审核队列，可单独重试。",
-        duration: 6_000,
-      });
-    }
-    try {
-      await refresh(token);
-    } catch {
-      // 已完成的决定保留在本地，延迟刷新不能将其降级回待审核。
-    } finally {
-      setReviewingIds((current) => {
-        const next = new Set(current);
-        for (const id of candidateIds) next.delete(id);
-        return next;
-      });
-      setBusy(false);
-    }
-  };
-
-  const batchApproveRecentCandidates = () =>
-    batchApproveCandidates(recentExtraction?.candidateIds ?? []);
-
   const batchMergeDeterministicDuplicates = async () => {
     if (
       !(await askConfirm("确认把与已发布事实完全相同的候选合并为补充证据？原候选会保留在历史中。", {
@@ -470,8 +364,6 @@ export function createReviewActions(state: ReviewState) {
     changePublicationState,
     decide,
     decideLifecycle,
-    batchApproveCandidates,
-    batchApproveRecentCandidates,
     batchMergeDeterministicDuplicates,
     batchRejectDeterministicallyInvalid,
     batchRejectRetiredModelFacts,

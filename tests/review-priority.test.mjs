@@ -168,11 +168,11 @@ test("审核队列按八条互斥工作通道分类", () => {
 
   assert.equal(classifyReviewLane(duplicate, [approved], now), "duplicate");
   assert.equal(classifyReviewLane(update, [approved, approvedContext], now), "possible-update");
-  assert.equal(classifyReviewLane(otherCapability, [approved], now), "fresh-safe");
+  assert.equal(classifyReviewLane(otherCapability, [approved], now), "no-rule-issue");
   assert.equal(classifyReviewLane(highRisk, [], now), "high-risk");
   assert.equal(classifyReviewLane(invalid, [], now), "invalid");
   assert.equal(classifyReviewLane(invalidHighRisk, [], now), "invalid");
-  assert.equal(classifyReviewLane(safe, [], now), "fresh-safe");
+  assert.equal(classifyReviewLane(safe, [], now), "no-rule-issue");
   const anchorGap = item({
     id: "anchor-gap",
     evidenceItems: [
@@ -190,7 +190,7 @@ test("审核队列按八条互斥工作通道分类", () => {
       now,
     ),
     {
-      "fresh-safe": 1,
+      "no-rule-issue": 1,
       duplicate: 1,
       "possible-update": 1,
       "high-risk": 1,
