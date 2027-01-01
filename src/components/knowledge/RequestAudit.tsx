@@ -1,4 +1,4 @@
-import { ChevronDown, Download, ListChecks } from "lucide-react";
+import { ChevronDown, Download, ListChecks, SearchCheck } from "lucide-react";
 import { entryRequestKindLabels } from "@/domain/entry-request-progress";
 import { useState } from "react";
 import { adminApi } from "@/services/admin-api";
@@ -65,6 +65,7 @@ export function RequestAudit({ token }: { token: string }) {
           </div>
           <div className="flex flex-wrap items-center gap-3">
             <Button disabled={status === "读取中"} onClick={() => void load()}>
+              <SearchCheck aria-hidden="true" />
               {rows.length ? "重新核对" : "只读核对"}
             </Button>
             {rows.length > 0 && (

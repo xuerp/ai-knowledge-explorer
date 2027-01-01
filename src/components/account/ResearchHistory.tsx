@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { Trash2 } from "lucide-react";
+import { Trash2, X } from "lucide-react";
 import { visiblePageNumbers } from "@/domain/change-navigation";
 import { Button } from "@/components/ui/button";
 import { useApp } from "@/lib/app-state";
@@ -135,6 +135,7 @@ export function ResearchHistory({ token }: { token: string }) {
                       disabled={deleting === item.id}
                       onClick={() => void remove(item.id)}
                     >
+                      <Trash2 aria-hidden="true" />
                       {deleting === item.id ? t("删除中…", "Deleting…") : t("确认删除", "Delete")}
                     </Button>
                     <Button
@@ -143,6 +144,7 @@ export function ResearchHistory({ token }: { token: string }) {
                       disabled={deleting === item.id}
                       onClick={() => setConfirming(null)}
                     >
+                      <X aria-hidden="true" />
                       {t("取消", "Cancel")}
                     </Button>
                   </div>

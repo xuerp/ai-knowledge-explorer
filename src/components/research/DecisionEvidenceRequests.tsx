@@ -1,3 +1,4 @@
+import { RefreshCw, SearchCheck } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
@@ -157,6 +158,7 @@ export function DecisionEvidenceRequests({
               }
             }}
           >
+            <RefreshCw aria-hidden="true" />
             {loading
               ? t("正在读取进度…", "Loading progress…")
               : busy
@@ -196,6 +198,7 @@ export function DecisionEvidenceRequests({
               }
             }}
           >
+            <SearchCheck aria-hidden="true" />
             {checking
               ? t("正在核对最新资料…", "Checking current evidence…")
               : t("检查资料是否补齐", "Check for evidence updates")}

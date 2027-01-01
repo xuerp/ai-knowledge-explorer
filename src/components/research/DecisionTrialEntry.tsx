@@ -1,3 +1,4 @@
+import { ClipboardList, Copy, Pencil } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useApp } from "@/lib/app-state";
 import { Button } from "@/components/ui/button";
@@ -81,6 +82,7 @@ export function DecisionTrialEntry({
             aria-pressed={step === "prepare"}
             onClick={() => setStep("prepare")}
           >
+            <ClipboardList aria-hidden="true" />
             {t("准备试用任务", "Prepare trial task")}
           </Button>
         )}
@@ -90,6 +92,7 @@ export function DecisionTrialEntry({
           aria-pressed={step === "record" || !quality}
           onClick={() => setStep("record")}
         >
+          <Pencil aria-hidden="true" />
           {t("记录实际结果", "Record actual results")}
         </Button>
       </div>
@@ -179,6 +182,7 @@ export function DecisionTrialEntry({
           ))}
         </div>
         <Button type="button" variant="outline" onClick={() => onReuse(source.id)}>
+          <Copy aria-hidden="true" />
           {t(
             "将口径填入本候选其余空字段",
             "Reuse these conditions in this candidate's empty fields",

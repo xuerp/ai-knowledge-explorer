@@ -1,4 +1,4 @@
-import { CheckCircle2, XCircle } from "lucide-react";
+import { Check, CheckCircle2, XCircle } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -45,6 +45,7 @@ export function ResultDialog({
         </DialogHeader>
         <DialogFooter>
           <Button autoFocus variant={failed ? "destructive" : "default"} onClick={onClose}>
+            <Check aria-hidden="true" />
             知道了
           </Button>
         </DialogFooter>

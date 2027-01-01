@@ -1,6 +1,20 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { KeyRound, Pencil, RefreshCw, Search, UserPlus } from "lucide-react";
+import {
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  FilterX,
+  KeyRound,
+  Pencil,
+  RefreshCw,
+  Search,
+  ShieldCheck,
+  UserCheck,
+  UserPlus,
+  UserX,
+  X,
+} from "lucide-react";
 import { passwordMinLength } from "@/components/account/PasswordField";
 import { AppShell } from "@/components/layout/AppShell";
 import { Button } from "@/components/ui/button";
@@ -235,6 +249,7 @@ export function UsersWorkspace() {
                 {authError}
               </p>
               <Button variant="outline" onClick={() => setAuthRevision((v) => v + 1)}>
+                <RefreshCw aria-hidden="true" />
                 {t("重试连接", "Retry connection")}
               </Button>
             </>
@@ -260,7 +275,10 @@ export function UsersWorkspace() {
           </div>
           <div className="flex flex-wrap gap-2">
             <Button asChild variant="outline">
-              <Link to="/admin/review">{t("审核工作台", "Review workspace")}</Link>
+              <Link to="/admin/review">
+                <ShieldCheck aria-hidden="true" />
+                {t("审核工作台", "Review workspace")}
+              </Link>
             </Button>
             {auth?.user.role === "admin" && (
               <Button onClick={() => openAction({ kind: "create" })}>
@@ -365,6 +383,7 @@ export function UsersWorkspace() {
               >
                 <p>{error}</p>
                 <Button variant="outline" onClick={() => setRevision((v) => v + 1)}>
+                  <RefreshCw aria-hidden="true" />
                   {t("重试", "Retry")}
                 </Button>
               </div>
@@ -421,6 +440,7 @@ export function UsersWorkspace() {
                       setOffset(0);
                     }}
                   >
+                    <FilterX aria-hidden="true" />
                     {t("清除筛选", "Clear filters")}
                   </Button>
                 </div>
@@ -485,6 +505,11 @@ export function UsersWorkspace() {
                           }
                           onClick={() => openAction({ kind: "status", user: row })}
                         >
+                          {row.active ? (
+                            <UserX aria-hidden="true" />
+                          ) : (
+                            <UserCheck aria-hidden="true" />
+                          )}
                           {row.active ? t("停用", "Disable") : t("恢复", "Restore")}
                         </Button>
                       </div>
@@ -509,6 +534,7 @@ export function UsersWorkspace() {
                       disabled={offset === 0 || loading}
                       onClick={() => setOffset(Math.max(0, offset - 20))}
                     >
+                      <ChevronLeft aria-hidden="true" />
                       {t("上一页", "Previous")}
                     </Button>
                     <Button
@@ -516,6 +542,7 @@ export function UsersWorkspace() {
                       disabled={offset + page.limit >= page.total || loading}
                       onClick={() => setOffset(offset + 20)}
                     >
+                      <ChevronRight aria-hidden="true" />
                       {t("下一页", "Next")}
                     </Button>
                   </div>
@@ -677,6 +704,7 @@ export function UsersWorkspace() {
                         setRevision((v) => v + 1);
                       }}
                     >
+                      <RefreshCw aria-hidden="true" />
                       {t("刷新账户列表", "Refresh accounts")}
                     </Button>
                   </div>
@@ -688,6 +716,7 @@ export function UsersWorkspace() {
                     disabled={busy}
                     onClick={() => setAction(null)}
                   >
+                    <X aria-hidden="true" />
                     {t("取消", "Cancel")}
                   </Button>
                   <Button
@@ -696,6 +725,7 @@ export function UsersWorkspace() {
                       action.kind === "status" && action.user.active ? "destructive" : "default"
                     }
                   >
+                    <Check aria-hidden="true" />
                     {busy
                       ? t("正在保存…", "Saving…")
                       : title === t("编辑账户", "Edit account")

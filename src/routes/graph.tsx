@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
-import { ArrowRight, Check, ChevronDown, ExternalLink, Search } from "lucide-react";
+import { ArrowRight, Check, ChevronDown, ChevronUp, ExternalLink, Search } from "lucide-react";
 import { AppShell } from "@/components/layout/AppShell";
 import { ConfidenceChip, DemoBadge, WorkspaceHeader } from "@/components/common";
 import { DataStatePanel } from "@/components/data-state";
@@ -430,6 +430,11 @@ function RelationshipWorkspace({ snapshot }: { snapshot: KnowledgeSnapshot }) {
               })}
               {leads.length > 8 && (
                 <Button variant="outline" onClick={() => setExpandedLeads(!expandedLeads)}>
+                  {expandedLeads ? (
+                    <ChevronUp aria-hidden="true" />
+                  ) : (
+                    <ChevronDown aria-hidden="true" />
+                  )}
                   {expandedLeads
                     ? t("收起", "Show less")
                     : t(

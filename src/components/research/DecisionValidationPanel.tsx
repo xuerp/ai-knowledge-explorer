@@ -1,3 +1,15 @@
+import {
+  ChevronUp,
+  ClipboardList,
+  Copy,
+  Download,
+  Eye,
+  List,
+  ListChecks,
+  Plus,
+  RefreshCw,
+  Save,
+} from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useApp } from "@/lib/app-state";
 import { Button } from "@/components/ui/button";
@@ -270,6 +282,7 @@ export function DecisionValidationPanel({
             setMessage(t("清单已生成，尚未保存。", "Checklist created; not saved yet."));
           }}
         >
+          <ClipboardList aria-hidden="true" />
           {research.decision?.plan && research.decision.plan.state !== "ready-to-validate"
             ? t("创建资格核验清单", "Create qualification checklist")
             : t("准备一次试用", "Prepare a trial")}
@@ -287,6 +300,7 @@ export function DecisionValidationPanel({
             </p>
             {recordedGroups.length > 0 && recordedGroups.length < groups.length && (
               <Button type="button" variant="outline" onClick={() => setShowAll((value) => !value)}>
+                {showAll ? <ListChecks aria-hidden="true" /> : <List aria-hidden="true" />}
                 {showAll
                   ? t("只看已有记录", "Show candidates with notes")
                   : t(`显示全部候选（${groups.length}）`, `Show all candidates (${groups.length})`)}
@@ -416,6 +430,7 @@ export function DecisionValidationPanel({
                   }
                 }}
               >
+                <Plus aria-hidden="true" />
                 {t("补齐缺少的验证项目", "Add missing checks")}
               </Button>
             )}
@@ -626,6 +641,7 @@ export function DecisionValidationPanel({
                             );
                           }}
                         >
+                          <Copy aria-hidden="true" />
                           {t(
                             "将口径填入本候选的空字段",
                             "Reuse settings in this candidate's empty fields",
@@ -680,6 +696,7 @@ export function DecisionValidationPanel({
                 variant="outline"
                 onClick={() => setReportPreview((value) => !value)}
               >
+                {reportPreview ? <ChevronUp aria-hidden="true" /> : <Eye aria-hidden="true" />}
                 {reportPreview
                   ? t("收起排版预览", "Hide report preview")
                   : t("预览排版报告", "Preview formatted report")}
@@ -700,6 +717,7 @@ export function DecisionValidationPanel({
                   );
                 }}
               >
+                <Download aria-hidden="true" />
                 {t("下载排版报告", "Download formatted report")}
               </Button>
             )}
@@ -718,6 +736,7 @@ export function DecisionValidationPanel({
                   );
                 }}
               >
+                <Download aria-hidden="true" />
                 {t("导出 Markdown", "Export Markdown")}
               </Button>
             )}
@@ -755,6 +774,7 @@ export function DecisionValidationPanel({
               }
             }}
           >
+            <Save aria-hidden="true" />
             {busy
               ? t("保存中…", "Saving…")
               : hasActualResults
@@ -783,6 +803,7 @@ export function DecisionValidationPanel({
               }
             }}
           >
+            <RefreshCw aria-hidden="true" />
             {t("重新读取已保存记录", "Reload saved notes")}
           </Button>
         )}

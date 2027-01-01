@@ -1,6 +1,25 @@
 import { useState } from "react";
 import { adminApi, type SourceView } from "@/services/admin-api";
-import { Database, ShieldCheck, RefreshCw } from "lucide-react";
+import {
+  Archive,
+  ChevronUp,
+  Database,
+  Eye,
+  History,
+  Pause,
+  Pencil,
+  Play,
+  Plug,
+  Plus,
+  PowerOff,
+  RefreshCw,
+  RotateCcw,
+  Save,
+  ScanSearch,
+  Send,
+  ShieldCheck,
+  Sparkles,
+} from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -112,6 +131,7 @@ export function SourcesPanel({ context }: { context: ReviewViewModel }) {
           size="sm"
           onClick={() => show("runs")}
         >
+          <History aria-hidden="true" />
           采集记录
         </Button>
         {context.user.role === "admin" && (
@@ -201,6 +221,7 @@ export function SourcesPanel({ context }: { context: ReviewViewModel }) {
                   disabled={busy || preflightSources.length === 0}
                   onClick={batchProbeSources}
                 >
+                  <ScanSearch aria-hidden="true" />
                   批量预检（{preflightSources.length}/{sourceCounts["needs-probe"]}）
                 </Button>
                 <Button
@@ -209,6 +230,7 @@ export function SourcesPanel({ context }: { context: ReviewViewModel }) {
                   disabled={busy || rolloutSources.length === 0}
                   onClick={batchRolloutSources}
                 >
+                  <Play aria-hidden="true" />
                   批量接入并首次采集（{rolloutSources.length}/{rolloutTotal}）
                 </Button>
               </div>
@@ -245,6 +267,7 @@ export function SourcesPanel({ context }: { context: ReviewViewModel }) {
                     新信源默认仅登记，不会自动访问网络。
                   </span>
                   <Button size="sm" type="submit" disabled={busy}>
+                    <Plus aria-hidden="true" />
                     登记信源
                   </Button>
                 </div>
@@ -337,6 +360,13 @@ export function SourcesPanel({ context }: { context: ReviewViewModel }) {
                           variant="outline"
                           onClick={() => void change(source, id, label)}
                         >
+                          {id === "archive" ? (
+                            <Archive aria-hidden="true" />
+                          ) : id === "manual" ? (
+                            <Pencil aria-hidden="true" />
+                          ) : (
+                            <RotateCcw aria-hidden="true" />
+                          )}
                           {label}
                         </Button>
                       ))}
@@ -475,6 +505,11 @@ export function SourcesPanel({ context }: { context: ReviewViewModel }) {
                         }
                         onClick={() => updateSource(source, { fetchEnabled: !source.fetchEnabled })}
                       >
+                        {source.fetchEnabled ? (
+                          <Pause aria-hidden="true" />
+                        ) : (
+                          <Play aria-hidden="true" />
+                        )}
                         {source.fetchEnabled ? "暂停自动采集" : "启用自动采集"}
                       </Button>
                       <Button
@@ -488,6 +523,7 @@ export function SourcesPanel({ context }: { context: ReviewViewModel }) {
                         }
                         onClick={() => probeSource(source)}
                       >
+                        <Plug aria-hidden="true" />
                         连接预检
                       </Button>
                       <Button
@@ -503,6 +539,7 @@ export function SourcesPanel({ context }: { context: ReviewViewModel }) {
                         title="立即采集当前信源，不影响其他信源的调度"
                         onClick={() => collectSource(source)}
                       >
+                        <Play aria-hidden="true" />
                         立即采集此信源
                       </Button>
                       <Button
@@ -511,6 +548,11 @@ export function SourcesPanel({ context }: { context: ReviewViewModel }) {
                         disabled={busy || !source.lastSeenAt}
                         onClick={() => toggleSnapshots(source)}
                       >
+                        {sourceSnapshots[source.id] ? (
+                          <ChevronUp aria-hidden="true" />
+                        ) : (
+                          <Eye aria-hidden="true" />
+                        )}
                         {sourceSnapshots[source.id] ? "收起快照" : "查看快照"}
                       </Button>
                       <Button
@@ -519,6 +561,11 @@ export function SourcesPanel({ context }: { context: ReviewViewModel }) {
                         disabled={busy}
                         onClick={() => updateSource(source, { active: !source.active })}
                       >
+                        {source.active ? (
+                          <PowerOff aria-hidden="true" />
+                        ) : (
+                          <RotateCcw aria-hidden="true" />
+                        )}
                         {source.active ? "停用信源" : "恢复信源"}
                       </Button>
                       <Button
@@ -537,6 +584,7 @@ export function SourcesPanel({ context }: { context: ReviewViewModel }) {
                         }
                         onClick={() => retrySource(source)}
                       >
+                        <RotateCcw aria-hidden="true" />
                         立即重新排队
                       </Button>
                       <details className="w-full rounded-md border border-dashed border-border p-2">
@@ -560,6 +608,7 @@ export function SourcesPanel({ context }: { context: ReviewViewModel }) {
                             rows={2}
                           />
                           <Button type="submit" size="sm" variant="outline" disabled={busy}>
+                            <Save aria-hidden="true" />
                             保存入口并重新预检
                           </Button>
                         </form>
@@ -581,6 +630,7 @@ export function SourcesPanel({ context }: { context: ReviewViewModel }) {
                         }
                         onClick={() => extractSource(source)}
                       >
+                        <Sparkles aria-hidden="true" />
                         AI 抽取候选
                       </Button>
                     </div>
@@ -642,6 +692,7 @@ export function SourcesPanel({ context }: { context: ReviewViewModel }) {
                                     aria-label="英文事实"
                                   />
                                   <Button type="submit" size="sm" disabled={busy}>
+                                    <Send aria-hidden="true" />
                                     提交到审核队列
                                   </Button>
                                 </form>

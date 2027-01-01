@@ -232,7 +232,10 @@ function SettingsPage() {
                 </p>
               </div>
               <Button variant="outline" asChild>
-                <a href="/account">{t("账户详情", "Account details")}</a>
+                <a href="/account">
+                  <UserRound aria-hidden="true" />
+                  {t("账户详情", "Account details")}
+                </a>
               </Button>
             </div>
           </SettingSection>

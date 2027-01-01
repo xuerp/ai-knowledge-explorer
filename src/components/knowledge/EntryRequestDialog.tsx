@@ -1,5 +1,5 @@
 import { useRef, useState, type FormEvent } from "react";
-import { CheckCircle2, Loader2 } from "lucide-react";
+import { Check, CheckCircle2, Loader2, Send, X } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -112,7 +112,10 @@ export function EntryRequestDialog() {
   return (
     <Dialog open={open} onOpenChange={changeOpen}>
       <DialogTrigger asChild>
-        <button type="button">{t("提交收录请求", "Request an entry")}</button>
+        <button type="button">
+          <Send className="mr-1.5 inline size-4" aria-hidden="true" />
+          {t("提交收录请求", "Request an entry")}
+        </button>
       </DialogTrigger>
       <DialogContent
         className="entry-request-dialog"
@@ -159,6 +162,7 @@ export function EntryRequestDialog() {
               }
             </p>
             <Button type="button" onClick={() => changeOpen(false)}>
+              <Check aria-hidden="true" />
               {t("完成", "Done")}
             </Button>
           </div>
@@ -259,10 +263,15 @@ export function EntryRequestDialog() {
                 disabled={busy}
                 onClick={() => changeOpen(false)}
               >
+                <X aria-hidden="true" />
                 {t("取消", "Cancel")}
               </Button>
               <Button type="submit" disabled={busy || !userApi.configured}>
-                {busy && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
+                {busy ? (
+                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                ) : (
+                  <Send aria-hidden="true" />
+                )}
                 {busy ? t("正在提交…", "Submitting…") : t("提交请求", "Submit request")}
               </Button>
             </div>

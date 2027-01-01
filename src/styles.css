@@ -8344,6 +8344,25 @@ a.decision-brief__claims {
 }
 
 /* Account authentication — one focused path with a clear login/register handoff. */
+.account-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+@media (max-width: 640px) {
+  .account-actions {
+    width: 100%;
+  }
+
+  .account-actions > :is(a, button) {
+    flex: 1 0 auto;
+    gap: 0.25rem;
+    padding-inline: 0.5rem;
+    min-height: 2.5rem;
+  }
+}
+
 .account-auth {
   width: 100%;
   min-height: calc(100vh - 3.5rem);

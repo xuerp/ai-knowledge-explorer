@@ -1,3 +1,4 @@
+import { ClipboardPaste, Download, ListChecks } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { DecisionTrialSamples } from "./DecisionTrialSamples";
@@ -186,6 +187,7 @@ export function DecisionApiTrial({
             aria-pressed={sampleMode === "form"}
             onClick={() => setSampleMode("form")}
           >
+            <ListChecks aria-hidden="true" />
             {t("逐条填写", "Fill samples individually")}
           </Button>
           <Button
@@ -194,6 +196,7 @@ export function DecisionApiTrial({
             aria-pressed={sampleMode === "json"}
             onClick={() => setSampleMode("json")}
           >
+            <ClipboardPaste aria-hidden="true" />
             {t("粘贴 JSON", "Paste JSON")}
           </Button>
         </div>
@@ -289,6 +292,7 @@ export function DecisionApiTrial({
             }
           }}
         >
+          <Download aria-hidden="true" />
           {t("下载自动试测文件", "Download automatic trial plan")}
         </Button>
       </fieldset>
@@ -410,6 +414,7 @@ export function DecisionApiTrial({
               }
             }}
           >
+            <ClipboardPaste aria-hidden="true" />
             {t("回填到本页草稿", "Apply to this page's draft")}
           </Button>
         </div>

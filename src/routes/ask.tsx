@@ -1,6 +1,14 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
-import { Send, ShieldCheck, Info, HelpCircle, ExternalLink, GitCompareArrows } from "lucide-react";
+import {
+  LogIn,
+  Send,
+  ShieldCheck,
+  Info,
+  HelpCircle,
+  ExternalLink,
+  GitCompareArrows,
+} from "lucide-react";
 import { AppShell } from "@/components/layout/AppShell";
 import { WorkspaceHeader, DemoBadge } from "@/components/common";
 import { useApp, pick } from "@/lib/app-state";
@@ -1157,6 +1165,7 @@ function AskPage() {
                     to="/account"
                     search={{ returnTo: `/research/${encodeURIComponent(expiredResultId)}` }}
                   >
+                    <LogIn aria-hidden="true" className="mr-1 inline size-4 shrink-0" />
                     {t("重新登录并打开这条结果", "Sign in and reopen this result")}
                   </Link>
                 </div>
@@ -1213,6 +1222,7 @@ function AskPage() {
                       }}
                       className="mt-2 inline-flex min-h-10 items-center font-medium underline"
                     >
+                      <LogIn aria-hidden="true" className="mr-1 inline size-4 shrink-0" />
                       {t("登录并继续", "Sign in and continue")}
                     </Link>
                   )}

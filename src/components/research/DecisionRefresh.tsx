@@ -1,3 +1,4 @@
+import { RefreshCw } from "lucide-react";
 import { useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { refreshDecision } from "@/domain/decision-choice";
@@ -52,6 +53,7 @@ export function DecisionRefresh({ research }: { research: ResearchResult }) {
           }
         }}
       >
+        <RefreshCw aria-hidden="true" />
         {busy
           ? t("正在重新分析…", "Reanalyzing…")
           : t("按最新知识库重新分析", "Reanalyze with the latest knowledge base")}

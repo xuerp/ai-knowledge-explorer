@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useKnowledgeSnapshot } from "@/hooks/use-knowledge";
 import { adminApi } from "@/services/admin-api";
-import { RefreshCw } from "lucide-react";
+import { ChevronLeft, ChevronRight, Download, Link2, RefreshCw } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 
@@ -35,6 +35,7 @@ export function QualityPanel({ context }: { context: ReviewViewModel }) {
                   download="missing-event-date-ids.csv"
                   href={`data:text/csv;charset=utf-8,${encodeURIComponent("\uFEFFclaimId\r\n" + csv)}`}
                 >
+                  <Download aria-hidden="true" />
                   导出事实 ID（CSV）
                 </a>
               </Button>
@@ -257,6 +258,7 @@ export function QualityPanel({ context }: { context: ReviewViewModel }) {
                               variant="ghost"
                               onClick={() => prepareRelationGap(entityId)}
                             >
+                              <Link2 aria-hidden="true" />
                               补关系
                             </Button>
                           )}
@@ -454,6 +456,7 @@ function MissingEvents({ ids }: { ids: string[] }) {
             disabled={!start}
             onClick={() => setOffset(start - 5)}
           >
+            <ChevronLeft aria-hidden="true" />
             上一页
           </Button>
           <Button
@@ -462,6 +465,7 @@ function MissingEvents({ ids }: { ids: string[] }) {
             disabled={start + 5 >= ids.length}
             onClick={() => setOffset(start + 5)}
           >
+            <ChevronRight aria-hidden="true" />
             下一页
           </Button>
         </div>

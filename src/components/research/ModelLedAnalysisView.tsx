@@ -1,3 +1,4 @@
+import { SearchCheck } from "lucide-react";
 import { createContext, useContext, useEffect, useState } from "react";
 import { useApp } from "@/lib/app-state";
 import {
@@ -47,10 +48,11 @@ function CheckButton({ position }: { position: KnowledgeCheckPosition }) {
   return (
     <button
       type="button"
-      className="model-led__check"
+      className="model-led__check inline-flex items-center gap-1"
       disabled={state.busy !== null}
       onClick={() => void state.request(position)}
     >
+      <SearchCheck className="size-3.5" aria-hidden="true" />
       {state.busy === key ? t("提交中…", "Sending…") : t("请求核验", "Request verification")}
     </button>
   );

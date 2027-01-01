@@ -1,6 +1,21 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { Bell, BookOpen, Check, LogOut, ShieldCheck, UserPlus, UserRound } from "lucide-react";
+import {
+  Bell,
+  BookOpen,
+  Check,
+  ExternalLink,
+  Globe,
+  LogIn,
+  LogOut,
+  RefreshCw,
+  Save,
+  Search,
+  ShieldCheck,
+  UserPlus,
+  UserRound,
+  Users,
+} from "lucide-react";
 import { AppShell } from "@/components/layout/AppShell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -231,6 +246,7 @@ function AccountPage() {
                 disabled={busy}
                 onClick={() => void execute(() => refresh(token))}
               >
+                <RefreshCw aria-hidden="true" />
                 {t("重新加载账户", "Reload account")}
               </Button>
             )}
@@ -300,6 +316,7 @@ function AccountPage() {
               </p>
             )}
             <Button className="account-auth__submit" disabled={busy || !authReady}>
+              {isRegistering ? <UserPlus aria-hidden="true" /> : <LogIn aria-hidden="true" />}
               {busy
                 ? isRegistering
                   ? t("正在创建…", "Creating account…")
@@ -314,6 +331,7 @@ function AccountPage() {
                 ? t("已有账户？", "Already have an account?")
                 : t("还没有账户？", "New to AI Radar?")}
               <button
+                className="inline-flex items-center gap-1"
                 type="button"
                 disabled={busy}
                 onClick={() => {
@@ -321,6 +339,11 @@ function AccountPage() {
                   setError("");
                 }}
               >
+                {isRegistering ? (
+                  <LogIn aria-hidden="true" className="size-3.5" />
+                ) : (
+                  <UserPlus aria-hidden="true" className="size-3.5" />
+                )}
                 {isRegistering ? t("返回登录", "Sign in") : t("注册", "Create one")}
               </button>
             </p>
@@ -348,10 +371,13 @@ function AccountPage() {
                   : t("个人账户", "Personal account")}
             </p>
           </div>
-          <div className="flex flex-wrap gap-2">
+          <div className="account-actions">
             {user.role === "admin" && (
               <Button asChild variant="outline">
-                <Link to="/admin/users">{t("用户管理", "User management")}</Link>
+                <Link to="/admin/users">
+                  <Users aria-hidden="true" />
+                  {t("用户管理", "User management")}
+                </Link>
               </Button>
             )}
             {(user.role === "reviewer" || user.role === "admin") && (
@@ -440,7 +466,10 @@ function AccountPage() {
               <option value="digest">摘要</option>
               <option value="instant">重要变化即时通知</option>
             </select>
-            <Button disabled={busy}>保存关注</Button>
+            <Button disabled={busy}>
+              <Save aria-hidden="true" />
+              保存关注
+            </Button>
             <div className="space-y-2 text-sm">
               {following.map((item) => (
                 <div key={item.id} className="rounded-md border border-border p-3">
@@ -472,7 +501,10 @@ function AccountPage() {
               启用摘要
             </label>
             <Input name="hour" type="time" defaultValue={user.digestHour} required />
-            <Button disabled={busy}>保存偏好</Button>
+            <Button disabled={busy}>
+              <Save aria-hidden="true" />
+              保存偏好
+            </Button>
           </form>
         </section>
 
@@ -496,7 +528,10 @@ function AccountPage() {
             基于已收录资料的私密研究
           </h2>
           <Input name="question" placeholder="例如：GPT 最近有什么已核验变化？" required />
-          <Button disabled={busy}>开始研究</Button>
+          <Button disabled={busy}>
+            <Search aria-hidden="true" />
+            开始研究
+          </Button>
           {research && (
             <div className="rounded-md border border-border p-4">
               <div className="text-xs uppercase text-muted-foreground">{research.status}</div>
@@ -518,12 +553,14 @@ function AccountPage() {
                     })
                   }
                 >
+                  <Globe aria-hidden="true" />
                   主动公开
                 </Button>
               )}
               {research.publishedSlug && (
                 <Button className="mt-4" variant="outline" asChild>
                   <Link to="/share/$id" params={{ id: research.publishedSlug }}>
+                    <ExternalLink aria-hidden="true" />
                     查看公开页面
                   </Link>
                 </Button>

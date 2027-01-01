@@ -1,3 +1,4 @@
+import { Check } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -108,6 +109,7 @@ export function SpecUpdatesPanel({ token, canAdopt }: { token: string; canAdopt:
                     }
                   />
                   <Button size="sm" disabled={busy} onClick={() => void adopt(row)}>
+                    <Check aria-hidden="true" />
                     采用到卡片
                   </Button>
                 </div>

@@ -1,3 +1,4 @@
+import { Plus } from "lucide-react";
 import { DirectoryFields } from "@/components/knowledge/DirectoryFields";
 import type { EntityDirectory } from "@/domain/types";
 import { useState } from "react";
@@ -158,6 +159,7 @@ export function NewEntityForm({
       )}
       <div className="entity-editor__actions">
         <Button type="button" disabled={!!problem} onClick={() => void create()}>
+          <Plus aria-hidden="true" />
           {busy ? "正在新建…" : "新建条目"}
         </Button>
         {problem && nameEn && <span className="entity-editor__hint">{problem}</span>}

@@ -1,4 +1,4 @@
-import { Activity } from "lucide-react";
+import { Activity, RotateCcw } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 
@@ -344,6 +344,7 @@ export function OperationsPanel({
                     disabled={busy}
                     onClick={() => onRetryOutbox(entry)}
                   >
+                    <RotateCcw aria-hidden="true" />
                     重新排队
                   </Button>
                 )}
