@@ -1163,6 +1163,27 @@ export const adminApi = {
       token,
     ),
 
+  duplicateCleanup: (
+    token: string,
+    items: Array<{ id: string; claimId: string; version: number }>,
+    confirm: boolean,
+  ) =>
+    request<
+      Array<{
+        id: string;
+        claimId: string;
+        version: number;
+        pending: string;
+        approved: string;
+        basis: string;
+        urls: string[];
+        skip?: string;
+      }>
+    >(
+      "/api/v2/admin/review-jobs/duplicate-cleanup",
+      { method: "POST", body: JSON.stringify({ items, confirm }) },
+      token,
+    ),
   batchMergeDuplicates: (token: string, limit = 50) =>
     request<ReviewQueueItem[]>(
       `/api/v2/admin/review-queue/batch-merge-duplicates?limit=${limit}`,

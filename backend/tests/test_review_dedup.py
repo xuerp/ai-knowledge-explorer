@@ -122,3 +122,57 @@ def test_attach(client, monkeypatch):
             )
             == 1
         )
+
+
+def test_cleanup(client, monkeypatch):
+    from datetime import UTC, datetime
+
+    test_attach(client, monkeypatch)
+    with client.app.state.database.session() as session:
+        target = session.scalar(
+            select(ReviewJobRecord).where(
+                ReviewJobRecord.status == "approved",
+                ReviewJobRecord.id.like("review-%"),
+                ReviewJobRecord.evidence_json.contains("example.com/other"),
+            )
+        )
+        for i in ("one", "two"):
+            claim = json.loads(target.claim_json)
+            claim.update(id=i, sourceIds=[i])
+            ev = json.loads(target.evidence_json)[0]
+            ev.update(id=i, url="https://example.com/" + i, supportsClaimIds=[i])
+            session.add(
+                ReviewJobRecord(
+                    id=i,
+                    claim_id=i,
+                    entity_id=target.entity_id,
+                    status="pending",
+                    claim_json=json.dumps(claim),
+                    evidence_ids_json=json.dumps([i]),
+                    evidence_json=json.dumps([ev]),
+                    created_at=datetime.now(UTC),
+                )
+            )
+        session.commit()
+
+    def run(items, confirm=False):
+        res = client.post(
+            "/api/v2/admin/review-jobs/duplicate-cleanup",
+            headers={"X-Admin-Token": "test-admin-token"},
+            json={"items": items, "confirm": confirm},
+        )
+        assert res.status_code == 200, res.text
+        return res.json()
+
+    preview = [i for i in run([]) if i["id"] in {"one", "two"}]
+    assert len(preview) == 2
+    assert run(preview) == preview
+    preview[0]["version"] += 1
+    assert sum("skip" in i for i in run(preview, True)) == 1
+    with client.app.state.database.session() as session:
+        assert session.get(ReviewJobRecord, "one").status == "pending"
+        assert session.get(ReviewJobRecord, "two").reason_category == "duplicate"
+        original = session.scalar(
+            select(ReviewJobRecord).where(ReviewJobRecord.claim_id == preview[1]["claimId"])
+        )
+        assert original.status == "approved" and len(json.loads(original.evidence_json)) == 3

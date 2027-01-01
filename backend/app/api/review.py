@@ -1544,3 +1544,31 @@ def adopt_spec_update(
     )
     session.commit()
     return updated
+
+
+class CleanupSelection(BaseModel):
+    id: str
+    claimId: str
+    version: int
+
+
+class CleanupRequest(BaseModel):
+    items: list[CleanupSelection]
+    confirm: bool = False
+
+
+@router.post("/api/v2/admin/review-jobs/duplicate-cleanup")
+def duplicate_cleanup(
+    payload: CleanupRequest,
+    services: ServicesDependency,
+    actor: ReviewerDependency,
+    session: SessionDependency,
+):
+    from ..review_duplicates import cleanup
+
+    results = cleanup(
+        session, payload.items, confirm=payload.confirm, actor=actor, audit=services.audit
+    )
+    if payload.confirm:
+        session.commit()
+    return results

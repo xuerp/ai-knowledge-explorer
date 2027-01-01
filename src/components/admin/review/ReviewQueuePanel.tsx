@@ -63,6 +63,40 @@ export function ReviewQueuePanel({ context }: { context: ReviewViewModel }) {
     verifyAutomationApprovals,
     workspace,
   } = context;
+  const [preview, setPreview] = useState<Awaited<
+    ReturnType<typeof adminApi.duplicateCleanup>
+  > | null>(null);
+  const [result, setResult] = useState("");
+  async function cleanup(confirm: boolean) {
+    setProcessing(true);
+    setResult("");
+    try {
+      const items =
+        confirm && preview
+          ? preview.map(({ id, version, claimId }) => ({ id, version, claimId }))
+          : [];
+      const rows = await adminApi.duplicateCleanup(token, items, confirm);
+      if (!confirm) {
+        setPreview(rows);
+        return;
+      }
+      setPreview(null);
+      setResult(
+        "已清理 " +
+          rows.filter((r) => !r.skip).length +
+          " 条。" +
+          rows
+            .filter((r) => r.skip)
+            .map((r) => r.id + " " + r.skip)
+            .join("；"),
+      );
+      await context.refresh(token);
+    } catch (e) {
+      setResult(String(e));
+    } finally {
+      setProcessing(false);
+    }
+  }
   const [selected, setSelected] = useState<string[]>([]);
   const [processing, setProcessing] = useState(false);
   const [progress, setProgress] = useState("");
@@ -177,6 +211,51 @@ export function ReviewQueuePanel({ context }: { context: ReviewViewModel }) {
   return (
     <>
       <section id="review-queue" className="scroll-mt-6 space-y-3 [overflow-wrap:anywhere]">
+        <div className="space-y-2 text-sm">
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={busy || processing}
+            onClick={() => cleanup(false)}
+          >
+            <Merge />
+            清理与已批准事实重复的待审项
+          </Button>
+          {result && <p role="status">{result}</p>}
+          {preview && (
+            <div className="space-y-2 rounded-md border p-3">
+              <strong>清理预览（{preview.length} 条）</strong>
+              {preview.map((r) => (
+                <div key={r.id} className="border-t pt-2">
+                  <p>待审 · {r.pending}</p>
+                  <p>已批准 · {r.approved}</p>
+                  <p className="text-muted-foreground">
+                    {r.basis} · 新增网址 {r.urls.join("、") || "无"}
+                  </p>
+                </div>
+              ))}
+              <p>确认后将追加新证据，并将重复待审项标为已拒绝。</p>
+              <div className="flex gap-2">
+                <Button
+                  size="sm"
+                  disabled={processing || !preview.length}
+                  onClick={() => cleanup(true)}
+                >
+                  确认清理
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={processing}
+                  onClick={() => setPreview(null)}
+                >
+                  取消
+                </Button>
+              </div>
+            </div>
+          )}
+        </div>
+
         <FilterPreview context={context} title="待审核队列" />
         <div className="space-y-3">
           <div>
