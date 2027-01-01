@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Copy, Download, Check } from "lucide-react";
+import { Check, Copy, Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useApp } from "@/lib/app-state";
 import { decisionTrialKit } from "@/domain/decision-trial-kit";
@@ -96,6 +96,7 @@ export function DecisionTrialKit({
           {t("下载任务说明", "Download instructions")}
         </Button>
         <Button type="button" variant="ghost" onClick={() => download("md")}>
+          <Download aria-hidden="true" />
           Markdown
         </Button>
       </div>

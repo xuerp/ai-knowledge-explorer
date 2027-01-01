@@ -1,3 +1,4 @@
+import { FilePlus, RotateCcw } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -117,6 +118,7 @@ export function ReviewRevisionForm({
             </p>
           )}
           <Button type="submit" disabled={busy || blocked || !item.evidenceItems.length}>
+            {reopen ? <RotateCcw aria-hidden="true" /> : <FilePlus aria-hidden="true" />}
             {busy ? "正在提交…" : reopen ? "放回待审" : "创建待审修订"}
           </Button>
         </form>

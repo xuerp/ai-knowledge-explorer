@@ -1,3 +1,4 @@
+import { Check, Link2, ListChecks, ScanSearch, Undo2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
@@ -80,6 +81,7 @@ export function ClaimEntityAuditPanel({ context }: { context: ReviewViewModel })
                         }
                         onClick={() => resolveUnlinkedClaim(item, item.recommendedAction!)}
                       >
+                        <Check aria-hidden="true" />
                         {item.recommendedAction === "assign" ? "采纳关联建议" : "确认撤回噪声"}
                       </Button>
                     </div>
@@ -125,6 +127,7 @@ export function ClaimEntityAuditPanel({ context }: { context: ReviewViewModel })
                         disabled={!item.reviewJobId || resolvingClaimIds.has(item.claimId)}
                         onClick={() => resolveUnlinkedClaim(item, "assign")}
                       >
+                        <Link2 aria-hidden="true" />
                         人工关联实体
                       </Button>
                       <Button
@@ -134,6 +137,7 @@ export function ClaimEntityAuditPanel({ context }: { context: ReviewViewModel })
                         disabled={!item.reviewJobId || resolvingClaimIds.has(item.claimId)}
                         onClick={() => resolveUnlinkedClaim(item, "retract")}
                       >
+                        <Undo2 aria-hidden="true" />
                         撤回抽取噪声
                       </Button>
                       {!item.reviewJobId && (
@@ -155,6 +159,7 @@ export function ClaimEntityAuditPanel({ context }: { context: ReviewViewModel })
                 disabled={busy}
                 onClick={() => runEntityRepair("dry-run")}
               >
+                <ScanSearch aria-hidden="true" />
                 运行确定性 Dry Run
               </Button>
               <Button
@@ -162,6 +167,7 @@ export function ClaimEntityAuditPanel({ context }: { context: ReviewViewModel })
                 disabled={busy || !entityRepairReport?.repairableCount}
                 onClick={() => runEntityRepair("apply")}
               >
+                <ListChecks aria-hidden="true" />
                 回填 {entityRepairReport?.repairableCount ?? 0} 条确定性关联
               </Button>
               {entityRepairReport && (

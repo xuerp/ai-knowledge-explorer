@@ -2,7 +2,7 @@ import { useState } from "react";
 import { adminApi, type ReviewQueueItem } from "@/services/admin-api";
 import { ConflictControl, FilterPreview, ReasonSelect } from "./FilterPreview";
 import { ReviewRevisionForm } from "@/components/knowledge/ReviewRevisionForm";
-import { Braces, Check, X } from "lucide-react";
+import { ArrowLeftRight, Braces, Check, Merge, RotateCcw, Trash2, Undo2, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -221,6 +221,7 @@ export function ReviewQueuePanel({ context }: { context: ReviewViewModel }) {
                 disabled={busy}
                 onClick={batchMergeDeterministicDuplicates}
               >
+                <Merge aria-hidden="true" />
                 合并重复（{laneCounts.duplicate}）
               </Button>
             )}
@@ -231,6 +232,7 @@ export function ReviewQueuePanel({ context }: { context: ReviewViewModel }) {
                 disabled={busy}
                 onClick={batchRejectDeterministicallyInvalid}
               >
+                <Trash2 aria-hidden="true" />
                 清理无效（{laneCounts.invalid}）
               </Button>
             )}
@@ -242,6 +244,7 @@ export function ReviewQueuePanel({ context }: { context: ReviewViewModel }) {
                 onClick={() => batchRejectRetiredModelFacts(laneCounts.retired)}
                 title="只驳回已退役模型的规格、价格等事实；弃用日期、下线日期和替代型号保留"
               >
+                <X aria-hidden="true" />
                 驳回已退役模型的过时候选（{laneCounts.retired}）
               </Button>
             )}
@@ -331,6 +334,7 @@ export function ReviewQueuePanel({ context }: { context: ReviewViewModel }) {
                     size="sm"
                     onClick={() => submitGroup(group, "approve")}
                   >
+                    <Check aria-hidden="true" />
                     批准已选
                   </Button>
                   <Button
@@ -339,6 +343,7 @@ export function ReviewQueuePanel({ context }: { context: ReviewViewModel }) {
                     size="sm"
                     onClick={() => submitGroup(group, "reject")}
                   >
+                    <X aria-hidden="true" />
                     拒绝已选
                   </Button>
                 </div>
@@ -546,6 +551,11 @@ export function ReviewQueuePanel({ context }: { context: ReviewViewModel }) {
                               disabled={reviewing}
                               onClick={() => decideLifecycle(item, match)}
                             >
+                              {match.relationship === "duplicate" ? (
+                                <Merge aria-hidden="true" />
+                              ) : (
+                                <ArrowLeftRight aria-hidden="true" />
+                              )}
                               {match.relationship === "duplicate" ? "合并证据" : "替代此事实"}
                             </Button>
                           </div>
@@ -732,6 +742,11 @@ export function ReviewQueuePanel({ context }: { context: ReviewViewModel }) {
                           className="whitespace-nowrap"
                           disabled={busy}
                         >
+                          {item.lifecycleStatus === "retracted" ? (
+                            <RotateCcw aria-hidden="true" />
+                          ) : (
+                            <Undo2 aria-hidden="true" />
+                          )}
                           {item.lifecycleStatus === "retracted" ? "恢复公开" : "撤回公开"}
                         </Button>
                       </form>

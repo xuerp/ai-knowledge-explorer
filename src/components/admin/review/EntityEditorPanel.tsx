@@ -1,3 +1,4 @@
+import { ArrowLeft, Plus, Save, Undo2, X } from "lucide-react";
 import { DirectoryFields } from "@/components/knowledge/DirectoryFields";
 import type { EntityDirectory } from "@/domain/types";
 import { directoryOf } from "@/domain/taxonomy";
@@ -78,6 +79,7 @@ export function EntityEditorPanel({ token }: { token: string }) {
           </p>
         </div>
         <Button type="button" variant="outline" onClick={() => setCreating((value) => !value)}>
+          {creating ? <ArrowLeft aria-hidden="true" /> : <Plus aria-hidden="true" />}
           {creating ? "返回编辑" : "新建条目"}
         </Button>
       </div>
@@ -242,6 +244,7 @@ function EntityForm({
               )
             }
           >
+            <Undo2 aria-hidden="true" />
             撤销自动修改
           </Button>
         </div>
@@ -314,6 +317,7 @@ function EntityForm({
             )
           }
         >
+          <Save aria-hidden="true" />
           {busy ? "正在保存…" : count ? `保存 ${count} 处修改` : "没有修改"}
         </Button>
         {count > 0 && (
@@ -326,6 +330,7 @@ function EntityForm({
               setNewLine(null);
             }}
           >
+            <X aria-hidden="true" />
             放弃修改
           </Button>
         )}

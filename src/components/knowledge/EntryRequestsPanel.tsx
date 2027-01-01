@@ -1,4 +1,4 @@
-import { ChevronDown, RefreshCw } from "lucide-react";
+import { Check, ChevronDown, Play, Plus, RefreshCw, RotateCcw, X } from "lucide-react";
 import { DIRECTORIES } from "@/domain/taxonomy";
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -699,6 +699,7 @@ function EntryRequestRow({
                 <p>匹配依据 · {m.basis}</p>
                 {!closed && !m.pending && intake && entities.some((e) => e.id === m.id) && (
                   <Button variant="outline" onClick={() => setEntityId(m.id)}>
+                    <Check aria-hidden="true" />
                     选择此对象
                   </Button>
                 )}
@@ -780,6 +781,7 @@ function EntryRequestRow({
                   disabled={busy || !reason.trim()}
                   onClick={() => void reopen()}
                 >
+                  <RotateCcw aria-hidden="true" />
                   重开请求
                 </Button>
               </div>
@@ -856,6 +858,7 @@ function EntryRequestRow({
                           className="h-auto px-0 py-0 text-signal"
                           onClick={() => setCreating(true)}
                         >
+                          <Plus aria-hidden="true" />
                           {row.entityType === "model" ? "新建模型条目" : "新建条目"}
                         </Button>
                       )}
@@ -935,6 +938,7 @@ function EntryRequestRow({
                           次每日抽取额度。事实仍要在待审核队列批准后才公开。
                         </p>
                         <Button variant="outline" onClick={() => void retry()}>
+                          <RefreshCw aria-hidden="true" />
                           {busy ? "正在处理…" : "重新自动处理"}
                         </Button>
                       </div>
@@ -969,9 +973,11 @@ function EntryRequestRow({
                 )}
                 <div className="flex flex-wrap gap-2">
                   <Button variant="outline" onClick={() => void decide("in-review")}>
+                    <Play aria-hidden="true" />
                     {busy ? "正在处理…" : "开始处理"}
                   </Button>
                   <Button onClick={() => void decide("resolved")}>
+                    <Check aria-hidden="true" />
                     {row.kind === "verification"
                       ? "确认成立或部分成立"
                       : row.kind === "evidence"
@@ -979,6 +985,7 @@ function EntryRequestRow({
                         : "确认关联"}
                   </Button>
                   <Button variant="outline" onClick={() => void decide("rejected")}>
+                    <X aria-hidden="true" />
                     {row.kind === "verification"
                       ? "确认不成立或证据不足"
                       : row.kind === "evidence"

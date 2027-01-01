@@ -1,3 +1,13 @@
+import {
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  ChevronUp,
+  RefreshCw,
+  RotateCcw,
+  Search,
+  X,
+} from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -91,6 +101,7 @@ export function ConflictControl({
       {item.disputed && <strong className="text-conflict">待冲突核验 · 暂停批准与拒绝</strong>}
       <div>
         <Button variant="outline" onClick={() => setShow(!show)}>
+          {show ? <ChevronUp aria-hidden="true" /> : <Search aria-hidden="true" />}
           {show ? "收起核验" : name}
         </Button>
       </div>
@@ -140,6 +151,7 @@ export function ConflictControl({
             disabled={busy || Boolean(item.disputed && basis.trim().length < 3)}
             onClick={submit}
           >
+            <Check aria-hidden="true" />
             确认{name}
           </Button>
           {error && (
@@ -249,6 +261,7 @@ export function FilterPreview({ context, title }: { context: Context; title: str
               setMessage("");
             }}
           >
+            <ChevronUp aria-hidden="true" />
             收起
           </Button>
         )}
@@ -346,6 +359,7 @@ export function FilterPreview({ context, title }: { context: Context; title: str
                 disabled={busy || !selected.length}
                 onClick={() => perform(reject)}
               >
+                <X aria-hidden="true" />
                 拒绝已选（{selected.length}）
               </Button>
             </>
@@ -409,6 +423,7 @@ export function FilterPreview({ context, title }: { context: Context; title: str
                           })
                         }
                       >
+                        <RotateCcw aria-hidden="true" />
                         重新送审
                       </Button>
                     </>
@@ -426,6 +441,7 @@ export function FilterPreview({ context, title }: { context: Context; title: str
               disabled={!offset || busy}
               onClick={() => perform(() => load(mode, offset - size))}
             >
+              <ChevronLeft aria-hidden="true" />
               上一页
             </Button>
             第 {offset / size + 1} 页
@@ -434,6 +450,7 @@ export function FilterPreview({ context, title }: { context: Context; title: str
               disabled={!more || busy}
               onClick={() => perform(() => load(mode, offset + size))}
             >
+              <ChevronRight aria-hidden="true" />
               下一页
             </Button>
             <Button
@@ -441,6 +458,7 @@ export function FilterPreview({ context, title }: { context: Context; title: str
               variant="ghost"
               onClick={() => perform(() => load(mode, offset))}
             >
+              <RefreshCw aria-hidden="true" />
               刷新
             </Button>
           </div>

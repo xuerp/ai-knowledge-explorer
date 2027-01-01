@@ -1,3 +1,4 @@
+import { ClipboardList, Pencil } from "lucide-react";
 import { Link } from "@tanstack/react-router";
 import { cloneElement, isValidElement, useCallback, useRef, useState, type ReactNode } from "react";
 import { useApp } from "@/lib/app-state";
@@ -171,6 +172,7 @@ export function DecisionBrief({
               decision.plan?.state !== "needs-evidence" && (
                 <Button asChild>
                   <Link to={decisionResumePath(research.decisionContext)}>
+                    <Pencil aria-hidden="true" />
                     {decision.plan?.state === "needs-input"
                       ? t("补充任务描述", "Clarify my task")
                       : t("返回任务条件", "Return to task conditions")}
@@ -190,6 +192,7 @@ export function DecisionBrief({
                   });
                 }}
               >
+                <ClipboardList aria-hidden="true" />
                 {t("查看或补齐我的试用记录", "Inspect or complete my trial records")}
               </Button>
             )}

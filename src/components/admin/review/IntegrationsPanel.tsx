@@ -1,3 +1,4 @@
+import { Plug } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
 import { describeExtractionBudget } from "./extraction-budget";
@@ -46,6 +47,7 @@ export function IntegrationsPanel({ context }: { context: ReviewViewModel }) {
                   disabled={busy}
                   onClick={probeExtraction}
                 >
+                  <Plug aria-hidden="true" />
                   验证连接与结构化输出
                 </Button>
               }

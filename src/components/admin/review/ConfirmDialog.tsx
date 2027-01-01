@@ -1,3 +1,4 @@
+import { Check, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -38,6 +39,7 @@ export function ConfirmDialog({
         </DialogHeader>
         <DialogFooter>
           <Button type="button" variant="outline" onClick={onCancel}>
+            <X aria-hidden="true" />
             取消
           </Button>
           <Button
@@ -46,6 +48,7 @@ export function ConfirmDialog({
             variant={destructive ? "destructive" : "default"}
             onClick={onConfirm}
           >
+            <Check aria-hidden="true" />
             {confirmLabel}
           </Button>
         </DialogFooter>

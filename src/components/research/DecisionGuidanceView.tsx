@@ -1,3 +1,16 @@
+import {
+  ArrowRight,
+  Check,
+  ClipboardList,
+  Copy,
+  ExternalLink,
+  History,
+  ListChecks,
+  Pencil,
+  RefreshCw,
+  RotateCcw,
+  RouteIcon,
+} from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useApp } from "@/lib/app-state";
@@ -285,6 +298,7 @@ export function DecisionGuidanceView({
               research.retrievalDiagnostics.generationFallbackReason ?? "",
             ) && (
               <Button size="sm" variant="outline" disabled={busy} onClick={() => void retry()}>
+                <RefreshCw aria-hidden="true" />
                 {busy ? t("正在重新分析…", "Analyzing again…") : t("重新分析", "Analyze again")}
               </Button>
             )}
@@ -360,6 +374,7 @@ export function DecisionGuidanceView({
             />
             <div className="decision-guidance__actions">
               <Button type="submit" disabled={busy || !answer.trim()}>
+                <ArrowRight aria-hidden="true" />
                 {t("按补充继续", "Continue with my answer")}
               </Button>
               <Button
@@ -368,6 +383,7 @@ export function DecisionGuidanceView({
                 disabled={busy}
                 onClick={() => void respond({ questionId: question.id, optionId: "unknown" })}
               >
+                <RouteIcon aria-hidden="true" />
                 {t("暂不确定，先看路线", "Unsure; show possible routes")}
               </Button>
             </div>
@@ -398,12 +414,14 @@ export function DecisionGuidanceView({
                   rel="noopener noreferrer"
                   className="decision-guidance__entry"
                 >
+                  <ExternalLink aria-hidden="true" />
                   {research.decisionContext?.taskType === "model-api"
                     ? t("打开官方 API 文档", "Open official API docs")
                     : t("打开官方入口", "Open official entry")}
                 </a>
               </Button>
               <Button variant="ghost" onClick={showNextAction} aria-expanded={opened}>
+                <ListChecks aria-hidden="true" />
                 {t("查看上手步骤", "See how to start")}
               </Button>
             </div>
@@ -459,14 +477,19 @@ export function DecisionGuidanceView({
             <div className="decision-guidance__actions">
               {privateAdvice && onTrial ? (
                 <Button onClick={() => onTrial([])}>
+                  <History aria-hidden="true" />
                   {t("查看使用记录", "View actual records")}
                 </Button>
               ) : guidance.nextAction.kind === "edit" ? (
                 <Button asChild>
-                  <a href={editPath}>{guidance.nextAction.label}</a>
+                  <a href={editPath}>
+                    <Pencil aria-hidden="true" />
+                    {guidance.nextAction.label}
+                  </a>
                 </Button>
               ) : (
                 <Button onClick={showNextAction} aria-expanded={opened}>
+                  <ArrowRight aria-hidden="true" />
                   {guidance.nextAction.label}
                 </Button>
               )}
@@ -542,6 +565,7 @@ export function DecisionGuidanceView({
                       );
                   }}
                 >
+                  {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
                   {copied ? t("已复制", "Copied") : t("复制任务说明", "Copy instructions")}
                 </Button>
                 <p role="status">
@@ -570,6 +594,7 @@ export function DecisionGuidanceView({
                     ))}
                     {onTrial && (
                       <Button variant="outline" onClick={() => onTrial([id])}>
+                        <ClipboardList aria-hidden="true" />
                         {t("已有此入口，准备一个任务", "I have access; prepare a task")}
                       </Button>
                     )}
@@ -616,6 +641,7 @@ export function DecisionGuidanceView({
               {singleStartId ? (
                 <>
                   <Button variant="outline" onClick={() => onTrial([singleStartId])}>
+                    <ClipboardList aria-hidden="true" />
                     {t("准备这一个方案的记录", "Prepare a record for this option")}
                   </Button>
                   {advice.entityIds.some((id) => id !== singleStartId) && (
@@ -656,6 +682,7 @@ export function DecisionGuidanceView({
       {error && <p role="alert">{error}</p>}
       {pendingAnswer && !busy && question && (
         <Button variant="outline" onClick={() => void respond(pendingAnswer)}>
+          <RotateCcw aria-hidden="true" />
           {t("继续刚才的回答", "Retry my previous answer")}
         </Button>
       )}

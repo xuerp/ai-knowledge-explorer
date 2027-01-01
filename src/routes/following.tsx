@@ -1,17 +1,18 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  ArrowRight,
   Bell,
   BellOff,
-  Zap,
-  ArrowRight,
-  Trash2,
-  RotateCcw,
-  SlidersHorizontal,
-  X,
-  Mail,
   CheckCheck,
   Inbox,
+  Mail,
+  Plus,
+  RotateCcw,
+  SlidersHorizontal,
+  Trash2,
+  X,
+  Zap,
 } from "lucide-react";
 import { AppShell } from "@/components/layout/AppShell";
 import { PageHeader, DemoBadge } from "@/components/common";
@@ -352,7 +353,8 @@ function AuthenticatedFollowingPage({ token }: { token: string }) {
                     disabled={busyEntityId === entity.id}
                     onClick={() => void updateFollow(entity.id, "digest")}
                   >
-                    + {t("关注", "Follow")}
+                    <Plus aria-hidden="true" />
+                    {t("关注", "Follow")}
                   </Button>
                 </div>
               ))}
@@ -730,7 +732,8 @@ function DemoFollowingPage() {
                       ])
                     }
                   >
-                    + {t("关注", "Follow")}
+                    <Plus aria-hidden="true" />
+                    {t("关注", "Follow")}
                   </Button>
                 </div>
               ))}

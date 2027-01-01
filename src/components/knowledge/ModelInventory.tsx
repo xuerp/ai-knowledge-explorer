@@ -1,3 +1,4 @@
+import { Check, Download, Eye } from "lucide-react";
 import { useState } from "react";
 import { adminApi } from "@/services/admin-api";
 import { Button } from "@/components/ui/button";
@@ -31,6 +32,7 @@ export function ModelInventory({ token }: { token: string }) {
     <details className="my-3 text-sm">
       <summary>目录缺失型号</summary>
       <Button variant="outline" onClick={() => void load()}>
+        <Eye aria-hidden="true" />
         只读预览
       </Button>
       {error && <p role="alert">{error}</p>}
@@ -88,6 +90,7 @@ export function ModelInventory({ token }: { token: string }) {
               )
             }
           >
+            <Download aria-hidden="true" />
             导出明细
           </Button>
           <p>唯一型号 {data.unique}</p>
@@ -118,6 +121,7 @@ export function ModelInventory({ token }: { token: string }) {
               </p>
               {r.state === "确认缺条目" && (
                 <Button disabled={r.confirmed} onClick={() => void load(r.key, r.snapshotId)}>
+                  <Check aria-hidden="true" />
                   {r.confirmed ? "已确认，等待续办" : "确认补录"}
                 </Button>
               )}

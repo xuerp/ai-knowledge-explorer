@@ -1,3 +1,4 @@
+import { LogIn, ChevronUp, ClipboardList, Columns2, RefreshCw } from "lucide-react";
 import { Link } from "@tanstack/react-router";
 import { useId, useRef, useState } from "react";
 import { useApp } from "@/lib/app-state";
@@ -178,6 +179,7 @@ export function DecisionChoice({
         <p role="alert">
           {error}{" "}
           <Link to="/account" search={{ returnTo: `/research/${research.id}` }}>
+            <LogIn aria-hidden="true" className="mr-1 inline size-4 shrink-0" />
             {t("登录并返回", "Sign in and return")}
           </Link>
         </p>
@@ -214,6 +216,7 @@ export function DecisionChoice({
           <div className="decision-choice__actions">
             {onTrial && (
               <Button disabled={!recordMode} onClick={() => onTrial(selected)}>
+                <ClipboardList aria-hidden="true" />
                 {recordMode === "qualification"
                   ? t(
                       "准备这些候选的资格核验记录",
@@ -224,6 +227,7 @@ export function DecisionChoice({
             )}
             {canCompare ? (
               <Button variant="outline" onClick={() => setComparing(true)}>
+                <Columns2 aria-hidden="true" />
                 {t(
                   `对比已选 ${selected.length} 个`,
                   `Compare ${selected.length} selected candidates`,
@@ -259,6 +263,7 @@ export function DecisionChoice({
             >
               <h3>{t("已选候选的已知功能", "Documented features of selected candidates")}</h3>
               <Button variant="ghost" onClick={() => setComparing(false)}>
+                <ChevronUp aria-hidden="true" />
                 {t("收起对比", "Hide comparison")}
               </Button>
               <p className="decision-choice__hint">
@@ -360,6 +365,7 @@ export function DecisionChoice({
               }
             }}
           >
+            <RefreshCw aria-hidden="true" />
             {busy
               ? t("正在更新结果…", "Updating results…")
               : t("用最新资料重新分析", "Reanalyze with current evidence")}

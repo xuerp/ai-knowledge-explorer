@@ -1,7 +1,7 @@
 import { EntryRequestsPanel } from "@/components/knowledge/EntryRequestsPanel";
 import { Link } from "@tanstack/react-router";
 
-import { ArrowLeft, LogOut, Mail, RefreshCw, ShieldCheck } from "lucide-react";
+import { ArrowLeft, LogIn, LogOut, Mail, RefreshCw, Send, ShieldCheck, Users } from "lucide-react";
 import { passwordMinLength } from "@/components/account/PasswordField";
 import { AppShell } from "@/components/layout/AppShell";
 import { Button } from "@/components/ui/button";
@@ -94,12 +94,14 @@ export function ReviewWorkspace() {
             detail={error || "正在验证当前账户。"}
             destructive={!retrying}
           />
-          <div className="flex flex-wrap gap-2">
+          <div className="account-actions">
             <Button disabled={retrying} onClick={() => void retryWorkspace()}>
+              <RefreshCw aria-hidden="true" />
               {retrying ? "正在重试…" : "重试加载"}
             </Button>
             <AccountLink />
             <Button variant="outline" onClick={logout}>
+              <LogOut aria-hidden="true" />
               退出登录
             </Button>
           </div>
@@ -144,6 +146,7 @@ export function ReviewWorkspace() {
             />
             {error && <p className="text-sm text-destructive">{error}</p>}
             <Button className="w-full" disabled={busy}>
+              <LogIn aria-hidden="true" />
               {busy ? "正在登录…" : "登录"}
             </Button>
           </form>
@@ -184,7 +187,10 @@ export function ReviewWorkspace() {
             <div className="flex flex-wrap justify-center gap-3">
               {user.role === "admin" && (
                 <Button asChild variant="outline">
-                  <Link to="/admin/users">用户管理</Link>
+                  <Link to="/admin/users">
+                    <Users aria-hidden="true" />
+                    用户管理
+                  </Link>
                 </Button>
               )}
               {!loadingQueue && (
@@ -243,7 +249,7 @@ export function ReviewWorkspace() {
               </p>
             )}
           </div>
-          <div className="flex flex-wrap gap-2">
+          <div className="account-actions">
             {user.role === "admin" && (
               <>
                 <Button variant="outline" onClick={() => run("digest")} disabled={busy}>
@@ -251,11 +257,14 @@ export function ReviewWorkspace() {
                   生成摘要
                 </Button>
                 <Button variant="outline" onClick={() => run("delivery")} disabled={busy}>
-                  <Mail />
+                  <Send aria-hidden="true" />
                   投递 Outbox
                 </Button>
                 <Button asChild variant="outline">
-                  <Link to="/admin/users">用户管理</Link>
+                  <Link to="/admin/users">
+                    <Users aria-hidden="true" />
+                    用户管理
+                  </Link>
                 </Button>
               </>
             )}

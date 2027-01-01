@@ -1,3 +1,4 @@
+import { ClipboardPaste, Plus, Save, Scissors, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -81,9 +82,11 @@ export function VerificationPartsEditor({
       {parts.length === 0 ? (
         <div className="flex flex-wrap gap-2">
           <Button type="button" variant="outline" onClick={() => setParts(splitClaim(claim))}>
+            <Scissors aria-hidden="true" />
             按标点自动拆开
           </Button>
           <Button type="button" variant="outline" onClick={() => setParts([blank()])}>
+            <Plus aria-hidden="true" />
             手动添加一项
           </Button>
         </div>
@@ -111,6 +114,7 @@ export function VerificationPartsEditor({
               variant="outline"
               onClick={() => setParts((current) => [...current, blank()])}
             >
+              <Plus aria-hidden="true" />
               添加一项
             </Button>
           )}
@@ -120,11 +124,13 @@ export function VerificationPartsEditor({
             </span>
           ) : (
             <Button type="button" disabled={busy} onClick={() => void save()}>
+              <Save aria-hidden="true" />
               {busy ? "正在保存…" : "保存逐项判断"}
             </Button>
           )}
           {judged && saved && (
             <Button type="button" variant="outline" onClick={() => onUseNote(partsNote(parts))}>
+              <ClipboardPaste aria-hidden="true" />
               把结论填入处理说明
             </Button>
           )}
@@ -178,6 +184,7 @@ function PartRow({
           ))}
         </select>
         <Button type="button" variant="outline" onClick={onRemove} aria-label="删除这一项">
+          <Trash2 aria-hidden="true" />
           删除
         </Button>
       </div>{" "}

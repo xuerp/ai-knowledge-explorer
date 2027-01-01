@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import {
+  LogIn,
   AlertTriangle,
   Check,
   Clock3,
@@ -247,6 +248,7 @@ export function ResearchReport({
                   search={{ returnTo: `/research/${research.id}` }}
                   className="ml-2 font-medium underline"
                 >
+                  <LogIn aria-hidden="true" className="mr-1 inline size-4 shrink-0" />
                   {t("重新登录并返回报告", "Sign in and return to this report")}
                 </Link>
               )}

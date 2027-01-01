@@ -1,3 +1,4 @@
+import { Globe, LogIn } from "lucide-react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { AppShell } from "@/components/layout/AppShell";
@@ -96,6 +97,7 @@ function ResearchRecordPage() {
               <a
                 href={`/account?returnTo=${encodeURIComponent(`/research/${encodeURIComponent(id)}`)}`}
               >
+                <LogIn aria-hidden="true" />
                 {t("重新登录并返回此记录", "Sign in and return to this record")}
               </a>
             </Button>
@@ -149,6 +151,7 @@ function ResearchRecordPage() {
                     .finally(() => setPublishBusy(false));
                 }}
               >
+                <Globe aria-hidden="true" />
                 {publishBusy ? t("发布中…", "Publishing…") : t("创建公开分享", "Publish link")}
               </Button>
               <span className="text-xs text-muted-foreground">

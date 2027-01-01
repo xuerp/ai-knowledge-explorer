@@ -1,3 +1,4 @@
+import { Plus, X } from "lucide-react";
 import { DirectoryFields } from "@/components/knowledge/DirectoryFields";
 import type { EntityDirectory } from "@/domain/types";
 import { useState } from "react";
@@ -150,9 +151,11 @@ export function CreateEntityForm({
       {error && <p className="text-sm text-destructive">{error}</p>}
       <div className="flex flex-wrap gap-2">
         <Button type="button" onClick={() => void create()} disabled={!category}>
+          <Plus aria-hidden="true" />
           建条目并完成请求
         </Button>
         <Button type="button" variant="outline" onClick={onDone}>
+          <X aria-hidden="true" />
           取消
         </Button>
       </div>

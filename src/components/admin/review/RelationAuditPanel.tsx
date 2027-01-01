@@ -1,3 +1,4 @@
+import { ScanSearch, Wrench } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
 import { Metric } from "./shared";
@@ -61,6 +62,7 @@ export function RelationAuditPanel({ context }: { context: ReviewViewModel }) {
                   disabled={busy}
                   onClick={() => runRelationRepair("dry-run")}
                 >
+                  <ScanSearch aria-hidden="true" />
                   运行历史关系 Dry Run
                 </Button>
                 <Button
@@ -68,6 +70,7 @@ export function RelationAuditPanel({ context }: { context: ReviewViewModel }) {
                   disabled={busy || !relationRepairReport?.repairableCount}
                   onClick={() => runRelationRepair("apply")}
                 >
+                  <Wrench aria-hidden="true" />
                   修复 {relationRepairReport?.repairableCount ?? 0} 条历史关系
                 </Button>
                 {relationRepairReport && (
