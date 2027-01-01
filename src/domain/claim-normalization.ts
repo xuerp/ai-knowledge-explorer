@@ -3,8 +3,10 @@
  * backend/app/quality.py, so queue hints agree with backend deduplication.
  */
 const predicateAliases: Record<string, readonly string[]> = {
+  "integrates-with": ["supports-automatic-connection-to", "supports-automatic-integration-with"],
   "input-price": [
     "base-input-price",
+    "base-input-price-per-million-tokens",
     "standard-input-price",
     "input-token-price",
     "input-price-per-million-tokens",
@@ -12,6 +14,7 @@ const predicateAliases: Record<string, readonly string[]> = {
   ],
   "output-price": [
     "base-output-price",
+    "base-output-price-per-million-tokens",
     "standard-output-price",
     "output-token-price",
     "output-price-per-million-tokens",
@@ -34,7 +37,7 @@ const canonicalByAlias = new Map(
 
 /** A model holds one value at a time, so a new value can replace the old one. */
 const singleValuedPredicates = new Set([
-  ...Object.keys(predicateAliases),
+  ...Object.keys(predicateAliases).filter((key) => key !== "integrates-with"),
   "released-on",
   "released-at",
   "release-date",

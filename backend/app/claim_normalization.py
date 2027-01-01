@@ -13,9 +13,15 @@ import re
 from .schemas import Entity
 
 _PREDICATE_ALIASES = {
+    "integrates-with": (
+        "integrates-with",
+        "supports-automatic-connection-to",
+        "supports-automatic-integration-with",
+    ),
     "input-price": (
         "input-price",
         "base-input-price",
+        "base-input-price-per-million-tokens",
         "standard-input-price",
         "input-token-price",
         "input-price-per-million-tokens",
@@ -24,6 +30,7 @@ _PREDICATE_ALIASES = {
     "output-price": (
         "output-price",
         "base-output-price",
+        "base-output-price-per-million-tokens",
         "standard-output-price",
         "output-token-price",
         "output-price-per-million-tokens",
@@ -47,7 +54,7 @@ _PREDICATE_ALIASES = {
 _CANONICAL_PREDICATE = {
     alias: canonical for canonical, aliases in _PREDICATE_ALIASES.items() for alias in aliases
 }
-SPEC_PREDICATES = frozenset(_PREDICATE_ALIASES)
+SPEC_PREDICATES = frozenset(_PREDICATE_ALIASES) - {"integrates-with"}
 _PRICE_PREDICATES = frozenset({"input-price", "output-price"})
 _MONEY = re.compile(r"(?:us\$|\$|usd\s*)\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*(?:usd|美元)")
 _TOKENS = re.compile(r"(\d+(?:[.,]\d+)*)\s*(k|m|千|万|百万)?(?![a-z])")
