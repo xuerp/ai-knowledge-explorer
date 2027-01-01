@@ -13,7 +13,7 @@ from datetime import datetime, timedelta
 from typing import Literal
 from urllib.parse import urlsplit
 
-from sqlalchemy import or_, select
+from sqlalchemy import case, or_, select
 from sqlalchemy.orm import Session
 
 from .database import EntryRequestRecord, SourceRecord
@@ -118,7 +118,11 @@ def automation_candidates(session: Session, now: datetime, limit: int) -> list[E
                     & (EntryRequestRecord.auto_attempted_at <= retry_before),
                 ),
             )
-            .order_by(EntryRequestRecord.created_at.asc(), EntryRequestRecord.id)
+            .order_by(
+                case((EntryRequestRecord.auto_state.is_(None), 0), else_=1),
+                EntryRequestRecord.created_at.asc(),
+                EntryRequestRecord.id,
+            )
             .limit(limit)
         )
     )
@@ -204,11 +208,15 @@ def record_outcome(
     now: datetime,
     candidate_ids: list[str] | None = None,
 ) -> None:
+    if state == "failed" and row.auto_detail != detail:
+        row.auto_attempts = 0
     row.auto_state = state
     row.auto_detail = detail[:2000]
     row.auto_attempted_at = now
     if state != "skipped":
         row.auto_attempts = (row.auto_attempts or 0) + 1
+    if state == "failed" and row.auto_attempts >= MAX_AUTO_ATTEMPTS:
+        row.auto_detail = "同一原因连续失败三次，已转人工处理。" + detail
     if candidate_ids is not None:
         row.candidate_ids_json = json.dumps(candidate_ids)
     if state == "candidates" and row.status == "pending":
