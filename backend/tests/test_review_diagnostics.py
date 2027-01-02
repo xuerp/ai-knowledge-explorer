@@ -137,3 +137,99 @@ def test_readonly_and_compare(tmp_path, monkeypatch):
     )
     assert len(failures) == 40 and stopped.spent == stopped.cap
     assert hashlib.sha256(path.read_bytes()).digest() == digest
+
+
+def test_rejected_directory_slugs_and_missing_snapshot(tmp_path, monkeypatch):
+    path = tmp_path / "directory.sqlite"
+    url = "sqlite:///" + path.as_posix()
+    engine = create_engine(url)
+    db.Base.metadata.create_all(engine)
+    now = datetime.now(UTC)
+    root = "s-openai-models"
+    missing = "s-moonshot-research-index"
+    base = "https://developers.openai.com/api/docs/models/"
+    with Session(engine) as session:
+        for sid, address in [
+            (root, base),
+            (missing, "https://www.kimi.ai/blog/"),
+            ("known", base + "by-source/"),
+        ]:
+            session.add(
+                db.SourceRecord(
+                    id=sid,
+                    title=sid,
+                    publisher="OpenAI",
+                    url=address,
+                    created_at=now,
+                    fetch_enabled=sid != missing,
+                )
+            )
+        session.flush()
+        session.add(
+            db.IngestionRunRecord(
+                id="run",
+                source_id=missing,
+                status="failed",
+                change_type="unknown",
+                started_at=now,
+                finished_at=now,
+                error="timeout PRIVATE",
+            )
+        )
+        session.add(
+            db.KnowledgeEntityRecord(
+                id="e-by-id",
+                slug="model",
+                entity_type="model",
+                updated_at=now,
+                payload_json=json.dumps(
+                    {"name": {"zh": "By Name", "en": "By Name"}, "aliases": ["By Alias"]}
+                ),
+            )
+        )
+        session.add(
+            db.EntryRequestRecord(
+                id="request",
+                kind="release",
+                status="pending",
+                created_at=now,
+                name="By Request",
+                entity_type="model",
+                reason="test",
+                source_url=base + "by-request",
+            )
+        )
+        slugs = ["zzz", "by-name", "by-alias", "by-id", "by-source", "by-request", "aaa", "zzz"]
+        session.add(
+            db.DocumentSnapshotRecord(
+                id="snap",
+                source_id=root,
+                content_hash="h",
+                content_text=" ".join(f"[item]({base}{slug})" for slug in slugs),
+                observed_at=now,
+            )
+        )
+        session.commit()
+    engine.dispose()
+    digest = hashlib.sha256(path.read_bytes()).digest()
+    out = tmp_path / "report"
+    monkeypatch.setenv("DIAG_DATABASE_URL", url)
+    monkeypatch.setattr(sys, "argv", ["diag", "--output-dir", str(out), "--cleanup-preview"])
+    assert diag.main() == 0
+    assert hashlib.sha256(path.read_bytes()).digest() == digest
+    raw = (out / "diagnosis.json").read_text(encoding="utf8")
+    report = (out / "diagnosis.md").read_text(encoding="utf8")
+    roots = json.loads(raw)["funnel"]["roots"]
+    groups = roots[root]["被筛掉的 slug"]
+    assert groups == {
+        "已有实体": ["by-alias", "by-id", "by-name"],
+        "已有请求或信源": ["by-request", "by-source"],
+        "库里没有": ["aaa", "zzz"],
+    }
+    for label, values in groups.items():
+        assert f"{label}（{len(values)}）：" + "、".join(values) in report
+    assert roots[missing]["信源存在"] and not roots[missing]["启用"]
+    assert roots[missing]["最近抓取时间"] == diag.stamp(now)
+    assert roots[missing]["最近错误分类"] == "timeout"
+    assert "最近错误分类 timeout" in report and "PRIVATE" not in report + raw
+    assert not roots["s-openai-api-changelog"]["信源存在"]

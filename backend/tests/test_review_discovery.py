@@ -44,7 +44,7 @@ def test_retry_and_open_models():
             )
         session.flush()
         row = session.get(Request, "0")
-        for msg in ["first", "second", "second"]:
+        for msg in ["first", "second"]:
             record_outcome(row, "failed", msg, now - timedelta(days=2))
         assert row.auto_attempts == 2
         assert [r.id for r in automation_candidates(session, now, 2)] == ["1", "0"]
@@ -55,3 +55,32 @@ def test_retry_and_open_models():
             "1",
             "0",
         ]
+
+
+def test_different_failures_exhaust_retries_and_require_action():
+    from app.database import Base
+
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    now = datetime.now(UTC)
+    with Session(engine) as session:
+        row = Request(
+            id="request",
+            kind="visitor",
+            status="pending",
+            name="GPT",
+            source_url="https://example.invalid",
+            entity_type="model",
+            reason="test",
+            created_at=now - timedelta(days=7),
+        )
+        session.add(row)
+        session.flush()
+        for days, msg in [(6, "timeout"), (4, "empty"), (2, "invalid" * 400)]:
+            assert automation_candidates(session, now, 2) == [row]
+            record_outcome(row, "failed", msg, now - timedelta(days=days))
+            session.flush()
+        assert row.auto_attempts == 3
+        assert row.auto_detail == ("自动处理已失败三次，已转人工处理。" + "invalid" * 400)[:2000]
+        assert not automation_candidates(session, now, 2)
+        assert [r.id for r in list_entry_requests(session, None, 0, 5, None, "action")] == [row.id]

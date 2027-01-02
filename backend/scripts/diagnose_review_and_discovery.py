@@ -691,6 +691,86 @@ def requests(conn, now):
     return {"rows": rows, "suspected_stalls": alerts}
 
 
+def entity_keys(conn):
+    from app.request_identity import key
+
+    entity = db.KnowledgeEntityRecord
+    keys = {key(alias) for alias in conn.scalars(select(db.EntityAliasRecord.alias))}
+    for eid, slug, raw in conn.execute(select(entity.id, entity.slug, entity.payload_json)):
+        payload = decode(raw, dict)
+        name = payload.get("name") or {}
+        names = name.values() if isinstance(name, dict) else [name]
+        keys.update(
+            key(clean(value))
+            for value in (
+                eid,
+                eid.removeprefix("e-"),
+                slug,
+                *names,
+                *(payload.get("aliases") or []),
+            )
+        )
+    keys.discard("")
+    return keys
+
+
+def rejected_groups(conn, policy, slugs, entities, open_keys, publisher):
+    from uuid import NAMESPACE_URL, uuid5
+
+    from app.request_identity import key, stable_key
+
+    host, prefix, _ = policy
+    groups = {"已有实体": [], "已有请求或信源": [], "库里没有": []}
+    req, source = db.EntryRequestRecord, db.SourceRecord
+    for slug in sorted(slugs):
+        url = f"https://{host}{prefix}{slug}".rstrip("/")
+        urls = (url, url + "/", url + ".md")
+        if key(slug) in entities:
+            label = "已有实体"
+        elif (
+            stable_key(publisher, slug) in open_keys
+            or conn.scalar(
+                select(req.id)
+                .where((req.id == str(uuid5(NAMESPACE_URL, url))) | req.source_url.in_(urls))
+                .limit(1)
+            )
+            or conn.scalar(select(source.id).where(source.url.in_(urls)).limit(1))
+        ):
+            label = "已有请求或信源"
+        else:
+            label = "库里没有"
+        groups[label].append(slug)
+    return groups
+
+
+def missing_snapshot(conn, sid):
+    from app.fetching import classify_fetch_failure_message
+
+    source, run = db.SourceRecord, db.IngestionRunRecord
+    state = conn.execute(
+        select(
+            source.active, source.fetch_enabled, source.failure_kind, source.last_fetch_error
+        ).where(source.id == sid)
+    ).first()
+    latest = conn.scalar(select(func.max(run.started_at)).where(run.source_id == sid))
+    kind = state.failure_kind if state else None
+    if not kind:
+        error = conn.scalar(
+            select(run.error)
+            .where(run.source_id == sid, run.status == "failed")
+            .order_by(run.started_at.desc(), run.id)
+            .limit(1)
+        ) or (state.last_fetch_error if state else None)
+        if error:
+            kind = classify_fetch_failure_message(error)
+    return {
+        "信源存在": state is not None,
+        "启用": state.active and state.fetch_enabled if state else None,
+        "最近抓取时间": stamp(latest),
+        "最近错误分类": kind,
+    }
+
+
 def directory_funnel(conn, now):
     from types import SimpleNamespace
     from urllib.parse import urlsplit
@@ -717,6 +797,7 @@ def directory_funnel(conn, now):
             ),
         ),
     )
+    entities = entity_keys(conn)
     roots = {}
     with Session(bind=conn, autoflush=False) as session:
         for sid, policy in DISCOVERY_ROOTS.items():
@@ -742,6 +823,7 @@ def directory_funnel(conn, now):
             ).first()
             if not row:
                 counts["说明"] = "没有快照"
+                counts.update(missing_snapshot(conn, sid))
                 continue
             links = [(url, label) for label, url in MARKDOWN_LINK.findall(row.content_text)]
             counts["说明"] = (
@@ -754,6 +836,9 @@ def directory_funnel(conn, now):
             candidates, bad = directory_candidates(row, document, policy)
             counts["候选链接"] = len(candidates) + len(bad)
             counts["slug 不符"] = len(bad)
+            counts["被筛掉的 slug"] = rejected_groups(
+                conn, policy, bad, entities, open_keys, row.publisher
+            )
             seen = set()
             for url, (name, slug) in candidates.items():
                 key = stable_key(row.publisher, name)
@@ -998,7 +1083,13 @@ def markdown(data):
         ]
     )
     for sid, counts in data["funnel"]["roots"].items():
-        lines.append(f"- {sid} · " + " · ".join(f"{k} {v}" for k, v in counts.items()))
+        lines.append(
+            f"- {sid} · "
+            + " · ".join(f"{k} {cell(v)}" for k, v in counts.items() if k != "被筛掉的 slug")
+        )
+        for label, slugs in counts.get("被筛掉的 slug", {}).items():
+            values = "、".join(cell(slug or "（空）") for slug in slugs) or "无"
+            lines.append(f"  - 被筛掉的 slug · {label}（{len(slugs)}）：{values}")
     lines.append("### 未覆盖厂商（去重，地址来自厂商域名白名单内的现有来源，目录用途待核实）")
     for vendor, urls in data["funnel"]["vendor_candidates"].items():
         lines.append(f"- {cell(vendor)} · {cell('、'.join(urls) or '无已核实地址')}")

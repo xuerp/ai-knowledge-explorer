@@ -328,13 +328,15 @@ def _entry_request_filters(status: EntryRequestStatus | None, search: str | None
             ]
         )
     elif kind == "action":
+        from .entry_request_automation import MAX_AUTO_ATTEMPTS
+
         clauses.extend(
             [
                 EntryRequestRecord.status.in_(("pending", "in-review")),
                 EntryRequestRecord.auto_state.in_(("skipped", "no-evidence", "candidates"))
                 | (
                     (EntryRequestRecord.auto_state == "failed")
-                    & (EntryRequestRecord.auto_attempts >= 3)
+                    & (EntryRequestRecord.auto_attempts >= MAX_AUTO_ATTEMPTS)
                 ),
             ]
         )
