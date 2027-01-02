@@ -1,3 +1,4 @@
+import { canonicalPredicate } from "@/domain/claim-normalization";
 import { useState } from "react";
 import { adminApi, type ReviewQueueItem } from "@/services/admin-api";
 import { ConflictControl, FilterPreview, ReasonSelect } from "./FilterPreview";
@@ -28,10 +29,7 @@ import type { ReviewViewModel } from "./review-view-model";
 export function ReviewQueuePanel({ context }: { context: ReviewViewModel }) {
   const {
     addRevision,
-    allBatchApprovable,
     automationApprovals,
-    batchApproveCandidates,
-    batchApproveRecentCandidates,
     batchExtractCandidates,
     batchMergeDeterministicDuplicates,
     batchRejectDeterministicallyInvalid,
@@ -47,7 +45,6 @@ export function ReviewQueuePanel({ context }: { context: ReviewViewModel }) {
     publicationReasons,
     reasonCategories,
     reasons,
-    recentBatchApprovable,
     recentCandidateIds,
     recentExtraction,
     reviewErrors,
@@ -63,77 +60,67 @@ export function ReviewQueuePanel({ context }: { context: ReviewViewModel }) {
     verifyAutomationApprovals,
     workspace,
   } = context;
-  const [selected, setSelected] = useState<string[]>([]);
+  const [preview, setPreview] = useState<Awaited<
+    ReturnType<typeof adminApi.duplicateCleanup>
+  > | null>(null);
+  const [result, setResult] = useState("");
+  async function cleanup(confirm: boolean) {
+    setProcessing(true);
+    setResult("");
+    try {
+      const items =
+        confirm && preview
+          ? preview.map(({ id, version, claimId }) => ({ id, version, claimId }))
+          : [];
+      const rows = await adminApi.duplicateCleanup(token, items, confirm);
+      if (!confirm) {
+        setPreview(rows);
+        return;
+      }
+      setPreview(null);
+      setResult(
+        "已清理 " +
+          rows.filter((r) => !r.skip).length +
+          " 条。" +
+          rows
+            .filter((r) => r.skip)
+            .map((r) => r.id + " " + r.skip)
+            .join("；"),
+      );
+      await context.refresh(token);
+    } catch (e) {
+      setResult(String(e));
+    } finally {
+      setProcessing(false);
+    }
+  }
   const [processing, setProcessing] = useState(false);
   const [progress, setProgress] = useState("");
   const groups = new Map<string, ReviewQueueItem[]>();
   for (const item of orderedPendingQueue) {
     const excerpt = item.evidenceItems[0]?.sourceExcerpt;
-    const claim = item.claim;
-    const qualifiers = (claim.text.zh + " " + claim.text.en + " " + claim.objectOrValue)
-      .toLowerCase()
-      .match(
-        /\b(?:free|basic|pro|plus|team|business|enterprise|v\d+(?:\.\d+)*)\b|(?:每|\/|per\s*)\s*(?:\d+[km]?|千|百万|次|小时)|企业版|个人版|专业版|免费版|人民币|美元/gi,
-      );
-    const key =
-      item.snapshotId && item.entityId && excerpt
-        ? JSON.stringify([
-            item.snapshotId,
-            item.entityId,
-            claim.subject,
-            excerpt,
-            item.evidenceItems[0].url,
-            item.evidenceItems[0].publisher,
-            item.evidenceItems[0].type,
-            item.evidenceItems[0].collectedAt,
-            item.evidenceItems[0].title.zh,
-            claim.validFrom,
-            claim.validTo,
-            [...new Set(qualifiers)].sort(),
-          ])
-        : item.id;
+    const key = item.snapshotId && excerpt ? JSON.stringify([item.snapshotId, excerpt]) : item.id;
     const group = groups.get(key) ?? [];
     group.push(item);
     groups.set(key, group);
   }
-  function selectionKey(item: ReviewQueueItem) {
-    return JSON.stringify([item.id, item.version]);
-  }
-  function canSelect(item: ReviewQueueItem) {
-    return (
-      !item.disputed &&
-      !item.conflictClaimIds.length &&
-      item.dedupStatus !== "needs-check" &&
-      !reviewingIds.has(item.id)
-    );
-  }
-  function chosenItems(group: ReviewQueueItem[]) {
-    return group.filter((item) => canSelect(item) && selected.includes(selectionKey(item)));
-  }
-  const reviewGroups = [...groups.values()].map((group) => ({
+  const reviewGroups = [...groups.entries()].map(([key, group]) => ({
+    key,
     group,
-    count: chosenItems(group).length,
-    shared: group.length > 1 ? group[0].evidenceItems[0] : undefined,
+    shared: group[0].evidenceItems[0],
   }));
-  async function submitGroup(group: ReviewQueueItem[], action: "approve" | "reject") {
-    const chosen = chosenItems(group);
-    const reason = reasonCategories[chosen[0]?.id];
-    if (
-      !chosen.length ||
-      chosen.some((i) => reasonCategories[i.id] !== reason) ||
-      (action === "reject" && !reason)
-    ) {
-      setProgress("请勾选同一原因的项，拒绝前逐项选择相同分类。");
-      return;
-    }
+  const [progressKey, setProgressKey] = useState("");
+  async function submitGroup(key: string, chosen: ReviewQueueItem[]) {
     if (
       !(await context.askConfirm(chosen.map((i) => i.claim.text.zh).join("\n"), {
-        title: action === "approve" ? "按原文批准所选" : "拒绝所选",
-        confirmLabel: "确认",
-        destructive: action === "reject",
+        title: "批准本卡",
+        confirmLabel: "确认批准",
+        destructive: false,
       }))
     )
       return;
+    setProgressKey(key);
+    const action = "approve";
     setProcessing(true);
     const done: string[] = [];
     let failure = "";
@@ -145,15 +132,13 @@ export function ReviewQueuePanel({ context }: { context: ReviewViewModel }) {
           action,
           i.version,
           reasons[i.id]?.trim() || undefined,
-          resolveReviewReasonCategory(action, reason),
+          resolveReviewReasonCategory("approve", reasonCategories[i.id]),
         );
         done.push(i.id);
       }
     } catch (e) {
       failure = String(e);
     }
-    const completed = new Set(chosen.slice(0, done.length).map(selectionKey));
-    setSelected((ids) => ids.filter((id) => !completed.has(id)));
     setProgress(
       "已处理 " +
         (done.join("、") || "无") +
@@ -178,6 +163,51 @@ export function ReviewQueuePanel({ context }: { context: ReviewViewModel }) {
     <>
       <section id="review-queue" className="scroll-mt-6 space-y-3 [overflow-wrap:anywhere]">
         <FilterPreview context={context} title="待审核队列" />
+        <div className="space-y-2 text-sm">
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={busy || processing}
+            onClick={() => cleanup(false)}
+          >
+            <Merge />
+            清理与已批准事实重复的待审项
+          </Button>
+          {result && <p role="status">{result}</p>}
+          {preview && (
+            <div className="space-y-2 rounded-md border p-3">
+              <strong>清理预览（{preview.length} 条）</strong>
+              {preview.map((r) => (
+                <div key={r.id} className="border-t pt-2">
+                  <p>待审 · {r.pending}</p>
+                  <p>已批准 · {r.approved}</p>
+                  <p className="text-muted-foreground">
+                    {r.basis} · 新增网址 {r.urls.join("、") || "无"}
+                  </p>
+                </div>
+              ))}
+              <p>确认后将追加新证据，并将重复待审项标为已拒绝。</p>
+              <div className="flex gap-2">
+                <Button
+                  size="sm"
+                  disabled={processing || !preview.length}
+                  onClick={() => cleanup(true)}
+                >
+                  确认清理
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={processing}
+                  onClick={() => setPreview(null)}
+                >
+                  取消
+                </Button>
+              </div>
+            </div>
+          )}
+        </div>
+
         <div className="space-y-3">
           <div>
             <p className="mt-1 text-sm text-muted-foreground">
@@ -193,7 +223,7 @@ export function ReviewQueuePanel({ context }: { context: ReviewViewModel }) {
               onChange={(event) => setReviewFilter(event.target.value as "all" | ReviewLane)}
             >
               <option value="all">全部待审（{pendingQueue.length}）</option>
-              <option value="fresh-safe">可直接批准（{laneCounts["fresh-safe"]}）</option>
+              <option value="no-rule-issue">未发现规则问题（{laneCounts["no-rule-issue"]}）</option>
               <option value="duplicate">重复（{laneCounts.duplicate}）</option>
               <option value="possible-update">可能是更新（{laneCounts["possible-update"]}）</option>
               <option value="high-risk">需逐条核对（{laneCounts["high-risk"]}）</option>
@@ -203,17 +233,6 @@ export function ReviewQueuePanel({ context }: { context: ReviewViewModel }) {
               <option value="stale">信息过旧（{laneCounts.stale}）</option>
             </select>
             {/* Only actions with work to do are shown, so the row stays short. */}
-            {allBatchApprovable.length > 0 && (
-              <Button
-                type="button"
-                disabled={busy}
-                onClick={() => batchApproveCandidates(pendingQueue.map((item) => item.id))}
-                title="批准新鲜安全候选：证据完整、无冲突且不重复"
-              >
-                <Check />
-                一键批准（{allBatchApprovable.length}）
-              </Button>
-            )}
             {laneCounts.duplicate > 0 && (
               <Button
                 type="button"
@@ -283,35 +302,25 @@ export function ReviewQueuePanel({ context }: { context: ReviewViewModel }) {
               <div>
                 <div className="font-medium">本次抽取：{recentExtraction.sourceTitle}</div>
                 <p className="mt-1 text-xs text-muted-foreground">
-                  {`蓝色边框标记的是刚生成的 ${recentExtraction.candidateIds.length} 条候选；批量批准只处理具备可定位原文锚点且无冲突的待审项，其余条目会自动保留。`}
+                  {`蓝色边框标记的是刚生成的 ${recentExtraction.candidateIds.length} 条候选。`}
                 </p>
               </div>
-              <Button
-                type="button"
-                size="sm"
-                disabled={busy || recentBatchApprovable.length === 0}
-                onClick={batchApproveRecentCandidates}
-              >
-                <Check />
-                批准本批安全候选（{recentBatchApprovable.length}）
-              </Button>
             </div>
           </div>
         )}
-        {progress && <p role="status">{progress}</p>}
-        {reviewGroups.map(({ group, count, shared }) => (
-          <div key={group[0].id} className="min-w-0 space-y-2">
+        {progress && !groups.has(progressKey) && <p role="status">{progress}</p>}
+        {reviewGroups.map(({ key, group, shared }) => (
+          <article key={key} className="paper-card min-w-0 space-y-2 p-4">
             {shared && (
               <div className="space-y-2 rounded-md border bg-muted/30 px-3 py-2.5 text-sm [overflow-wrap:anywhere]">
                 <div className="flex flex-wrap items-baseline gap-x-3">
-                  <strong>同一段原文提取了 {group.length} 条事实</strong>
-                  <span className="text-xs text-muted-foreground">
-                    可逐条审核，也可勾选多条一起处理
-                  </span>
+                  <strong>原文 · {group.length} 条事实</strong>
                 </div>
-                <blockquote className="border-l-2 border-signal/40 pl-3 leading-6">
-                  {shared.sourceExcerpt}
-                </blockquote>
+                {shared.sourceExcerpt && (
+                  <blockquote className="border-l-2 border-signal/40 pl-3 leading-6">
+                    {shared.sourceExcerpt}
+                  </blockquote>
+                )}
                 <div className="flex flex-wrap items-baseline gap-x-2 text-xs text-muted-foreground">
                   <a
                     href={shared.url}
@@ -322,30 +331,8 @@ export function ReviewQueuePanel({ context }: { context: ReviewViewModel }) {
                     {shared.title.zh} ↗
                   </a>
                   <span>
-                    {shared.publisher} · {shared.type} · 采集于 {shared.collectedAt}
+                    {shared.publisher} · 采集于 {shared.collectedAt}
                   </span>
-                </div>
-                <div className="flex flex-wrap items-center gap-2 border-t pt-2">
-                  <span role="status" className="mr-auto text-muted-foreground">
-                    已选 {count} / {group.length}
-                  </span>
-                  <Button
-                    disabled={processing || !count}
-                    size="sm"
-                    onClick={() => submitGroup(group, "approve")}
-                  >
-                    <Check aria-hidden="true" />
-                    批准已选
-                  </Button>
-                  <Button
-                    disabled={processing || !count}
-                    variant="outline"
-                    size="sm"
-                    onClick={() => submitGroup(group, "reject")}
-                  >
-                    <X aria-hidden="true" />
-                    拒绝已选
-                  </Button>
                 </div>
               </div>
             )}
@@ -356,9 +343,9 @@ export function ReviewQueuePanel({ context }: { context: ReviewViewModel }) {
               const lifecycleMatches = findClaimLifecycleMatches(item, reviewHistory);
               const modelStage = item.entityId ? lifecycleStages.get(item.entityId) : undefined;
               return (
-                <article
+                <div
                   key={item.id}
-                  className={`paper-card min-w-0 p-4 [overflow-wrap:anywhere] ${recentCandidateIds.has(item.id) ? "border-signal/50 ring-1 ring-signal/20" : ""}`}
+                  className={`min-w-0 border-t py-3 [overflow-wrap:anywhere] ${recentCandidateIds.has(item.id) ? "border-signal/50 ring-1 ring-signal/20" : ""}`}
                 >
                   <div className="flex flex-wrap justify-between gap-3">
                     <div>
@@ -368,25 +355,17 @@ export function ReviewQueuePanel({ context }: { context: ReviewViewModel }) {
                         </p>
                       )}
                       <div className="flex items-start gap-2">
-                        {shared && canSelect(item) && (
-                          <input
-                            className="mt-1 size-4 shrink-0 cursor-pointer accent-signal"
-                            type="checkbox"
-                            aria-label={"选择事实：" + item.claim.text.zh}
-                            disabled={processing}
-                            checked={selected.includes(selectionKey(item))}
-                            onChange={(e) =>
-                              setSelected(
-                                e.target.checked
-                                  ? [...selected, selectionKey(item)]
-                                  : selected.filter((key) => key !== selectionKey(item)),
-                              )
-                            }
-                          />
-                        )}
-                        <h3 className="min-w-0 font-medium [overflow-wrap:anywhere]">
-                          {item.claim.text.zh}
-                        </h3>
+                        <div className="min-w-0">
+                          <p className="text-sm text-muted-foreground">
+                            {workspace.entities?.find((e) => e.id === item.entityId)?.name.zh ||
+                              item.claim.subject ||
+                              item.entityId}{" "}
+                            · {fieldName(item.claim.predicate)} · {item.claim.objectOrValue}
+                          </p>
+                          <h3 className="min-w-0 font-medium [overflow-wrap:anywhere]">
+                            {item.claim.text.zh}
+                          </h3>
+                        </div>
                       </div>
                       <div className="mt-1 font-mono text-xs text-muted-foreground">{item.id}</div>
                       <p className="mt-1 text-sm text-muted-foreground">{item.claim.text.en}</p>
@@ -428,7 +407,7 @@ export function ReviewQueuePanel({ context }: { context: ReviewViewModel }) {
                       )}
                       {assessment.batchSafe && (
                         <span className="h-fit rounded-full bg-verified/10 px-2.5 py-1 text-xs text-verified">
-                          可直接批准
+                          未发现规则问题
                         </span>
                       )}
                     </div>
@@ -563,7 +542,7 @@ export function ReviewQueuePanel({ context }: { context: ReviewViewModel }) {
                       </div>
                     </div>
                   )}
-                  <div className="mt-2 grid gap-2 lg:grid-cols-[minmax(10rem,0.7fr)_minmax(16rem,1.5fr)_auto_auto]">
+                  <div className="mt-2 grid grid-cols-2 gap-2 max-lg:[&>select]:col-span-2 max-lg:[&>input]:col-span-2 lg:grid-cols-[minmax(10rem,0.7fr)_minmax(16rem,1.5fr)_auto_auto]">
                     <ReasonSelect
                       value={reasonCategories[item.id] ?? ""}
                       disabled={reviewing}
@@ -604,10 +583,27 @@ export function ReviewQueuePanel({ context }: { context: ReviewViewModel }) {
                     </p>
                   )}
                   <ReviewRevisionForm item={item} token={token} onCreated={addRevision} />
-                </article>
+                </div>
               );
             })}
-          </div>
+            {progressKey === key && progress && (
+              <p role="status" className="text-sm">
+                {progress}
+              </p>
+            )}
+            <Button
+              size="sm"
+              disabled={
+                busy ||
+                processing ||
+                group.some((i) => i.disputed || reviewingIds.has(i.id) || i.status !== "pending")
+              }
+              onClick={() => submitGroup(key, group)}
+            >
+              <Check />
+              批准本卡
+            </Button>
+          </article>
         ))}
       </section>
       {automationApprovals.length > 0 && (
@@ -763,5 +759,34 @@ export function ReviewQueuePanel({ context }: { context: ReviewViewModel }) {
         </details>
       )}
     </>
+  );
+}
+
+function fieldName(field?: string | null) {
+  const labels: Record<string, string> = {
+    "supported-api": "支持的接口",
+    "input-price": "输入价格",
+    "output-price": "输出价格",
+    "context-window": "上下文窗口",
+    "max-output-tokens": "最大输出量",
+    "deprecated-on": "弃用日期",
+    "scheduled-api-shutdown-date": "计划停用日期",
+    "released-on": "发布日期",
+    "integrates-with": "集成对象",
+    "legal-structure": "法律结构",
+    "attention-architecture": "注意力架构",
+  };
+  const k = canonicalPredicate(field ?? "");
+  return (
+    labels[k] ||
+    (/benchmark|score|eval/.test(k)
+      ? "评测结果"
+      : /retire|shutdown|discontinu/.test(k)
+        ? "停用日期"
+        : /api|endpoint/.test(k)
+          ? "接口"
+          : /support|capability/.test(k)
+            ? "能力"
+            : "其他字段") + (k ? "（" + k + "）" : "")
   );
 }

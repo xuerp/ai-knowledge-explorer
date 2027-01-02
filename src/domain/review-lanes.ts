@@ -4,7 +4,7 @@ import { assessReviewItem } from "@/domain/review-priority";
 import type { ReviewQueueItem } from "@/services/admin-api";
 
 export type ReviewLane =
-  | "fresh-safe"
+  | "no-rule-issue"
   | "duplicate"
   | "possible-update"
   | "high-risk"
@@ -60,7 +60,7 @@ export function classifyReviewLane(
   if (assessment.risk === "high") {
     return "high-risk";
   }
-  return "fresh-safe";
+  return "no-rule-issue";
 }
 
 export function reviewLaneCounts(
@@ -70,7 +70,7 @@ export function reviewLaneCounts(
   stages: ReadonlyMap<string, ModelLifecycleStage> = new Map(),
 ): Record<ReviewLane, number> {
   const counts: Record<ReviewLane, number> = {
-    "fresh-safe": 0,
+    "no-rule-issue": 0,
     duplicate: 0,
     "possible-update": 0,
     "high-risk": 0,

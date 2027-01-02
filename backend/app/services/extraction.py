@@ -758,6 +758,8 @@ class ExtractionServices:
                     old,
                     self.repository.approved_evidence(prior),
                     fp == semantic_fingerprint(old, prior.entity_id),
+                    entity=candidate.entity_id,
+                    previous_entity=prior.entity_id,
                 ):
                     return prior
                 if fp[:3] == semantic_fingerprint(old, prior.entity_id)[:3] and (
@@ -791,11 +793,22 @@ class ExtractionServices:
             for c in published_by_key.get(feedback.comparison_key(fp), []):
                 previous = semantic_fingerprint(c)
                 evidence = [evidence_by_key[k] for k in c.source_ids if k in evidence_by_key]
-                if feedback.same_fact(claim, candidate.evidence, c, evidence, previous == fp):
+                if feedback.same_fact(
+                    claim,
+                    candidate.evidence,
+                    c,
+                    evidence,
+                    previous == fp,
+                    entity=entity,
+                    previous_entity=c.entity_id,
+                ):
                     same = c
                     break
                 if previous[:3] == fp[:3] and (
-                    not c.valid_from or not claim.valid_from or feedback.scope_conflicts(claim, c)
+                    feedback.date_conflict(claim, c)
+                    or not c.valid_from
+                    or not claim.valid_from
+                    or feedback.scope_conflicts(claim, c)
                 ):
                     related[candidate.id] = c.id
             if same:
@@ -818,10 +831,20 @@ class ExtractionServices:
                     and not promotion
                     and claim.predicate not in RELATION_CLAIM_PREDICATES
                 ):
-                    # New source needs a reviewer to confirm the existing merged-evidence action.
-                    related[candidate.id] = same.id
-                    remaining.append(candidate)
-                    continue
+                    from ..review_duplicates import attach
+
+                    if not attach(
+                        target,
+                        candidate.evidence,
+                        candidate.id,
+                        source.id,
+                        self.audit,
+                        session,
+                        actor,
+                    ):
+                        related[candidate.id] = same.id
+                        remaining.append(candidate)
+                        continue
                 record_repeat(candidate, same.id, target)
             if same or (
                 not promotion

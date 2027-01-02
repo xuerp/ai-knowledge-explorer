@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { EntryRequestsPanel } from "@/components/knowledge/EntryRequestsPanel";
 import { Link } from "@tanstack/react-router";
 
@@ -60,6 +61,23 @@ export function ReviewWorkspace() {
     run,
     retryOutbox,
   } = controller;
+  const [releaseView, openReleases] = useState(0);
+  const [releaseCount, setReleaseCount] = useState<number | null>(null);
+  useEffect(() => {
+    let active = true;
+    if (token && user && workspace)
+      void adminApi
+        .entryRequests(token, 0, "all", "", "open-release")
+        .then((page) => {
+          if (active) setReleaseCount(page.total);
+        })
+        .catch(() => {
+          if (active) setReleaseCount(null);
+        });
+    return () => {
+      active = false;
+    };
+  }, [token, user, workspace]);
   if (!adminApi.configured) {
     return (
       <AppShell>
@@ -275,6 +293,17 @@ export function ReviewWorkspace() {
             </Button>
           </div>
         </header>
+        {releaseCount !== null && (
+          <button
+            className="text-sm font-medium text-signal hover:underline"
+            onClick={() => {
+              openReleases((v) => v + 1);
+              setSection("requests");
+            }}
+          >
+            待核对新型号 {releaseCount} 条
+          </button>
+        )}
         <ResultDialog
           error={error}
           message={operationMessage}
@@ -342,7 +371,12 @@ export function ReviewWorkspace() {
               <SourcesPanel context={context} />
             </div>
             <div hidden={section !== "requests"}>
-              <EntryRequestsPanel token={token} canCreateModels={user.role === "admin"} />
+              <EntryRequestsPanel
+                releaseView={releaseView}
+                onCount={setReleaseCount}
+                token={token}
+                canCreateModels={user.role === "admin"}
+              />
             </div>
             {user.role === "admin" && (
               <>

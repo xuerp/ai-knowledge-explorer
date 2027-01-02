@@ -34,6 +34,7 @@ import { clearDraft, useDraft } from "@/hooks/use-entry-request-draft";
 
 const labels = { pending: "待审核", "in-review": "处理中", resolved: "已收录", rejected: "不收录" };
 const requestFilters = {
+  "open-release": "待核对新型号",
   all: "全部",
   ...entryRequestKindLabels,
   action: "人工待办",
@@ -44,10 +45,14 @@ const OFFSET_KEY = "ai-radar-entry-requests-offset";
 const tidyReason = (reason: string) => reason.replace(/([。！？.!?])\s*。/g, "$1");
 
 export function EntryRequestsPanel({
+  releaseView = 0,
+  onCount,
   token,
   canCreateModels = false,
 }: {
   token: string;
+  releaseView?: number;
+  onCount?: (value: number) => void;
   canCreateModels?: boolean;
 }) {
   const [dimension, setDimension] = useState("");
@@ -138,8 +143,33 @@ export function EntryRequestsPanel({
     for (const [key, value] of Object.entries({ status, query, kind }))
       window.sessionStorage.setItem(OFFSET_KEY + "-" + key, value);
   }, [status, query, kind]);
+  useEffect(() => {
+    if (releaseView) {
+      setOffset(0);
+      setKind("open-release");
+      setStatus("all");
+      setQuery("");
+      setShowGaps(false);
+      setRefresh((v) => v + 1);
+    }
+  }, [releaseView]);
+  useEffect(() => {
+    if (!onCount) return;
+    let active = true;
+    void adminApi
+      .entryRequests(token, 0, "all", "", "open-release")
+      .then((page) => {
+        if (active) onCount(page.total);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [token, onCount, refresh, rows]);
   const [total, setTotal] = useState(0);
-  const visible = rows.filter((row) => kind === "all" || kind === "action" || row.kind === kind);
+  const visible = rows.filter(
+    (row) => kind === "all" || kind === "action" || kind === "open-release" || row.kind === kind,
+  );
   const pageCount = Math.ceil(total / PAGE_SIZE);
   const pageIndex = Math.floor(offset / PAGE_SIZE);
   const pageNumbers = visiblePageNumbers(pageIndex, pageCount);
@@ -581,6 +611,16 @@ function EntryRequestRow({
             {progress.label}
           </span>
         </div>
+        {row.kind === "release" && (
+          <p className="text-sm text-muted-foreground">
+            {row.context?.vendor || "厂商待核实"} ·{" "}
+            <a className="text-signal underline" href={discovery} target="_blank" rel="noreferrer">
+              发现页
+            </a>{" "}
+            · 已创建 {Math.max(0, Math.floor((Date.now() - Date.parse(row.createdAt)) / 86400000))}{" "}
+            天
+          </p>
+        )}
         <time className="text-sm text-muted-foreground" dateTime={row.createdAt}>
           {new Date(row.createdAt).toLocaleString("zh-CN")}
         </time>

@@ -35,40 +35,7 @@ def discover_release_leads(session, source, document, current):
     policy = DISCOVERY_ROOTS.get(source.id)
     if policy is None or document.not_modified:
         return ReleaseDiscoveryResult()
-    host, prefix, accepted_slug = policy
-    openai_index = source.id in OPENAI_RELEASE_ROOTS
-    links = document.links
-    if openai_index and document.content_type == "text/markdown":
-        links = tuple((url, label) for label, url in MARKDOWN_LINK.findall(document.content))
-    candidates = {}
-    for href, label in links:
-        try:
-            parsed = urlsplit(urljoin(document.final_url or source.url, href))
-            slug = parsed.path.removeprefix(prefix).rstrip("/")
-            if openai_index:
-                slug = slug.removesuffix(".md")
-            allowed_slug = (
-                r"[a-z0-9]+(?:[.-][a-z0-9]+)*" if openai_index else r"[a-z0-9]+(?:-[a-z0-9]+)*"
-            )
-            if (
-                parsed.scheme != "https"
-                or parsed.hostname != host
-                or parsed.username
-                or parsed.password
-                or parsed.port not in {443, None}
-                or parsed.query
-                or not parsed.path.startswith(prefix)
-                or not re.fullmatch(allowed_slug, slug)
-                or not re.match(accepted_slug, slug)
-            ):
-                continue
-        except ValueError:
-            continue
-        url = urlunsplit(("https", host, prefix + slug + "/", "", ""))
-        if openai_index or host == "www.kimi.ai":
-            url = url.rstrip("/")
-        display_name = label if label.lower() != "view model card" else slug.replace("-", " ")
-        candidates[url] = (display_name[:120], slug)
+    candidates, _ = directory_candidates(source, document, policy)
     if not candidates:
         return ReleaseDiscoveryResult()
     pending = session.scalar(
@@ -179,3 +146,43 @@ def queue_unplaced_release(
         )
     )
     return True
+
+
+def directory_candidates(source, document, policy):
+    host, prefix, accepted_slug = policy
+    openai_index = source.id in OPENAI_RELEASE_ROOTS
+    rejected = set()
+    links = document.links
+    if openai_index and document.content_type == "text/markdown":
+        links = tuple((url, label) for label, url in MARKDOWN_LINK.findall(document.content))
+    candidates = {}
+    for href, label in links:
+        try:
+            parsed = urlsplit(urljoin(document.final_url or source.url, href))
+            slug = parsed.path.removeprefix(prefix).rstrip("/")
+            if openai_index:
+                slug = slug.removesuffix(".md")
+            allowed_slug = (
+                r"[a-z0-9]+(?:[.-][a-z0-9]+)*" if openai_index else r"[a-z0-9]+(?:-[a-z0-9]+)*"
+            )
+            if (
+                parsed.scheme != "https"
+                or parsed.hostname != host
+                or parsed.username
+                or parsed.password
+                or parsed.port not in {443, None}
+                or parsed.query
+                or not parsed.path.startswith(prefix)
+            ):
+                continue
+            if not re.fullmatch(allowed_slug, slug) or not re.match(accepted_slug, slug):
+                rejected.add(slug)
+                continue
+        except ValueError:
+            continue
+        url = urlunsplit(("https", host, prefix + slug + "/", "", ""))
+        if openai_index or host == "www.kimi.ai":
+            url = url.rstrip("/")
+        display_name = label if label.lower() != "view model card" else slug.replace("-", " ")
+        candidates[url] = (display_name[:120], slug)
+    return candidates, rejected

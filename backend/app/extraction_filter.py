@@ -7,7 +7,7 @@ from decimal import Decimal
 
 from sqlalchemy import select, text, update
 
-from .claim_normalization import canonical_predicate, is_dated_event_predicate
+from .claim_normalization import canonical_predicate, canonical_value, is_dated_event_predicate
 from .database import ReviewJobRecord
 from .extraction_meaning import SUPPORT_PREDICATES
 from .model_lifecycle import is_lifecycle_predicate
@@ -139,7 +139,37 @@ def excerpt(items):
 
 def comparison_key(fp):
     # Broaden lookup only. A shared bucket is not sufficient to merge claims.
-    return (fp[0], "supports" if fp[1] in SUPPORT_PREDICATES else fp[1])
+    return fp[0]
+
+
+OPPOSITES = {
+    frozenset(pair)
+    for pair in (
+        ("capability-added", "capability-removed"),
+        ("supports", "does-not-support"),
+        ("enabled", "disabled"),
+        ("input-price", "output-price"),
+        ("deprecated-on", "retired-on"),
+    )
+}
+
+
+def similarity(a, b):
+    def grams(text):
+        text = normalized(text)
+        return {text[i : i + 3] for i in range(len(text) - 2)}
+
+    def score(x, y):
+        left, right = grams(x), grams(y)
+        return len(left & right) / max(1, len(left | right))
+
+    return max(score(a.text.zh, b.text.zh), score(a.text.en, b.text.en))
+
+
+def date_conflict(a, b):
+    return any(
+        x and y and x != y for x, y in ((a.valid_from, b.valid_from), (a.valid_to, b.valid_to))
+    )
 
 
 def scope_conflicts(a, b):
@@ -206,12 +236,25 @@ def same_event(a, b, left, right):
     return False
 
 
-def same_fact(claim, evidence, old, prior, exact):
+def same_fact(claim, evidence, old, prior, exact, *, entity=None, previous_entity=None):
     left, right = excerpt(evidence), excerpt(prior)
     predicate = canonical_predicate(claim.predicate)
     previous = canonical_predicate(old.predicate)
+    a, b = entity or claim.entity_id, previous_entity or old.entity_id
+    if a and b and a != b:
+        return False
+    if date_conflict(claim, old) or frozenset((predicate, previous)) in OPPOSITES:
+        return False
     if scope_conflicts(claim, old):
         return False
+    if a and a == b and claim.predicate and old.predicate and claim.predicate != old.predicate:
+        value = canonical_value(predicate, claim.object_or_value)
+        if (
+            value
+            and value == canonical_value(previous, old.object_or_value)
+            and similarity(claim, old) >= 0.85
+        ):
+            return True
     if predicate != previous and not (
         predicate in SUPPORT_PREDICATES and previous in SUPPORT_PREDICATES
     ):

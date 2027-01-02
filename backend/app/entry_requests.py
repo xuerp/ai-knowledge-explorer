@@ -320,11 +320,24 @@ def create_entry_request(session: Session, payload: EntryRequestCreate) -> Entry
 
 def _entry_request_filters(status: EntryRequestStatus | None, search: str | None, kind=None):
     clauses = []
-    if kind == "action":
+    if kind == "open-release":
+        clauses.extend(
+            [
+                EntryRequestRecord.kind == "release",
+                EntryRequestRecord.status.in_(("pending", "in-review")),
+            ]
+        )
+    elif kind == "action":
+        from .entry_request_automation import MAX_AUTO_ATTEMPTS
+
         clauses.extend(
             [
                 EntryRequestRecord.status.in_(("pending", "in-review")),
-                EntryRequestRecord.auto_state.in_(("skipped", "no-evidence", "candidates")),
+                EntryRequestRecord.auto_state.in_(("skipped", "no-evidence", "candidates"))
+                | (
+                    (EntryRequestRecord.auto_state == "failed")
+                    & (EntryRequestRecord.auto_attempts >= MAX_AUTO_ATTEMPTS)
+                ),
             ]
         )
     elif kind:

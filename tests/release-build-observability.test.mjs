@@ -31,11 +31,8 @@ test("审核后台展示后端构建与 Claim 实体关联审计", () => {
   assert.match(reviewSource, /deterministicRepairCount/);
   assert.match(reviewSource, /运行确定性 Dry Run/);
   assert.match(reviewSource, /claimEntityRepair\(token, mode, claimIds\)/);
-  assert.match(
-    reviewSource,
-    /classifyReviewLane\(item, approvedHistory, new Date\(\), lifecycleStages\) ===\s+"fresh-safe"/,
-  );
-  assert.match(reviewSource, /批准新鲜安全候选/);
+  assert.doesNotMatch(reviewSource, /fresh-safe/);
+  assert.doesNotMatch(reviewSource, /批准新鲜安全候选/);
 });
 
 test("审核认证成功不会被后续工作区请求伪装成持续登录", () => {

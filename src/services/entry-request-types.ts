@@ -47,6 +47,7 @@ export interface EntryRequestView
     }[];
     facts?: { id: string; entityId?: string; group: string; status: string }[];
     excerpt?: string;
+    vendor?: string;
     discoveredAt?: string;
     officialUrl?: string;
     familyId?: string;
